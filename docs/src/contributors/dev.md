@@ -172,9 +172,8 @@ Bump procedure (monthly check of the upstream stable release, one commit):
 
 Four GitHub Actions workflows live in `.github/workflows/`. Every third-party action
 is pinned to a **full commit SHA** (with the version in a trailing comment) and
-workflows default to `permissions: contents: read`; Dependabot (weekly) opens update
-pull requests for actions and Cargo dependencies, which the owner merges between
-work slices. The Rust toolchain is set up by the local composite action
+workflows default to `permissions: contents: read`; there are no scheduled update
+tasks (see *Dependency advisories and updates*). The Rust toolchain is set up by the local composite action
 `.github/actions/setup-rust` (pinned version, cargo cache keyed by `Cargo.lock` and
 `rust-toolchain.toml`).
 
@@ -311,7 +310,7 @@ Bump procedure (one commit; tag and hashes change together):
 3. Add the lines to `ci/pdfium-checksums.txt`; run `bash ci/verify-sha256-self-test.sh`
    and `bash ci/fetch-pdfium.sh`, then the smoke tests.
 
-### Dependency advisories and Dependabot
+### Dependency advisories and updates
 
 `cargo deny` is a blocking CI job: a new advisory against the committed `Cargo.lock`
 turns `main` red (as a new lint would), which is intended. Fix it with a
@@ -322,13 +321,25 @@ the lockfile). If the fix needs a manifest change or a major bump, write an RFC/
 instead. An advisory may be ignored in `deny.toml` only with a written reason (for
 example an unmaintained build-time proc-macro without an upgrade path).
 
-Dependabot opens weekly pull requests for Cargo dependencies and workflow actions
-(`.github/dependabot.yml`). Between work slices the owner merges **only** pull
-requests that change nothing but the lockfile (or a pinned action SHA) and pass CI.
-Anything that edits a manifest, a major version, and anything for `pdfium-render`
-is not merged from a bot PR: `pdfium-render` is bumped only together with the PDFium
-pin and checksums (DEC-012, above), and the config ignores it; `dirs >= 7` and
-`base64 >= 0.23` are ignored as API-changing proposals awaiting a reviewed change.
+There are **no routine or scheduled update tasks** (owner decision 2026-12-02: no weekly bot
+pull requests, no scheduled CI). Dependencies and pinned actions change when something
+requires it, and the checks are event-driven:
+
+- every push and pull request runs `cargo deny` (above);
+- *Prepare release* runs the same CI on the release commit, and the readiness check of a
+  release runs a fresh `cargo deny check` and reads the workflow runs for deprecation
+  warnings (an action on an old runtime, for example);
+- GitHub's Dependabot **alerts** (a repository setting, off by default) notify the owner when
+  an advisory is published against `Cargo.lock`; they open no pull requests and need no
+  routine.
+
+To update an action, change its pinned SHA by hand, check the SHA against the upstream tag,
+and treat it as a change to a release workflow (a dry run on a throw-away repository is
+needed when `.github/workflows`, `.github/actions` or `ci/` changed since the last one).
+Rules that stay: a lockfile-only update for a security fix; a manifest change or a major
+version needs an RFC/handoff; `pdfium-render` is bumped only together with the PDFium pin
+and checksums (DEC-012, above); `dirs >= 7` and `base64 >= 0.23` are API-changing and wait for
+a reviewed change.
 
 ### Trying workflow changes on a fork (dry run)
 
@@ -345,7 +356,7 @@ with a pre-release version and a matching `unreleased` CHANGELOG heading): the n
 commit must contain only the four version files, CI must run on it, and no tag must
 exist afterwards.
 
-**When to repeat it.** The dry run is an expensive pass that exercises `.github/`, `ci/` and
-`packaging/`. Repeat it only when one of those changed since the last recorded dry run
+**When to repeat it.** The dry run is an expensive pass that exercises `.github/workflows`, `.github/actions`,
+`ci/` and `packaging/`. Repeat it only when one of those changed since the last recorded dry run
 (commit and date go into the release's readiness report); otherwise the tag run on the
 release commit is the per-release pass. Dry run of 2.0.2: head `852b07f`, 2026-10-27/29.

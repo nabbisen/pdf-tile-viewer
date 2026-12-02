@@ -10,7 +10,7 @@ priority: Corrective
 depends_on: RFC 003, RFC 014, RFC 015, RFC 016, RFC 018
 amends: RFC 014 (§ CI/release), RFC 016 (§ native library integrity)
 origin: architect onboarding review 2026-10-21 (internal), owner decision D5
-amended: 2026-10-24 — § 5.4a release-asset gate; § 5.7 version single source and release-preparation workflow (owner decision); 2026-10-24 (review) — job permission `actions: read`, dated CHANGELOG heading required at tag time
+amended: 2026-12-02 — § 5.4 weekly Dependabot update PRs withdrawn (owner decision: no routine tasks); 2026-10-24 — § 5.4a release-asset gate; § 5.7 version single source and release-preparation workflow (owner decision); 2026-10-24 (review) — job permission `actions: read`, dated CHANGELOG heading required at tag time
 ---
 
 # RFC 036 — Release Supply-Chain and Workflow Hardening
@@ -99,8 +99,10 @@ The script has a negative self-test in the style of
 ### 5.4 Pinned actions and update PRs
 
 Pin every `uses:` to a full commit SHA with a trailing `# vX.Y.Z` comment. Add
-`.github/dependabot.yml` for the `github-actions` and `cargo` ecosystems
-(weekly). Updates arrive as bot pull requests that the owner merges only between slices (the project works on `main` with one active actor at a time).
+(Amended 2026-12-02: the originally specified `.github/dependabot.yml` with weekly
+update pull requests was **withdrawn** by owner decision — the project has no routine or
+scheduled tasks. Actions are updated by hand, with the SHA checked against the upstream tag,
+when a deprecation or a security reason requires it; see `docs/src/contributors/dev.md`.)
 
 ### 5.4a Release-asset gate (added 2026-10-24)
 
@@ -216,6 +218,6 @@ reviewable as ordinary commits and handoff review requests.
 
 | Risk | Severity | Mitigation |
 |---|---:|---|
-| Pinned SHAs go stale | Low | Dependabot PRs |
+| Pinned SHAs go stale | Low | Updated by hand when a run shows a deprecation warning or a security reason arises; the release readiness check reads workflow annotations (amended 2026-12-02) |
 | New macOS/Windows CI jobs are flaky | Medium | Start as required only after one clean week; keep `fail-fast: false` |
 | Hash bump friction | Low | Documented one-command procedure |

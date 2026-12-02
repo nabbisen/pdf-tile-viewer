@@ -74,6 +74,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   taken from this file.
 - The Microsoft Store package manifest declares Japanese (`ja-JP`) next to English (`en-US`) as a supported
   language.
+- Dependency updates are no longer proposed by a weekly bot (Dependabot version updates removed); advisories are
+  checked by `cargo deny` on every push and at release time, and a pinned action is updated by hand when needed.
 - New dependency: `sys-locale` (MIT OR Apache-2.0), used to read the system language. Routine dependency updates
   (lockfile only): Dioxus 0.7.9 → 0.7.10, `serde` 1.0.228 → 1.0.229 (adds `syn` 3 as a build-time dependency of
   `serde_derive`), `futures-*` 0.3.32 → 0.3.34.
