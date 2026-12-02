@@ -18,6 +18,7 @@ targets = [
 # crossbeam-epoch, quick-xml x2, webbrowser) were fixed by lockfile-only updates.
 ignore = [
     { id = "RUSTSEC-2024-0436", reason = "paste is an unmaintained proc-macro used only at build time by rav1e (via image/ravif, AVIF encoding); no safe upgrade exists; no runtime code." },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained (no vulnerability); it is a non-optional dependency of pdfium-render (0.9.1 and 0.9.4 alike), used for PDF date values. No safe upgrade exists; pdfium-render is only changed together with the pinned PDFium (DEC-012). Re-check when pdfium-render drops chrono." },
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error is an unmaintained proc-macro used only at build time by glib-macros/gtk3-macros (Dioxus Desktop GTK stack); no safe upgrade exists; no runtime code." },
 ]
 
