@@ -83,3 +83,17 @@ Licensed under the MIT License or the Apache License, Version 2.0,
 at your option.
 
 Source repository: https://github.com/1Password/sys-locale
+
+---
+
+## option-ext
+
+Small helper for `Option` values, used (through the `dirs` and `dirs-sys` crates) to find the
+per-user configuration directory.
+
+Licensed under the Mozilla Public License, Version 2.0 (MPL-2.0). This component is included
+unmodified. The Source Code Form of the component (the `option-ext` 0.2.0 crate) is available at
+https://github.com/soc/option-ext and https://crates.io/crates/option-ext, and the licence text at
+https://www.mozilla.org/MPL/2.0/. The MPL covers only the files of this component, not the rest of
+this product, which remains under the Apache License, Version 2.0.
+

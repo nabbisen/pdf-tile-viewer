@@ -23,6 +23,11 @@ ignore = [
 ]
 
 [licenses]
+# Licence policy (owner, 2026-12-02): the product is Apache-2.0. Permissive licences and MPL-2.0
+# (file-level copyleft; each shipped MPL component needs a NOTICE entry) are accepted; GPL, LGPL
+# and AGPL are never accepted. The allow-list below is the enforcement: a licence that is not
+# listed is denied. A crate that offers an acceptable alternative (for example r-efi, which is
+# "MIT OR Apache-2.0 OR LGPL-2.1-or-later") is used under the acceptable one.
 # Licences observed in the dependency tree on 2026-10-24 (`cargo deny list`),
 # all permissive or weak-copyleft compatible with distributing a binary under
 # Apache-2.0. LGPL-2.1-or-later appears only as one alternative of the

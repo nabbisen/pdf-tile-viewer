@@ -96,6 +96,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   architecture notes).
 - Installation guide: the prebuilt Linux package needs GTK 3, WebKitGTK 4.1 and `libxdo` (Ubuntu name
   `libxdo.so.3`) at run time; on distributions with another `libxdo` version, build from source.
+- `NOTICE` now names the one MPL-2.0 component that is shipped (`option-ext`, through `dirs`) with where its
+  source is available; the licence policy (permissive and MPL-2.0 accepted, GPL/LGPL/AGPL never) is written next to
+  the allow-list in `deny.toml`.
 - Keyboard shortcuts reference rewritten around layers ("Escape closes one layer") and checked against the code
   by a test; new FAQ entries (language, loading placeholder on far pages); a note in the search guide that
   highlights may be missing on pages with unusual page-size settings; release QA checklist extended (focus and
