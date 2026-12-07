@@ -163,7 +163,10 @@ impl SettingsStore {
         };
 
         let file_version = merged.get("schema_version").and_then(Value::as_u64);
-        let known = serde_json::to_value(settings.clone().sanitized())
+        // Through text, not `to_value`: the latter widens an `f32` to `f64` (1.2 would be written as
+        // 1.2000000476837158); the text form is the shortest one that reads back as the same `f32`.
+        let known = serde_json::to_string(&settings.clone().sanitized())
+            .and_then(|text| serde_json::from_str::<Value>(&text))
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         merge_known(&mut merged, known, "");
         let version = file_version

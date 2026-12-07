@@ -505,3 +505,17 @@ fn save_into_a_read_only_folder_fails_and_the_old_file_is_intact() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
     assert_eq!(names(&dir), ["settings.json"], "no temp file survives");
 }
+
+#[test]
+fn floats_are_written_as_people_write_them() {
+    // `f32` values must not be widened to `f64` on the way into the merged document.
+    let path = temp_settings_path("floats");
+    let store = SettingsStore::at_path(path.clone());
+    let mut settings = AppSettingsV1::default();
+    settings.viewer.default_scale = 1.2;
+    store.save(&settings).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("\"default_scale\": 1.2,"), "{text}");
+    assert!(text.contains("\"zoom_overlay_scale\": 2.7"), "{text}");
+    assert_eq!(store.load().settings.viewer.default_scale, 1.2);
+}
