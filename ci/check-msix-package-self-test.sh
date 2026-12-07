@@ -42,7 +42,7 @@ expect_fail() { # <label> <message part> [extra args...]
 }
 edit_manifest() { # <python expression on string s>
     "${PY}" -I - "${WORK}/case/AppxManifest.xml" "$1" <<'PYEOF'
-import sys
+import re, sys
 p, expr = sys.argv[1], sys.argv[2]
 s = open(p, encoding="utf-8").read()
 t = eval(expr)
@@ -64,13 +64,13 @@ PYEOF
 }
 
 # ── manifest defects ──────────────────────────────────────────────────────────
-fresh; edit_manifest 's.replace("Version=\"2.0.2.0\"", "Version=\"2.0.2.1\"")'
+fresh; edit_manifest 're.sub(r"(Version=\")[^\"]*(\")", r"\g<1>7.7.7.1\g<2>", s, count=1)'
 expect_fail "version not X.Y.Z.0" "is not X.Y.Z.0"
-fresh; edit_manifest 's.replace("Version=\"2.0.2.0\"", "Version=\"9.9.9.0\"")'
+fresh; edit_manifest 're.sub(r"(Version=\")[^\"]*(\")", r"\g<1>7.7.7.0\g<2>", s, count=1)'
 expect_fail "version differs from the version file" "differs from"
-fresh; edit_manifest 's.replace("Publisher=\"CN=C4BA37E8-8670-4C82-8365-5ECB57373921\"", "Publisher=\"\"")'
+fresh; edit_manifest 're.sub(r"Publisher=\"[^\"]*\"", "Publisher=\"\"", s, count=1)'
 expect_fail "empty Publisher" "Identity has no Publisher"
-fresh; edit_manifest 's.replace("Name=\"nabbisen.pdf-tile-viewer\"", "Name=\"\"")'
+fresh; edit_manifest 're.sub(r"(<Identity[^>]*?\sName=)\"[^\"]*\"", lambda m: m.group(1) + chr(34) * 2, s, count=1)'
 expect_fail "empty Identity Name" "Identity has no Name"
 fresh; edit_manifest 's.replace("<rescap:Capability Name=\"runFullTrust\"/>", "<rescap:Capability Name=\"runFullTrust\"/><Capability Name=\"internetClient\"/>")'
 expect_fail "extra capability" "internetClient"
