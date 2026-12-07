@@ -78,6 +78,7 @@ Theme: settings you can see, and an app that never surprises you. Plan:
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
 | 045 | [2.1.0 Slice S3b — Linux Runtime Libraries](handoffs/release-2.1.0-s3b-linux-runtime-libraries/implementation-handoff.md) |
+| 047, 045 pin | [2.1.0 Slice S3c — MSIX Validation and QA Package](handoffs/release-2.1.0-s3c-msix-validation-and-qa-package/implementation-handoff.md) |
 
 ---
 

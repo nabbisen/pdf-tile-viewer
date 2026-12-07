@@ -46,7 +46,7 @@ the Store's technical requirements until the owner uploads it.
    an artifact, and mark the step **report-only** for one release. After a release in
    which it ran without false alarms, the architect proposes making it blocking
    (owner decides; recorded in `dev.md`).
-3. If it is not available: a script in `ci/` checks the **documented static
+3. The script is not only a fallback: it **always runs and blocks** (it is deterministic; clarified in the S3c handoff), and the Kit check, when present, stays report-only. The script in `ci/` checks the **documented static
    requirements** that can be verified without the Kit: manifest identity, version
    rule `X.Y.Z.0`, required logo sizes and files present, declared capabilities limited
    to `runFullTrust` (what the manifest has today), no file outside the package root,
