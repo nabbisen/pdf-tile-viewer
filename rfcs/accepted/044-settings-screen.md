@@ -48,10 +48,12 @@ is something every user should see and understand, not discover in a document.
 
 - A **Settings** button (gear icon with the visible text label, not an icon alone) in
   the dashboard header and in the viewer toolbar. Its accessible name is "Settings".
-- Shortcut `Ctrl + ,` (`Cmd + ,` on macOS), the platform convention. It is a Base-layer
-  action in the resolver (`ShortcutAction::OpenSettings`), documented in
-  `shortcuts.md`, and is ignored while an editable field has focus or another dialog
-  is open (the existing rules). It is not offered in zen mode (no toolbar there).
+- **No keyboard shortcut in 2.1.0** (amendment 2026-12-07, S1 review). The project's rule is that
+  `Ctrl`/`Alt`/`Meta` combinations belong to the system or the web view and are never ours
+  (`keys::descriptor_from` maps them to `Other`); a settings chord would need a new descriptor
+  class and an exception to that rule, for a dialog used rarely. The buttons are reachable by
+  `Tab` and activated by `Enter`/`Space`; that is enough. A shortcut may be proposed later by
+  its own RFC. In zen mode the toolbar is hidden, so Settings is not offered there.
 
 ### 4.2 The dialog
 
@@ -133,27 +135,25 @@ owner's request).
 
 ## 6. Compatibility and versioning
 
-Minor release: new documented UI and a new shortcut. No settings keys are added; the
+Minor release: new documented UI. No settings keys are added; the
 two it writes already exist. `settings.md` gains a "Settings screen" section and says
 the two keys can be changed there.
 
 ## 7. Tests and acceptance (cheapest level first)
 
 Logic: `apply` for every `SettingsChange` including idempotence and reset keeping
-unknown keys; shortcut resolver matrix gains `OpenSettings` in every context (no
-effect in zen, with a dialog on top, with a text field focused).
+unknown keys; the resolver is unchanged (no new shortcut); a test asserts that no key opens Settings.
 Headless UI (Slice 2 harness; if it is not yet available the same properties are
 asserted by render-to-string tests in the app crate): the dialog markup in both
 languages: names, roles, label association, the radio group, no unlabeled control.
-Real UI (one pass, worst case = Japanese): scratch XDG dirs; open Settings by button and
-by `Ctrl+,`; switch language both ways with a document open (document, scroll and scale
+Real UI (one pass, worst case = Japanese): scratch XDG dirs; open Settings by the button on the dashboard and on the viewer toolbar; switch language both ways with a document open (document, scroll and scale
 unchanged; title and `<html lang>` follow); toggle the title checkbox; reset; `Escape`
 closes only the dialog; focus return; no key leaks to the viewer. Evidence follows the
 GUI rules and the Test Optimization Rules (evidence plan first).
 Owner check: Windows with a Japanese system language: switch to English and back.
 
 Acceptance: a user can change the language without editing a file; nothing in the
-dialog is inert; all properties above hold; docs, `shortcuts.md`, FAQ (the language
+dialog is inert; all properties above hold; docs, FAQ (the language
 answer now names the dialog) and CHANGELOG updated.
 
 ## 8. Risks
