@@ -75,7 +75,7 @@ Theme: settings you can see, and an app that never surprises you. Plan:
 | 040 | [Tile Retention Window](handoffs/040-tile-retention-window/implementation-handoff.md) |
 | 043 | [System Locale Detection](handoffs/043-system-locale-detection/implementation-handoff.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
-| 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) |
+| 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) |
 
 ---
 
