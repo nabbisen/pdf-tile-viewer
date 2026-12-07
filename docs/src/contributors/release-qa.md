@@ -148,6 +148,41 @@ must not close or freeze at any step.
 - [ ] Closing the window ends the process; the stderr log contains no `panicked`.
 - [ ] Paste the stderr log (or "empty") into the release record.
 
+## 10. Windows package: the QA MSIX (owner, release candidates; RFC 047)
+
+The Store package is unsigned and cannot be installed as it is. For a real install test, start the workflow
+**Microsoft Store (MSIX)** by hand (Actions tab, *Run workflow*) with **`qa_package` switched on**: a separate
+job signs a *copy* of the package with a throw-away certificate (valid 7 days; its private key never leaves the
+runner and is not downloadable). Download the artifact **`pdf-tile-viewer-msix-QA`** (the QA `.msix` and
+`pdf-tile-viewer-QA.cer`; kept 7 days). On the **test machine**, in an administrator PowerShell:
+
+```powershell
+Import-Certificate -FilePath .\pdf-tile-viewer-QA.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+# double-click pdf-tile-viewer-<version>-QA.msix and install, then run the checklist above on the installed app
+```
+
+After the test:
+
+```powershell
+Get-AppxPackage *pdf-tile-viewer* | Remove-AppxPackage
+Get-ChildItem Cert:\LocalMachine\TrustedPeople | Where-Object Thumbprint -eq '<thumbprint from the job summary>' | Remove-Item
+```
+
+Three warnings:
+
+1. **Trusted People, never Trusted Root.** A certificate in Trusted People lets this one package install; in Trusted
+   Root it would make Windows trust anything signed with that key.
+2. **The QA package has the same identity as the Store app: it replaces a Store installation on that machine.** Use a
+   test machine, or expect to reinstall the Store version afterwards.
+3. **It is a test package: never submit it to Partner Center, never attach it to a release.** The package for
+   submission is the unsigned `pdf-tile-viewer-msix` artifact.
+
+- [ ] **Windows App Certification Kit, run manually — only if** the *MSIX tooling probe* in the job summary of the
+  MSIX workflow says the Kit is **absent** (then CI could not run it): on a Windows machine with the Kit, run
+  `appcert.exe reset`, then `appcert.exe test -appxpackagepath <the .msix> -reportoutputpath <report.xml>` as
+  administrator, and attach the report to the release-candidate notes. If the probe says *PRESENT*, the workflow ran
+  it (report-only) and uploaded `pdf-tile-viewer-msix-kit-report`: read that instead.
+
 ## When to run
 
 Before every release candidate, on the build that will be published, on each

@@ -56,10 +56,9 @@ desktops have all of them already; if one is missing, the loader names the file.
 | Fedora | `sudo dnf install gtk3 webkit2gtk4.1 libX11 libXtst libXinerama libxkbcommon` |
 | Arch Linux | `sudo pacman -S gtk3 webkit2gtk-4.1 libx11 libxtst libxinerama libxkbcommon` |
 
-The archive is built on GitHub's `ubuntu-latest` image, currently **Ubuntu 26.04 (glibc 2.43)**,
-and needs a glibc at least as new as that of the machine that built it. On an older system
-(for example Ubuntu 24.04, glibc 2.39, or Debian 12) the program may refuse to start with a
-message about `GLIBC_2.xx`; build from source (above) there.
+The archive is built on **Ubuntu 24.04 (glibc 2.39)** and needs a glibc at least as new as that of
+the machine that built it. On an older system (for example Debian 12) the program may refuse to
+start with a message about `GLIBC_2.xx`; build from source (above) there.
 
 Launch from the artifact directory:
 

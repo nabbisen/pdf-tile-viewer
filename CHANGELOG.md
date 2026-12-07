@@ -11,6 +11,13 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The Microsoft Store workflow checks the package before it is uploaded (RFC 047).** A static check of the
+  package (identity, version, logos and their sizes, capabilities, no debug files) must pass before the package is
+  built; the same check on the finished package and, where the runner has it, the Windows App Certification Kit
+  are reported without failing the build.
+- **The Microsoft Store workflow can build a QA copy for installing on a test machine (RFC 047).** Started by hand with
+  the new `qa_package` input, it adds the artifact `pdf-tile-viewer-msix-QA`, signed with a throw-away certificate; the
+  package for submission is unchanged, and the install steps are in `release-qa.md`.
 - **The Linux archive contains `lib/libxdo.so.3` (RFC 045)**, with its licence in `lib/LICENSE-xdotool`, and the
   program finds it there. `installation.md` now lists the system libraries that remain yours (GTK 3, WebKitGTK 4.1,
   `libX11`, `libXtst`, `libXinerama`, `libxkbcommon`) with package names for Debian/Ubuntu, Fedora and Arch, and

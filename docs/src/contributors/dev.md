@@ -112,6 +112,24 @@ Notes:
   `MSIX_CERT_BASE64` and `MSIX_CERT_PASSWORD` repository secrets; the workflow
   signs with `signtool` when they are present. Only the signing step can read
   them (the earlier steps only learn *whether* the secret exists).
+- **Pre-submission checks (RFC 047).** `ci/check-msix-package.sh` (self-test `ci/check-msix-package-self-test.sh`
+  in *release tooling*) is the **blocking** static check of the staged package root before packing: manifest
+  identity, version `X.Y.Z.0`, the executable, every logo present with its declared pixel size
+  (`Square44x44Logo` 44×44, `Square150x150Logo` 150×150, `Wide310x150Logo` 310×150, `StoreLogo` 50×50, as in
+  Microsoft's *App icon construction* page), capabilities exactly `runFullTrust`, nothing outside the package
+  root, no `*.pdb`, no debug runtime DLL, no stray executable or `.msix`. After packing, the built package is
+  unpacked (`makeappx unpack`) and the same script runs on it, **report-only**. A probe step records in the job
+  summary whether the runner has the Windows App Certification Kit; if it does, the Kit's package test runs
+  **report-only** and its report is uploaded (`pdf-tile-viewer-msix-kit-report`, 14 days); if not, a notice says the
+  Kit check is manual (`release-qa.md`). Nothing is installed from the internet. The architect proposes making
+  the Kit check blocking after one release in which it ran without false alarms; the owner decides, and the
+  decision is recorded here.
+- **QA package (RFC 047), manual dispatch only.** The `qa_package` input (default off) of *Microsoft Store (MSIX)*
+  adds a separate job that signs a **copy** of the unsigned package with a throw-away self-signed certificate
+  (Subject = the manifest's Publisher, 7 days, private key non-exportable and never written anywhere; no secret is
+  used) and uploads `pdf-tile-viewer-msix-QA` (the QA `.msix` and the public `.cer`, 7 days). The `release` and
+  `workflow_run` triggers cannot start it, it is never attached to a GitHub Release, and the package for Partner
+  Center is always the unsigned `pdf-tile-viewer-msix`. Install steps and warnings: `release-qa.md` § 10.
 - **Submission is not automated.** The workflow produces the `.msix` as an
   artifact and stops. Uploading to Partner Center and submitting for
   certification is a deliberate, human-reviewed step. Wiring an automated
@@ -213,7 +231,7 @@ Then it builds the RFC 014 artifact matrix, each with its bundled PDFium:
 
 | Tag triggers | Runner | Artifact |
 |--------------|--------|----------|
-| `linux-x64` | `ubuntu-latest` | `…-linux-x64.tar.gz` |
+| `linux-x64` | `ubuntu-24.04` (pinned, see below) | `…-linux-x64.tar.gz` |
 | `windows-x64` | `windows-latest` | `…-windows-x64.zip` |
 | `macos-arm64` | `macos-latest` | `…-macos-arm64.tar.gz` |
 | `macos-x64` | `macos-15-intel` | `…-macos-x64.tar.gz` |
@@ -244,9 +262,12 @@ the package, version and SHA-256 (also written to `notes.txt`), and writes the l
 (`--extra-dir`) of the Linux `THIRD-PARTY-LICENSES.txt`. That file is therefore generated **in the Linux build job**
 (not in the central `licences` job), so the section comes from the package that job really used. The smoke runs
 `ldd` on the extracted archive with `LD_LIBRARY_PATH` removed and fails unless `libxdo.so.3` resolves inside the
-archive's `lib/` and no library is "not found". The runner (`ubuntu-latest`) must be a Debian-family image; the
-bundled library's soname follows the runner (`libxdo3` today), and the build fails, instead of shipping a wrong
-file, if that ever changes.
+archive's `lib/` and no library is "not found". The Linux leg runs on the **pinned image `ubuntu-24.04`**, not
+`ubuntu-latest`: the glibc the archive needs is the build image's, so the documented minimum (glibc 2.39) stays true
+until someone changes the pin, which is then a documented decision (and a dry-run subject). The image must be
+Debian-family; the bundled library's soname follows it (`libxdo3`), and the build fails, instead of shipping a wrong
+file, if that ever changes. The actual minimum glibc symbol version of a built binary is measured from the archive:
+`objdump -T bin/pdf-tile-viewer | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1`.
 
 The packaged-artifact smoke can also be run manually after creating an archive:
 

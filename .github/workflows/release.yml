@@ -90,8 +90,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Pinned (not ubuntu-latest): the glibc the archive needs is the build image's, so the image must not
+          # change under the documented minimum (RFC 045; installation.md says Ubuntu 24.04, glibc 2.39).
           - name: linux-x64
-            os: ubuntu-latest
+            os: ubuntu-24.04
             rust_target: x86_64-unknown-linux-gnu
             pdfium_target: linux-x64
             platform_segment: linux-x86_64
