@@ -185,7 +185,7 @@ tasks (see *Dependency advisories and updates*). The Rust toolchain is set up by
 | `clippy` | `cargo clippy --workspace --all-targets -- -D warnings` | yes |
 | `check & test (linux)` | `cargo check --workspace`, `cargo test --workspace --exclude app`, `cargo test -p app`, PDFium smoke on the checksum-verified Linux asset | yes |
 | `check & test (macos-arm64, windows-x64)` | `cargo check --workspace`, `cargo test --workspace`, PDFium smoke on the verified platform asset | yes (see note) |
-| `release tooling` | `shellcheck ci/*.sh`, `ci/verify-version-consistency.sh`, and the self-tests of every release guard | yes |
+| `release tooling` | `shellcheck ci/*.sh`, `ci/verify-version-consistency.sh`, the self-tests of every release guard, the licence allow-lists check, and the generation of the Linux `THIRD-PARTY-LICENSES.txt` with the pinned `cargo-about` (see [Third-party licences file](#third-party-licences-file)) | yes |
 | `actionlint` | pinned, checksum-verified `actionlint` over `.github/workflows` (also shellchecks `run:` scripts) | yes |
 | `cargo deny` | advisories, licences, bans, sources (`deny.toml`) | yes (the only ignores are the two documented unmaintained build-time proc-macros) |
 
@@ -221,8 +221,8 @@ Then it builds the RFC 014 artifact matrix, each with its bundled PDFium:
 Each build fetches the pinned PDFium for its platform **and verifies its SHA-256**
 against `ci/pdfium-checksums.txt` before extracting, compiles the app, runs the
 engine smoke tests against that PDFium (the RFC 014 §7 package verification step),
-stages the RFC 014 §6 contents (binary, PDFium library, LICENSE, NOTICE, CHANGELOG,
-README, `notes.txt` which records the bundled library's SHA-256), compresses them
+stages the RFC 014 §6 contents (binary, PDFium library, LICENSE, NOTICE, `THIRD-PARTY-LICENSES.txt`,
+CHANGELOG, README, `notes.txt` which records the bundled library's SHA-256), compresses them
 into a flat archive with `bin/` and `resources/` at archive root, then runs the
 RFC 018 packaged-artifact smoke gate against the final archive. Each build uploads
 exactly its own archive. A source archive (`ci/archive-source.sh`) is built in
@@ -309,6 +309,50 @@ Bump procedure (one commit; tag and hashes change together):
    --jq '.assets[] | "\(.name) \(.digest)"'`). If the sources disagree, stop.
 3. Add the lines to `ci/pdfium-checksums.txt`; run `bash ci/verify-sha256-self-test.sh`
    and `bash ci/fetch-pdfium.sh`, then the smoke tests.
+
+### Third-party licences file
+
+Every release archive and the MSIX package contain `THIRD-PARTY-LICENSES.txt` (RFC 046), generated per release
+target from `Cargo.lock` and **not committed**. A source checkout generates it with:
+
+```sh
+bash ci/install-cargo-about.sh                       # once: the pinned tool, checksum-verified (Linux x86-64)
+bash ci/generate-third-party-licenses.sh linux-x64 /tmp/THIRD-PARTY-LICENSES.txt
+# other targets: windows-x64, windows-msix (the Store package), macos-arm64, macos-x64
+```
+
+Any platform can generate any target's file (`cargo about --target`); `release.yml` and `msix-store.yml` do it in
+one Linux job each (`licences`) and hand the files to the build jobs. The file has the Rust crates of that target
+(name, version, SPDX expression, the licence text under the acceptable alternative with the copyright notice from
+the crate's licence file), then the crates without a readable licence file, then PDFium's `LICENSE` and
+`licenses/*` copied in full from the pinned, checksum-verified archive (`ci/verify-sha256.sh`), then for the
+Windows outputs the Visual C++ runtime notice (`ci/third-party/`), then any extra sections
+(`--extra-dir DIR`, `*.txt` files in name order; the slot for RFC 045's `libxdo` licence).
+
+- **The tool.** `cargo-about` (EmbarkStudios; MIT OR Apache-2.0), version in `ci/cargo-about.version`, release
+  asset and SHA-256 in `ci/tool-checksums.txt`, installed by `ci/install-cargo-about.sh` (no `cargo install`; it
+  runs only in jobs with `contents: read`). It is a build-time aid and not part of the product. Pinned: **0.9.3**
+  (published 2026-10-26), asset `cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz` from
+  `https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/`, SHA-256
+  `3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4`: computed from our own download on
+  2026-12-07 and identical to the `.sha256` file that Embark publishes next to the asset and to GitHub's
+  release-asset digest. No macOS x64 build is published, which is why all targets are generated on Linux. To bump it: read
+  the new release's published `.sha256` asset, download the asset yourself and compare, change the version file
+  and the checksum line together, run `bash ci/generate-third-party-licenses-self-test.sh`, and look at the diff
+  of a generated file.
+- **Two allow-lists, one set.** `accepted` in `about.toml` and `[licenses].allow` in `deny.toml` must contain
+  the same licences; `ci/check-licence-lists.sh` fails CI on any difference (its self-test shows it does). In
+  `about.toml` the **order** also matters: a crate that offers several acceptable licences is listed under the
+  first one of `accepted`, so the low-obligation ones come first and `r-efi`'s LGPL alternative can never be chosen.
+  A new licence is a decision (licence policy), made in both files in one change.
+- **Crates without a readable licence file** are listed with a written reason in
+  `ci/third-party-no-licence-file.txt` (like the `ignore` reasons in `deny.toml`); the generation fails for a crate
+  that is not recorded, so a new dependency without a licence file is a red CI, not a silent omission.
+- **Own crates** are `publish = false` (workspace `Cargo.toml`), which is how `about.toml` (`private`) leaves them
+  out.
+- **Gate.** `ci/check-third-party-licenses-file.sh` (and the same check in `package_artifact_smoke`, which
+  `ci/smoke-release-artifact.sh` runs on every final archive) fails when the file is missing, under the size floor,
+  or lacks the fixed sections; `ci/stage-msix.sh` and the "Verify staged MSIX" step check the Store package.
 
 ### Dependency advisories and updates
 

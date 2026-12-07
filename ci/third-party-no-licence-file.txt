@@ -1,0 +1,86 @@
+# Crates whose licence text in THIRD-PARTY-LICENSES.txt is the tool's STANDARD text of the declared licence,
+# because the published package has no licence file the tool can read (RFC 046 § 3, handoff S3a).
+# For these the file shows the standard text without a copyright line, and lists the crates' authors
+# (as stated in their Cargo.toml) next to the crate name. Each line: <crate name>  <reason>.
+# ci/licence-file-gaps.py fails when a crate in a build is in this situation and is NOT recorded here,
+# so a new dependency without a licence file is a red CI, not a silent omission. Versions are not
+# listed: the reason applies to every version of the crate.
+# (Same idea as the written reasons of the `ignore` entries in deny.toml.)
+block  the published package contains no licence file; declared licence MIT; see http://github.com/SSheldon/rust-block
+block2  the published package contains no licence file; declared licence MIT; see https://github.com/madsmtm/objc2
+chrono  the package has licence file(s) LICENSE.txt that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/chronotope/chrono
+const-serialize  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/dioxuslabs/dioxus
+const-serialize-macro  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/dioxuslabs/dioxus
+dioxus  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-asset-resolver  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-cli-config  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-config-macro  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-config-macros  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-core  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-core-macro  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-core-types  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-desktop  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-devtools  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-devtools-types  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-document  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-history  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-hooks  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-html  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-html-internal-macro  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-interpreter-js  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-logger  the published package contains no licence file; declared licence MIT; see https://github.com/dioxuslabs/dioxus
+dioxus-rsx  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-signals  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-stores  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dioxus-stores-macro  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+dispatch2  the published package contains no licence file; declared licence Zlib OR Apache-2.0 OR MIT; see https://github.com/madsmtm/objc2
+dlopen2  the published package contains no licence file; declared licence MIT; see https://github.com/OpenByteDev/dlopen2
+dlopen2_derive  the published package contains no licence file; declared licence MIT; see https://github.com/OpenByteDev/dlopen2
+dpi  the package has licence file(s) LICENSE, LICENSE-LIBM-MIT that the tool cannot read as a standard licence text; declared licence Apache-2.0 AND MIT; see https://github.com/rust-windowing/winit
+dunce  the package has licence file(s) LICENSE that the tool cannot read as a standard licence text; declared licence CC0-1.0 OR MIT-0 OR Apache-2.0; see https://gitlab.com/kornelski/dunce
+exr  the package has licence file(s) LICENSE.md that the tool cannot read as a standard licence text; declared licence BSD-3-Clause; see https://github.com/johannesvollmer/exrs
+generational-box  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+lazy-js-bundle  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/
+libappindicator-sys  the published package contains no licence file; declared licence Apache-2.0 OR MIT; see (no repository in the manifest)
+malloc_buf  the published package contains no licence file; declared licence MIT; see https://github.com/SSheldon/malloc_buf
+manganis  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/tree/main/packages/manganis/manganis
+manganis-core  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/tree/main/packages/manganis/manganis-core
+manganis-macro  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/tree/main/packages/manganis/manganis-macro
+objc2  the published package contains no licence file; declared licence MIT; see https://github.com/madsmtm/objc2
+objc2-app-kit  the published package contains no licence file; declared licence Zlib OR Apache-2.0 OR MIT; see https://github.com/madsmtm/objc2
+objc2-core-foundation  the published package contains no licence file; declared licence Zlib OR Apache-2.0 OR MIT; see https://github.com/madsmtm/objc2
+objc2-core-graphics  the published package contains no licence file; declared licence Zlib OR Apache-2.0 OR MIT; see https://github.com/madsmtm/objc2
+objc2-encode  the published package contains no licence file; declared licence MIT; see https://github.com/madsmtm/objc2
+objc2-exception-helper  the published package contains no licence file; declared licence Zlib OR Apache-2.0 OR MIT; see https://github.com/madsmtm/objc2
+objc2-foundation  the published package contains no licence file; declared licence MIT; see https://github.com/madsmtm/objc2
+objc2-web-kit  the published package contains no licence file; declared licence Zlib OR Apache-2.0 OR MIT; see https://github.com/madsmtm/objc2
+pdfium-render  the package has licence file(s) LICENSE.md that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/ajrcarey/pdfium-render
+profiling  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/aclysma/profiling
+profiling-procmacros  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/aclysma/profiling
+simd_helpers  the published package contains no licence file; declared licence MIT; see https://github.com/lu-zero/simd_helpers
+sledgehammer_bindgen  the published package contains no licence file; declared licence MIT; see https://github.com/demonthos/sledgehammer_bindgen/
+sledgehammer_bindgen_macro  the published package contains no licence file; declared licence MIT; see https://github.com/demonthos/sledgehammer_bindgen/
+sledgehammer_utils  the published package contains no licence file; declared licence MIT; see https://github.com/demonthos/sledgehammer_utils/
+subsecond  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/tree/main/packages/subsecond
+subsecond-types  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/DioxusLabs/dioxus/tree/main/packages/subsecond
+warnings  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/dioxuslabs/warnings
+warnings-macro  the published package contains no licence file; declared licence MIT OR Apache-2.0; see https://github.com/dioxuslabs/warnings
+webview2-com  the published package contains no licence file; declared licence MIT; see https://github.com/wravery/webview2-rs
+webview2-com-macros  the published package contains no licence file; declared licence MIT; see https://github.com/wravery/webview2-rs
+webview2-com-sys  the published package contains no licence file; declared licence MIT; see https://github.com/wravery/webview2-rs
+windows  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-collections  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-core  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-future  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-implement  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-interface  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-link  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-numerics  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-result  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-strings  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-sys  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-targets  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-threading  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows-version  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+windows_x86_64_msvc  the package has licence file(s) license-apache-2.0, license-mit that the tool cannot read as a standard licence text; declared licence MIT OR Apache-2.0; see https://github.com/microsoft/windows-rs
+zune-inflate  the published package contains no licence file; declared licence MIT OR Apache-2.0 OR Zlib; see (no repository in the manifest)

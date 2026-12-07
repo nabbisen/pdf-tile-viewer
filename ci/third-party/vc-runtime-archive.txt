@@ -1,0 +1,11 @@
+================================================================================
+Microsoft Visual C++ runtime (Windows archive)
+================================================================================
+
+This archive does not contain Microsoft's Visual C++ runtime files. They are
+Microsoft's software, not part of PDF Tile Viewer, and are governed by
+Microsoft's own licence terms; the Microsoft Store package of this product, which
+does contain them, carries the notice for them in its own copy of this file.
+
+Microsoft's published information on these files:
+  https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files

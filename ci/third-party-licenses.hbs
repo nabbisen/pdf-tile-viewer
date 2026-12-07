@@ -1,0 +1,28 @@
+{{!-- Plain text, never HTML: every value is written with triple braces so nothing is escaped. --}}
+================================================================================
+PDF Tile Viewer — third-party licences: Rust crates
+================================================================================
+
+PDF Tile Viewer is licensed under the Apache License, Version 2.0 (see LICENSE). It contains
+the open-source Rust crates listed below, each under the licence shown. A crate that offers a
+choice of licences is listed under one acceptable alternative (never under a licence that is
+not permitted by this project's licence policy). The licence text is reproduced as found in the
+crate's own licence file, with its copyright notice.
+
+Crates by licence:
+{{#each overview}}
+  {{{name}}} ({{{id}}}): {{{count}}}
+{{/each}}
+{{#each licenses}}
+
+--------------------------------------------------------------------------------
+{{{name}}} ({{{id}}})
+--------------------------------------------------------------------------------
+
+Used by:
+{{#each used_by}}
+  - {{{crate.name}}} {{{crate.version}}}  [{{{crate.license}}}]{{#if crate.repository}}  {{{crate.repository}}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

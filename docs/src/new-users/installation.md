@@ -35,6 +35,7 @@ bin/pdf-tile-viewer
 resources/pdfium/linux-x86_64/libpdfium.so
 LICENSE
 NOTICE
+THIRD-PARTY-LICENSES.txt
 CHANGELOG.md
 README.md
 notes.txt
@@ -62,3 +63,11 @@ extraction directory.
 The `2.0.2` release is **unsigned**. On macOS or Windows the OS may show a security
 prompt the first time you run the executable. See `NOTICE` for PDFium
 provenance and version information.
+
+## Licences of the included libraries
+
+Every release archive (and the Microsoft Store package) contains `THIRD-PARTY-LICENSES.txt` next to `LICENSE` and
+`NOTICE`: the name, version and licence of each open-source Rust library in that build, the full licence texts
+with their copyright notices, and PDFium's licence files. PDF Tile Viewer itself is under the Apache License 2.0
+(`LICENSE`). The file belongs to the build it comes with; a source checkout does not contain it (generate it as
+described in [Local Development](../contributors/dev.md#third-party-licences-file)).

@@ -4,6 +4,7 @@ description = "App-level orchestration: document/file intake, settings persisten
 version.workspace       = true
 edition.workspace       = true
 license.workspace       = true
+publish.workspace       = true
 authors.workspace       = true
 
 [features]

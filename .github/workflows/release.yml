@@ -52,9 +52,37 @@ jobs:
       - name: Version files agree (Cargo, MSIX manifest, CHANGELOG)
         run: bash ci/verify-version-consistency.sh
 
+  # THIRD-PARTY-LICENSES.txt for every release target (RFC 046). Generated once, here, on Linux (the
+  # pinned cargo-about has no macOS x64 build; `--target` selects each target's crate set) and handed
+  # to the build jobs as artifacts. The tool is a build-time aid, not part of the product.
+  licences:
+    name: third-party licences
+    needs: verify-tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+      - name: Install cargo-about (pinned, checksum-verified)
+        run: bash ci/install-cargo-about.sh
+      - name: Generate THIRD-PARTY-LICENSES.txt for the four targets
+        run: |
+          set -euo pipefail
+          for target in linux-x64 windows-x64 macos-arm64 macos-x64; do
+            bash ci/generate-third-party-licenses.sh "${target}" "third-party/${target}/THIRD-PARTY-LICENSES.txt"
+          done
+      - name: Upload the licence files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: third-party-licenses
+          path: third-party/
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: build ${{ matrix.name }}
-    needs: verify-tag
+    needs: [verify-tag, licences]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -157,6 +185,12 @@ jobs:
           RUST_TARGET: ${{ matrix.rust_target }}
         run: cargo test -p pdf_engine --test smoke --release --target "${RUST_TARGET}" -- --test-threads=1
 
+      - name: Download the third-party licence files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: third-party-licenses
+          path: third-party
+
       # ── Stage the artifact (RFC 014 §6 required contents) ──────────────────
       - name: Stage artifact
         shell: bash
@@ -176,6 +210,7 @@ jobs:
           cp "resources/pdfium/${PLATFORM_SEGMENT}/${LIB_FILE}" \
              "$stage/resources/pdfium/${PLATFORM_SEGMENT}/"
           cp LICENSE NOTICE CHANGELOG.md README.md "$stage/"
+          cp "third-party/${MATRIX_NAME}/THIRD-PARTY-LICENSES.txt" "$stage/"
           # SHA-256 of the bundled PDFium library (sha256sum, or shasum on macOS).
           if command -v sha256sum >/dev/null 2>&1; then
             lib_sha="$(sha256sum "$stage/resources/pdfium/${PLATFORM_SEGMENT}/${LIB_FILE}" | awk '{print $1}')"

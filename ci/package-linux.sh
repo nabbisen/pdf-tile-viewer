@@ -17,6 +17,7 @@
 #   resources/pdfium/linux-x86_64/libpdfium.so
 #   LICENSE
 #   NOTICE
+#   THIRD-PARTY-LICENSES.txt  (generated here; needs the pinned cargo-about: ci/install-cargo-about.sh)
 #   CHANGELOG.md
 #   README.md
 #   notes.txt
@@ -66,6 +67,9 @@ cp LICENSE                          "${STAGE}/"
 cp NOTICE                           "${STAGE}/"
 cp CHANGELOG.md                     "${STAGE}/"
 cp README.md                        "${STAGE}/"
+# The licences of the Rust crates and of PDFium (RFC 046). Fails, saying how to install the tool, when the
+# pinned cargo-about is missing: an archive without this file is not a release archive.
+bash "${SCRIPT_DIR}/generate-third-party-licenses.sh" linux-x64 "${STAGE}/THIRD-PARTY-LICENSES.txt"
 
 cat > "${STAGE}/notes.txt" << NOTES
 PDF Tile Viewer v${APP_VERSION} — Linux x86-64

@@ -4,6 +4,7 @@ description = "Pure data types and product rules for PDF Tile Viewer (no platfor
 version.workspace       = true
 edition.workspace       = true
 license.workspace       = true
+publish.workspace       = true
 authors.workspace       = true
 
 [dependencies]

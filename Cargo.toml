@@ -13,6 +13,9 @@ version     = "2.0.2"
 edition     = "2024"
 
 license                 = "Apache-2.0"
+# No crate of this workspace is published to a registry (the product is distributed as archives).
+# Also lets `cargo about` leave our own crates out of the third-party licence file (about.toml).
+publish                 = false
 authors                 = ["nabbisen"]
 repository              = "https://github.com/nabbisen/pdf-tile-viewer"
 

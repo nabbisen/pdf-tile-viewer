@@ -11,6 +11,12 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Every archive and the Store package include `THIRD-PARTY-LICENSES.txt` (RFC 046).** Next to `LICENSE` and
+  `NOTICE`, it lists the open-source Rust libraries of that build (name, version, licence), reproduces each licence
+  text with its copyright notice, and carries PDFium's own licence files; the Microsoft Store package also carries
+  the notice for the Visual C++ runtime files it contains. It is generated for each release target from
+  `Cargo.lock`, so it matches what the build contains. `NOTICE` now says where to find it.
+
 - **A Settings screen (RFC 044).** The **Settings** button (a gear and the word, on the start screen and in the
   viewer toolbar) opens a small dialog where you can choose the interface language (*System default*, *English*,
   *日本語*), choose whether the window title shows the full file path, show the settings file, and reset all

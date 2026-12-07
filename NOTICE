@@ -6,7 +6,13 @@ See the LICENSE file for the full license text.
 
 ---
 
-This product bundles or links against the following third-party components:
+This product bundles or links against the following third-party components. The complete list of
+the open-source Rust crates and of PDFium's own components, with the full text of every licence and
+the copyright notices, is in the file THIRD-PARTY-LICENSES.txt that sits next to this file in every
+release archive and in the Microsoft Store package. A source checkout has no copy of it: generate it
+with `bash ci/generate-third-party-licenses.sh linux-x64 THIRD-PARTY-LICENSES.txt` (replace linux-x64
+with windows-x64, macos-arm64 or macos-x64 for another target; needs the pinned cargo-about, see
+docs/src/contributors/dev.md). The components below are the ones that need a notice of their own.
 
 ## PDFium
 

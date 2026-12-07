@@ -4,6 +4,7 @@ description = "PDFium binding, document sessions, page rendering, and text searc
 version.workspace       = true
 edition.workspace       = true
 license.workspace       = true
+publish.workspace       = true
 authors.workspace       = true
 
 [dependencies]

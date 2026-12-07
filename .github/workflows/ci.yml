@@ -182,6 +182,16 @@ jobs:
         run: bash ci/verify-version-consistency-self-test.sh
       - name: Self-test packaged-artifact smoke layouts
         run: bash ci/smoke-release-artifact-self-test.sh
+      # Licence files (RFC 046): the two allow-lists agree; the pinned tool generates the Linux file on
+      # every push (fixed sections, the extra-sections hook, the gap check), with its checksum verified.
+      - name: Licence allow-lists agree (about.toml, deny.toml)
+        run: |
+          bash ci/check-licence-lists.sh
+          bash ci/check-licence-lists-self-test.sh
+      - name: Install cargo-about (pinned, checksum-verified)
+        run: bash ci/install-cargo-about.sh
+      - name: Generate THIRD-PARTY-LICENSES.txt (Linux) and self-test the generator
+        run: bash ci/generate-third-party-licenses-self-test.sh
 
   actionlint:
     name: actionlint

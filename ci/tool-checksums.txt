@@ -1,0 +1,5 @@
+# SHA-256 of the pinned build-time tool assets (RFC 046). Format: sha256, two spaces, tool, two spaces, version, two spaces, asset name.
+# Verified by ci/install-cargo-about.sh before anything is extracted. Bump procedure: docs/src/contributors/dev.md.
+# cargo-about 0.9.3 (EmbarkStudios/cargo-about, MIT OR Apache-2.0): the value was computed from our own download on 2026-12-07
+# and is identical to the .sha256 file Embark publishes next to the asset and to the GitHub release-asset digest.
+3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4  cargo-about  0.9.3  cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz

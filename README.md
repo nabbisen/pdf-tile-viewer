@@ -61,6 +61,11 @@ Full documentation lives in `docs/` (mdbook format):
 - **[Intermediate users](docs/src/intermediate/):** settings reference, keyboard shortcuts
 - **[Contributors](docs/src/contributors/):** architecture overview, RFC index, local dev guide
 
+## Licences
+
+PDF Tile Viewer is licensed under the [Apache License 2.0](LICENSE). Every release archive and the Microsoft Store
+package include `THIRD-PARTY-LICENSES.txt`, the licences of the open-source libraries it contains.
+
 ## Privacy
 
 PDF Tile Viewer runs entirely on your computer and collects no data: see the
