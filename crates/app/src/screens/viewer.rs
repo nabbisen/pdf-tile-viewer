@@ -27,6 +27,7 @@ use domain::shortcuts::{Dismissal, ShortcutAction};
 use crate::components::modal;
 use crate::components::outline_panel::{OutlinePanel, OutlinePanelState};
 use crate::components::search_panel::SearchPanel;
+use crate::components::settings_dialog::SettingsResetEpoch;
 use crate::components::tile_grid::TileGrid;
 use crate::components::viewer_controls::ViewerControls;
 use crate::components::zoom_overlay::ZoomOverlay;
@@ -45,6 +46,7 @@ const DEFAULT_VIEWPORT_HEIGHT_PX: f32 = 800.0;
 pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     let locale: Memo<Locale> = use_context();
     let settings: Signal<AppSettingsV1> = use_context();
+    let SettingsResetEpoch(reset_epoch) = use_context();
     let settings_store: SettingsStore = use_context();
     let settings_notice: Signal<Option<SettingsNotice>> = use_context();
     let navigation_service: NavigationService = use_context();
@@ -67,11 +69,12 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
 
     // ── Viewer signals ────────────────────────────────────────────────────
     let mut scale = use_signal(|| settings.read().viewer.default_scale);
-    let mode = use_signal(|| match settings.read().viewer.pages_per_row {
-        PagesPerRowPreference::Auto => PagesPerRowMode::Auto,
-        PagesPerRowPreference::Fixed(n) => PagesPerRowMode::Fixed(n),
-    });
-    let show_page_numbers = use_signal(|| settings.read().viewer.show_page_numbers);
+    let mut mode = use_signal(|| mode_of(&settings.read().viewer.pages_per_row));
+    let mut show_page_numbers = use_signal(|| settings.read().viewer.show_page_numbers);
+    // What the `0` key returns to: the scale this document opened with, and after "Reset all
+    // settings" the default (the `settings` signal follows what the viewer saves, see
+    // `persistence.rs`, so it is no longer a launch-time constant).
+    let mut default_scale = use_signal(|| settings.read().viewer.default_scale);
     let mut zen_mode: Signal<bool> = use_signal(|| false);
     let mut show_outline: Signal<bool> = use_signal(|| false);
     let mut show_search: Signal<bool> = use_signal(|| false);
@@ -150,6 +153,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
 
     persistence::use_viewer_settings_persistence(
         settings_store.clone(),
+        settings,
         settings_notice,
         scale,
         mode,
@@ -179,7 +183,28 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
             invalidate();
         }
     };
-    let default_scale = settings.read().viewer.default_scale;
+
+    // "Reset all settings" (RFC 044 § 4.4) reaches an open viewer: scale, columns and page numbers
+    // take the reset values. Only a completed reset changes the counter, so an ordinary change of
+    // the settings never overwrites what the user has just set here.
+    let mut reset_seen = use_signal(|| *reset_epoch.peek());
+    use_effect(move || {
+        let epoch_now = *reset_epoch.read();
+        if epoch_now == *reset_seen.peek() {
+            return;
+        }
+        reset_seen.set(epoch_now);
+        let viewer = settings.peek().viewer.clone();
+        default_scale.set(viewer.default_scale);
+        mode.set(mode_of(&viewer.pages_per_row));
+        show_page_numbers.set(viewer.show_page_numbers);
+        // Read in its own statement: no guard may be alive when `set` runs (RFC 039).
+        let current = *scale.peek();
+        if let Some(next) = ViewerScale::next(current, ScaleChange::To(viewer.default_scale)) {
+            scale.set(next);
+            invalidate();
+        }
+    });
 
     // Closing the transient panels returns focus to the button that opened them (RFC 033 § 5.5).
     let mut close_search = move || {
@@ -210,7 +235,10 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         ShortcutAction::ToggleZen => zen_mode.toggle(),
         ShortcutAction::ScaleUp => change_scale(ScaleChange::By(0.2)),
         ShortcutAction::ScaleDown => change_scale(ScaleChange::By(-0.2)),
-        ShortcutAction::ResetScale => change_scale(ScaleChange::To(default_scale)),
+        ShortcutAction::ResetScale => {
+            let target = *default_scale.peek();
+            change_scale(ScaleChange::To(target))
+        }
         ShortcutAction::Dismiss(Dismissal::Dialog | Dismissal::Zoom) => zoom_page.set(None),
         ShortcutAction::Dismiss(Dismissal::Search) => close_search(),
         ShortcutAction::Dismiss(Dismissal::Outline) => close_outline(),
@@ -286,6 +314,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                     show_outline,
                     show_search,
                     zen_mode,
+                    zoom_open: zoom_page.read().is_some(),
                     reveal_error,
                     on_reveal,
                     phase,
@@ -373,6 +402,13 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                 }
             }
         }
+    }
+}
+
+fn mode_of(preference: &PagesPerRowPreference) -> PagesPerRowMode {
+    match preference {
+        PagesPerRowPreference::Auto => PagesPerRowMode::Auto,
+        PagesPerRowPreference::Fixed(n) => PagesPerRowMode::Fixed(*n),
     }
 }
 

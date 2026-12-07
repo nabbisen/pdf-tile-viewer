@@ -9,6 +9,15 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A Settings screen (RFC 044).** The **Settings** button (a gear and the word, on the start screen and in the
+  viewer toolbar) opens a small dialog where you can choose the interface language (*System default*, *English*,
+  *日本語*), choose whether the window title shows the full file path, show the settings file, and reset all
+  settings after one question. A change applies and is saved at once; an open document stays open with its scroll
+  position and zoom. It follows the same keyboard and screen-reader rules as the other dialogs, and no shortcut key
+  opens it.
+
 ### Changed
 
 - **`Escape` no longer leaves the document (RFC 033 § 12).** With a document open and nothing else open (no
@@ -28,6 +37,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A second document opened in the same session now uses the last zoom, columns and page-number choice.** The
+  choices were saved to the settings file but the running app kept the values it started with, so a document opened
+  after another one in the same session started with the old zoom.
 - **`ja_JP` and similar language tags (RFC 031).** `ui.locale` set to `ja_JP`, `ja_JP.UTF-8` or any other
   spelling of Japanese was treated as English; case, `_` and `-`, and `.encoding` / `@modifier` suffixes are now
   handled as they are for the `LANG` variable.
@@ -37,6 +49,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- The Settings Reference describes the Settings screen; the FAQ answer about the language names it.
 - The Settings Reference lists the keys that are ignored by the application (`privacy.persist_recent_files`,
   `privacy.include_full_paths_in_diagnostics`, `viewer.zoom_overlay_alpha`, `advanced.diagnostics_enabled`,
   `window.maximized`) in their own section instead of among the working keys, and describes the accepted

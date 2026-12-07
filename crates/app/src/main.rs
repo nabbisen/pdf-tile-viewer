@@ -15,6 +15,7 @@ mod i18n;
 mod keys;
 mod page_meta;
 mod screens;
+mod settings_apply;
 mod settings_notice;
 mod state;
 

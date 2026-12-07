@@ -78,4 +78,5 @@ restarts by default.
 The interface is available in English (complete, compiler-enforced) and
 Japanese. By default it follows your system language (the `LANG` variable when
 it names a locale, otherwise the operating system's language on Windows, macOS
-and Linux); the language can be forced with `ui.locale` in the settings.
+and Linux); you can choose a language yourself on the **Settings** screen (the gear button),
+or with `ui.locale` in the settings file.

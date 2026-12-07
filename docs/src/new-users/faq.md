@@ -74,7 +74,12 @@ needed; improving that is planned.
 
 By default the app follows your system: the `LANG` environment variable when it names a real
 locale, otherwise the operating system's language. Japanese and English are available; any other
-system language shows English. To choose a language yourself, set `ui.locale` to `"en"` or `"ja"` in
-the [settings file](../intermediate/settings.md) and restart the app. Spellings such as `ja_JP`
-and `ja_JP.UTF-8` work too; a value that is not a language tag is ignored and the system language
-is used (the app tells you once at start). See [Language tags](../intermediate/settings.md#language-tags).
+system language shows English. To choose a language yourself, press **Settings** (the gear button
+on the start screen or in the toolbar) and pick **English** or **日本語**; the whole interface
+changes at once and an open document stays as it is. **System default** goes back to following
+your computer. See the [Settings screen](../intermediate/settings.md#settings-screen).
+
+You can also set `ui.locale` to `"en"` or `"ja"` in the [settings file](../intermediate/settings.md).
+Spellings such as `ja_JP` and `ja_JP.UTF-8` work too; a value that is not a language tag is ignored
+and the system language is used (the app tells you once at start). See
+[Language tags](../intermediate/settings.md#language-tags).

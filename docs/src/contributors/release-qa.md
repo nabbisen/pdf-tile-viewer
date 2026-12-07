@@ -104,6 +104,18 @@ must not close or freeze at any step.
 - [ ] The same messages appear in Japanese after switching the interface language.
 - [ ] The window title and the web document title are `<file> — PDF Tile Viewer` (or the app name on the dashboard); with a screen reader, results and errors are announced without moving the focus (owner's listening session).
 
+## 5c. Settings screen (RFC 044)
+
+- [ ] **Settings** (gear and the word) is on the start screen and in the viewer toolbar, and is not offered in zen mode. It opens with `Enter` or `Space` from the keyboard; no shortcut key opens it.
+- [ ] The dialog opens with focus on the selected language; `Tab` and `Shift+Tab` stay inside it; the page behind cannot be clicked or tabbed to; no viewer key (`z`, `+`, `-`, `0`) does anything while it is open.
+- [ ] With a document open and zoomed, choose **日本語** and then **English** (and **System default**): the whole interface, the dialog itself, the window title and the page language follow at once; the document, scroll position and zoom are unchanged; the focus stays on the radio you chose.
+- [ ] The title checkbox shows and hides the full path in the window title at once.
+- [ ] **Reset all settings…** asks once with focus on **Cancel**; `Escape` or **Cancel** goes back without resetting; **Reset** restores the language, zoom, columns and page numbers (the open document takes them at once) and says so; the window size stays.
+- [ ] `Escape` with nothing else open closes the dialog and returns the focus to the **Settings** button that opened it; with the reset question shown it only goes back one step.
+- [ ] **Show the settings file** opens the folder in the file manager; no message contains a path.
+- [ ] Open document A, change the zoom, press **Back**, open document B: it opens at the last zoom.
+- [ ] Windows with a Japanese system language: switch to English and back (owner).
+
 ## 6. Search
 
 - [ ] The 🔍 button opens the search panel.

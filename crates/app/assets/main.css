@@ -560,3 +560,30 @@ button.zoom-link-overlay.external:focus-visible {
 }
 .settings-notice p { margin: 0 0 0.5rem; }
 .settings-notice-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
+
+/* ── Settings dialog (RFC 044) ───────────────────────────── */
+.dashboard-header { display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap; }
+.dashboard-header h1 { margin: 0; }
+.settings-open-btn { white-space: nowrap; }
+.settings-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1rem 1.2rem;
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.32);
+  text-align: left;
+}
+.settings-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.settings-dialog h2 { margin: 0; font-size: 1.1rem; }
+.settings-group { margin: 0.9rem 0 0; padding: 0.5rem 0.8rem 0.7rem; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 6px; }
+.settings-group legend { padding: 0 0.3rem; font-size: 0.9rem; color: var(--muted); }
+.settings-option { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
+.settings-option label { cursor: pointer; }
+.settings-help { margin: 0.4rem 0 0; font-size: 0.85rem; }
+.settings-dialog-status { min-height: 1.4rem; margin-top: 0.6rem; }
+.settings-dialog-status p { margin: 0; font-size: 0.9rem; }
+.settings-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; margin-top: 0.6rem; }
+.settings-reset-confirm p { margin: 0.6rem 0 0; }

@@ -131,5 +131,27 @@ pub fn message(key: MessageKey) -> &'static str {
         }
         MessageKey::SettingsNoticeDismiss => "Dismiss",
         MessageKey::SettingsShowFile => "Show the settings file",
+        MessageKey::SettingsButton => "Settings",
+        MessageKey::SettingsDialogTitle => "Settings",
+        MessageKey::SettingsDialogClose => "Close",
+        MessageKey::SettingsLanguageLegend => "Language",
+        MessageKey::SettingsLanguageSystem => "System default",
+        MessageKey::SettingsLanguageNow => "now",
+        MessageKey::SettingsLanguageHelp => {
+            "The language of menus and messages. \"System default\" follows your computer."
+        }
+        MessageKey::SettingsTitleLegend => "Window title",
+        MessageKey::SettingsFullPathLabel => "Show the full file path in the window title",
+        MessageKey::SettingsFullPathHelp => {
+            "Off: only the file name is shown, so folder names do not appear in screenshots or window lists."
+        }
+        MessageKey::SettingsStoredLocally => "Settings are stored on this computer only.",
+        MessageKey::SettingsResetButton => "Reset all settings…",
+        MessageKey::SettingsResetQuestion => {
+            "Reset all settings, including zoom and column choices?"
+        }
+        MessageKey::SettingsResetConfirm => "Reset",
+        MessageKey::SettingsResetCancel => "Cancel",
+        MessageKey::SettingsStatusResetDone => "All settings were reset.",
     }
 }

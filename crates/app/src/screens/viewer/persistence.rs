@@ -123,9 +123,34 @@ pub(super) fn use_window_size_persistence(
     });
 }
 
-/// Saves scale, pages per row and the page-number toggle whenever they change.
+/// `current` with the viewer's three saved choices replaced, or `None` when they already are those
+/// values (nothing to set, nothing to re-render). Pure; only these three fields change.
+fn with_viewer_choices(
+    current: &AppSettingsV1,
+    scale: f32,
+    pages_per_row: &PagesPerRowPreference,
+    show_page_numbers: bool,
+) -> Option<AppSettingsV1> {
+    let viewer = &current.viewer;
+    if viewer.default_scale == scale
+        && viewer.pages_per_row == *pages_per_row
+        && viewer.show_page_numbers == show_page_numbers
+    {
+        return None;
+    }
+    let mut next = current.clone();
+    next.viewer.default_scale = scale;
+    next.viewer.pages_per_row = pages_per_row.clone();
+    next.viewer.show_page_numbers = show_page_numbers;
+    Some(next)
+}
+
+/// Saves scale, pages per row and the page-number toggle whenever they change, and keeps the
+/// `settings` signal in step: the next document opened in this session starts with the last
+/// choice, as `settings.md` says (found in the S1 review: the signal used to keep launch values).
 pub(super) fn use_viewer_settings_persistence(
     store: SettingsStore,
+    mut settings: Signal<AppSettingsV1>,
     notice: Signal<Option<SettingsNotice>>,
     scale: Signal<f32>,
     mode: Signal<PagesPerRowMode>,
@@ -135,14 +160,24 @@ pub(super) fn use_viewer_settings_persistence(
         let (ns, nm, nsp) = (*scale.read(), *mode.read(), *show_page_numbers.read());
         let store = store.clone();
         spawn(async move {
-            let mut s = current_settings(&store, notice);
-            s.viewer.default_scale = ns;
-            s.viewer.pages_per_row = match nm {
+            let pages_per_row = match nm {
                 PagesPerRowMode::Auto => PagesPerRowPreference::Auto,
                 PagesPerRowMode::Fixed(n) => PagesPerRowPreference::Fixed(n),
             };
+            let mut s = current_settings(&store, notice);
+            s.viewer.default_scale = ns;
+            s.viewer.pages_per_row = pages_per_row.clone();
             s.viewer.show_page_numbers = nsp;
+            // The choices are in effect whether or not the save worked (RFC 031 § 3.3).
             save_or_notify(&store, &s, notice);
+            // Read in its own statement: no guard may be alive when the signal is set (RFC 039).
+            let in_memory = settings.peek().clone();
+            if let Some(next) = with_viewer_choices(&in_memory, ns, &pages_per_row, nsp) {
+                settings.set(next);
+            }
         });
     });
 }
+
+#[cfg(test)]
+mod tests;

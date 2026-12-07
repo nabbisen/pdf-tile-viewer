@@ -1,0 +1,432 @@
+//! Level 1–2 evidence for the Settings dialog (RFC 044 §§ 4.5, 7): the open logic, the Escape
+//! rule, the status texts, the catalog, and the markup properties asserted on the source (there is
+//! no headless renderer in this project; the same properties are then looked at once in the real
+//! window).
+
+use domain::settings::change::SettingsLocale;
+use domain::shortcuts::{
+    Dismissal, KeyDescriptor, Layer, ShortcutAction, ShortcutContext, resolve,
+};
+
+use super::*;
+use crate::tests::source_scan::element_blocks;
+
+const DIALOG: &str = include_str!("../settings_dialog.rs");
+const DASHBOARD: &str = include_str!("../../screens/dashboard.rs");
+const TOOLBAR: &str = include_str!("../../screens/viewer/toolbar.rs");
+const VIEWER: &str = include_str!("../../screens/viewer.rs");
+const APP: &str = include_str!("../../app.rs");
+
+/// The keys the dialog adds to the catalog.
+const NEW_KEYS: [MessageKey; 16] = [
+    MessageKey::SettingsButton,
+    MessageKey::SettingsDialogTitle,
+    MessageKey::SettingsDialogClose,
+    MessageKey::SettingsLanguageLegend,
+    MessageKey::SettingsLanguageSystem,
+    MessageKey::SettingsLanguageNow,
+    MessageKey::SettingsLanguageHelp,
+    MessageKey::SettingsTitleLegend,
+    MessageKey::SettingsFullPathLabel,
+    MessageKey::SettingsFullPathHelp,
+    MessageKey::SettingsStoredLocally,
+    MessageKey::SettingsResetButton,
+    MessageKey::SettingsResetQuestion,
+    MessageKey::SettingsResetConfirm,
+    MessageKey::SettingsResetCancel,
+    MessageKey::SettingsStatusResetDone,
+];
+
+// ── open logic ────────────────────────────────────────────────────────────────
+
+#[test]
+fn the_dialog_opens_only_when_no_other_layer_is_open() {
+    assert!(may_open(OpenLayers::default()));
+    for blocked in [
+        OpenLayers {
+            settings_dialog: true,
+            ..OpenLayers::default()
+        },
+        OpenLayers {
+            zoom_overlay: true,
+            ..OpenLayers::default()
+        },
+        OpenLayers {
+            password_prompt: true,
+            ..OpenLayers::default()
+        },
+    ] {
+        assert!(!may_open(blocked), "{blocked:?}");
+    }
+}
+
+#[test]
+fn escape_closes_exactly_one_thing() {
+    assert_eq!(
+        escape_outcome(ResetStep::Confirming),
+        EscapeOutcome::CancelReset
+    );
+    assert_eq!(escape_outcome(ResetStep::Idle), EscapeOutcome::CloseDialog);
+}
+
+#[test]
+fn no_key_opens_settings_and_no_base_shortcut_fires_with_the_dialog_open() {
+    // The compiler enforces the first half: this match has no wildcard, so a new action (a
+    // "settings" shortcut) cannot exist without someone deciding here.
+    fn is_not_settings(action: ShortcutAction) -> bool {
+        match action {
+            ShortcutAction::ToggleZen
+            | ShortcutAction::ScaleUp
+            | ShortcutAction::ScaleDown
+            | ShortcutAction::ResetScale
+            | ShortcutAction::ZoomScaleUp
+            | ShortcutAction::ZoomScaleDown
+            | ShortcutAction::ZoomPrev
+            | ShortcutAction::ZoomNext
+            | ShortcutAction::ZoomFirst
+            | ShortcutAction::ZoomLast
+            | ShortcutAction::Dismiss(_) => true,
+        }
+    }
+    let mut keys: Vec<KeyDescriptor> = (0x20u8..0x7f)
+        .map(|b| KeyDescriptor::Character(b as char))
+        .collect();
+    keys.extend([
+        KeyDescriptor::Escape,
+        KeyDescriptor::ArrowLeft,
+        KeyDescriptor::ArrowRight,
+        KeyDescriptor::PageUp,
+        KeyDescriptor::PageDown,
+        KeyDescriptor::Home,
+        KeyDescriptor::End,
+        KeyDescriptor::Other,
+    ]);
+    for layer in [
+        Layer::Base,
+        Layer::Outline,
+        Layer::Search,
+        Layer::Zoom,
+        Layer::Dialog,
+    ] {
+        for zen in [false, true] {
+            for key in &keys {
+                if let Some(action) = resolve(
+                    ShortcutContext {
+                        top_layer: layer,
+                        zen,
+                    },
+                    key,
+                ) {
+                    assert!(is_not_settings(action));
+                    // with the dialog on top, only dismissing resolves
+                    if layer == Layer::Dialog {
+                        assert_eq!(action, ShortcutAction::Dismiss(Dismissal::Dialog));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_dialog_flag_is_set_in_one_place_only() {
+    // Only the Settings button opens it (the `true` below), nothing in the viewer's key handling.
+    let mut files_with_flag = Vec::new();
+    for (name, source) in [
+        ("dialog", DIALOG),
+        ("dashboard", DASHBOARD),
+        ("toolbar", TOOLBAR),
+        ("viewer", VIEWER),
+        ("app", APP),
+    ] {
+        if source.contains("SettingsDialogOpen") {
+            files_with_flag.push(name);
+        }
+    }
+    assert_eq!(files_with_flag, ["dialog", "app"]);
+    assert_eq!(DIALOG.matches("open.set(true)").count(), 1);
+    assert!(!VIEWER.contains("SettingsDialog"));
+}
+
+// ── texts ─────────────────────────────────────────────────────────────────────
+
+#[test]
+fn every_dialog_text_exists_in_both_languages_and_differs_between_them() {
+    for key in NEW_KEYS {
+        let en = t(Locale::En, key);
+        let ja = t(Locale::Ja, key);
+        assert!(!en.is_empty() && !ja.is_empty(), "{key:?}");
+        assert!(
+            crate::i18n::ja::message(key).is_some(),
+            "{key:?} has no Japanese text"
+        );
+    }
+    // the words that are the same in both languages by design
+    let same_in_both = [
+        // "Settings" is written 設定 in Japanese, so nothing here should be equal
+    ];
+    for key in NEW_KEYS {
+        if !same_in_both.contains(&key) {
+            assert_ne!(t(Locale::En, key), t(Locale::Ja, key), "{key:?}");
+        }
+    }
+}
+
+#[test]
+fn language_names_are_written_in_their_own_language_and_never_translated() {
+    assert_eq!(Locale::En.native_name(), "English");
+    assert_eq!(Locale::Ja.native_name(), "日本語");
+    // not a catalog entry: it cannot differ by interface language
+    for locale in [Locale::En, Locale::Ja] {
+        let label = system_default_label(locale, Locale::Ja);
+        assert!(label.contains("日本語"), "{label}");
+        let label = system_default_label(locale, Locale::En);
+        assert!(label.contains("English"), "{label}");
+    }
+}
+
+#[test]
+fn the_system_default_label_says_what_the_system_gives() {
+    assert_eq!(
+        system_default_label(Locale::En, Locale::Ja),
+        "System default (now: 日本語)"
+    );
+    assert!(system_default_label(Locale::Ja, Locale::En).contains("English"));
+    assert!(system_default_label(Locale::Ja, Locale::En).contains("システム"));
+}
+
+#[test]
+fn no_dialog_text_or_status_contains_a_path() {
+    let mut keys: Vec<MessageKey> = NEW_KEYS.to_vec();
+    keys.extend([
+        MessageKey::SettingsNoticeSaveFailed,
+        MessageKey::SettingsShowFile,
+    ]);
+    for locale in [Locale::En, Locale::Ja] {
+        for key in &keys {
+            let text = t(locale, *key);
+            for forbidden in ["/", "\\", ".json", "~", "C:"] {
+                assert!(!text.contains(forbidden), "{key:?} {locale:?}: {text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_status_texts_are_keys_and_the_save_failure_is_the_one_sentence_of_rfc_031() {
+    assert_eq!(
+        DialogStatus::SaveFailed.message_key(),
+        MessageKey::SettingsNoticeSaveFailed
+    );
+    assert_eq!(
+        DialogStatus::ShowFileFailed(MessageKey::ErrRevealFailed).message_key(),
+        MessageKey::ErrRevealFailed
+    );
+    assert_eq!(
+        DialogStatus::ResetDone.message_key(),
+        MessageKey::SettingsStatusResetDone
+    );
+    assert!(DialogStatus::SaveFailed.is_error());
+    assert!(!DialogStatus::ResetDone.is_error());
+}
+
+// ── focus on opening ──────────────────────────────────────────────────────────
+
+#[test]
+fn focus_on_opening_is_the_selected_language_radio() {
+    assert_eq!(language_radio_id(None), "settings-language-system");
+    assert_eq!(
+        language_radio_id(Some(SettingsLocale::English)),
+        "settings-language-en"
+    );
+    assert_eq!(
+        language_radio_id(Some(SettingsLocale::Japanese)),
+        "settings-language-ja"
+    );
+    // each id is a real radio of the markup, and the modal is told this id
+    for id in [
+        "settings-language-system",
+        "settings-language-en",
+        "settings-language-ja",
+    ] {
+        assert!(DIALOG.contains(&format!("id: \"{id}\"")), "{id}");
+    }
+    assert!(DIALOG.contains("language_radio_id(selected)"));
+}
+
+// ── markup properties (RFC 044 § 4.5), asserted on the source ─────────────────
+
+#[test]
+fn the_dialog_is_a_labelled_modal_dialog_on_the_shared_contract() {
+    for needle in [
+        "role: \"dialog\"",
+        "\"aria-modal\": \"true\"",
+        "\"aria-labelledby\": \"settings-dialog-title\"",
+        "id: \"settings-dialog-title\"",
+        "modal::use_modal(",
+        "modal::modal_key(&e, \"settings-dialog-root\", Layer::Dialog)",
+    ] {
+        assert!(DIALOG.contains(needle), "missing {needle}");
+    }
+    // the title is the heading the dialog is labelled by
+    let heading = element_blocks(DIALOG, "h2");
+    assert_eq!(heading.len(), 1);
+    assert!(heading[0].text.contains("settings-dialog-title"));
+    // the root and the modal agree on the id
+    assert_eq!(DIALOG.matches("\"settings-dialog-root\"").count(), 3);
+    // fallbacks for a vanished opener: the viewer, else the dashboard's first button
+    assert!(DIALOG.contains("&[\"viewer-root\", \"dashboard-open-button\"]"));
+    // no Save, no Apply
+    for key in ["Save", "Apply"] {
+        assert!(!DIALOG.contains(&format!("MessageKey::Settings{key}")));
+    }
+}
+
+#[test]
+fn the_languages_are_three_native_radios_in_one_named_group() {
+    let radios: Vec<_> = element_blocks(DIALOG, "input")
+        .into_iter()
+        .filter(|b| b.text.contains("r#type: \"radio\""))
+        .collect();
+    assert_eq!(radios.len(), 3);
+    for radio in &radios {
+        assert!(radio.text.contains("name: \"settings-language\""));
+        assert!(radio.text.contains("checked:"));
+        assert!(radio.text.contains("onchange:"));
+    }
+    // a fieldset with a legend names the group
+    let fieldsets = element_blocks(DIALOG, "fieldset");
+    assert_eq!(fieldsets.len(), 2);
+    assert!(fieldsets.iter().all(|f| f.text.contains("legend {")));
+    assert!(fieldsets[0].text.contains("SettingsLanguageLegend"));
+}
+
+#[test]
+fn every_control_has_a_label_or_a_text_name() {
+    // each input has an id with a `label for` pointing at it
+    let inputs = element_blocks(DIALOG, "input");
+    assert_eq!(inputs.len(), 4, "three radios and one checkbox");
+    for input in &inputs {
+        let id = input
+            .text
+            .split("id: \"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .expect("an id");
+        assert!(
+            DIALOG.contains(&format!("r#for: \"{id}\"")),
+            "no label for {id}"
+        );
+    }
+    assert!(DIALOG.contains("r#type: \"checkbox\""));
+    // each button has a text name from the catalog (no glyph-only button)
+    let buttons = element_blocks(DIALOG, "button");
+    assert_eq!(
+        buttons.len(),
+        6,
+        "settings, close, show file, reset, cancel, confirm"
+    );
+    for button in &buttons {
+        assert!(button.text.contains("{t(locale()"), "{}", button.text);
+    }
+}
+
+#[test]
+fn the_status_region_exists_before_its_text() {
+    // one region; the conditional text is inside the region element, so the live region is in the
+    // page while it is empty (RFC 037 § 5.6.3)
+    assert_eq!(DIALOG.matches("role: \"status\"").count(), 1);
+    let region = element_blocks(DIALOG, "div")
+        .into_iter()
+        .find(|b| b.text.contains("role: \"status\""))
+        .expect("the region element");
+    assert!(
+        region
+            .text
+            .contains("if let Some(current) = *status.read()")
+    );
+    assert!(
+        region.text.find("role: \"status\"") < region.text.find("if let Some(current)"),
+        "the region opens before its conditional text"
+    );
+}
+
+#[test]
+fn every_input_keeps_its_keys_out_of_the_viewer() {
+    // (the crate-wide guard also checks this; here, the radios and the checkbox in particular)
+    for input in element_blocks(DIALOG, "input") {
+        assert!(input.text.contains("editable_field_keys(escape, None)"));
+    }
+}
+
+#[test]
+fn no_text_is_hard_coded_in_the_dialog() {
+    // a quoted literal on a line of its own is a text child; only the gear glyph is allowed
+    for line in DIALOG.lines() {
+        let line = line.trim();
+        if line.starts_with('"') && line.ends_with('"') && line.len() > 2 {
+            assert_eq!(line, "\"⚙ \"", "hard-coded text: {line}");
+        }
+    }
+}
+
+#[test]
+fn the_reset_is_two_steps_with_focus_on_cancel() {
+    assert!(DIALOG.contains("modal::focus_by_id(\"settings-reset-cancel-button\")"));
+    // after Reset and after Cancel the first state's button gets the focus back
+    assert_eq!(
+        DIALOG
+            .matches("modal::focus_by_id(\"settings-reset-button\")")
+            .count(),
+        2
+    );
+    // an open viewer is told about a completed reset
+    assert!(DIALOG.contains("epoch.set(next_epoch)"));
+    assert!(VIEWER.contains("SettingsResetEpoch"));
+}
+
+// ── the two entry points ──────────────────────────────────────────────────────
+
+#[test]
+fn settings_is_offered_on_the_dashboard_and_the_toolbar_only() {
+    assert!(DASHBOARD.contains("id: \"dashboard-settings-button\""));
+    assert!(TOOLBAR.contains("id: \"viewer-settings-button\""));
+    assert_eq!(DASHBOARD.matches("SettingsButton {").count(), 1);
+    assert_eq!(TOOLBAR.matches("SettingsButton {").count(), 1);
+    // not in zen mode: the toolbar is not rendered there
+    assert!(VIEWER.contains("if !in_zen {\n                ViewerToolbar {"));
+}
+
+#[test]
+fn the_button_has_a_visible_text_and_the_same_accessible_name() {
+    let buttons = element_blocks(DIALOG, "button");
+    let open = buttons
+        .iter()
+        .find(|b| b.text.contains("settings-open-btn"))
+        .expect("the Settings button");
+    assert!(
+        open.text
+            .contains("\"aria-label\": t(locale(), MessageKey::SettingsButton)")
+    );
+    assert!(
+        open.text
+            .contains("{t(locale(), MessageKey::SettingsButton)}")
+    );
+    // the gear is decoration
+    assert!(open.text.contains("\"aria-hidden\": \"true\""));
+}
+
+#[test]
+fn the_app_renders_the_dialog_only_while_open() {
+    assert!(APP.contains("if *settings_dialog_open.read() {\n                SettingsDialog {}"));
+}
+
+// ── the viewer follows the settings (RFC 044 handoff item 2) ──────────────────
+
+#[test]
+fn the_zero_key_does_not_read_the_live_settings_signal() {
+    // `settings` now follows what the viewer saves; reading it live would make `0` a no-op.
+    assert!(!VIEWER.contains("let default_scale = settings.read()"));
+    assert!(VIEWER.contains("let mut default_scale = use_signal("));
+    assert!(VIEWER.contains("*default_scale.peek()"));
+}

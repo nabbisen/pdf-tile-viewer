@@ -4,6 +4,7 @@
 
 use dioxus::prelude::*;
 
+use crate::components::settings_dialog::SettingsButton;
 use crate::i18n::{Locale, MessageKey, t};
 use crate::state::Phase;
 
@@ -15,6 +16,8 @@ pub(super) fn ViewerToolbar(
     mut show_outline: Signal<bool>,
     mut show_search: Signal<bool>,
     mut zen_mode: Signal<bool>,
+    /// The zoom overlay is open (the Settings dialog does not open over it).
+    zoom_open: bool,
     reveal_error: Signal<Option<MessageKey>>,
     on_reveal: Callback<()>,
     mut phase: Signal<Phase>,
@@ -58,6 +61,11 @@ pub(super) fn ViewerToolbar(
                 if let Some(key) = *reveal_error.read() {
                     span { class: "toast-error", {t(locale(), key)} }
                 }
+            }
+            SettingsButton {
+                id: "viewer-settings-button",
+                zoom_overlay: zoom_open,
+                password_prompt: false,
             }
             button {
                 id: "viewer-zen-button",

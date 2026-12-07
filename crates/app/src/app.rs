@@ -16,6 +16,7 @@ use domain::document::DocumentPassword;
 
 use crate::components::error_panel::ErrorPanel;
 use crate::components::password_prompt::PasswordPrompt;
+use crate::components::settings_dialog::{SettingsDialog, SettingsDialogOpen, SettingsResetEpoch};
 use crate::components::settings_notice_region::SettingsNoticeRegion;
 use crate::i18n::{self, Locale, MessageKey, t};
 use crate::page_meta;
@@ -45,6 +46,11 @@ pub fn App() -> Element {
     use_context_provider(|| settings);
     use_context_provider(|| locale);
     use_context_provider(|| notice);
+    // The Settings dialog (RFC 044): opened by the two Settings buttons, rendered below.
+    let settings_dialog_open = use_signal(|| false);
+    let settings_reset_epoch = use_signal(|| 0u64);
+    use_context_provider(|| SettingsDialogOpen(settings_dialog_open));
+    use_context_provider(|| SettingsResetEpoch(settings_reset_epoch));
 
     // The services share one engine; `SessionService` owns the session lifecycle (RFC 035).
     let session_service: Option<SessionService> = state::engine().map(|engine| {
@@ -130,6 +136,7 @@ pub fn App() -> Element {
             rsx! {
                 Dashboard {
                     history,
+                    password_prompt_open: password_prompt.read().is_some(),
                     last_error: last_error_clone,
                     on_open: open_picker,
                     on_open_path: {
@@ -194,6 +201,9 @@ pub fn App() -> Element {
             {body}
             // After the screens, so it is found after the document in reading order.
             SettingsNoticeRegion {}
+            if *settings_dialog_open.read() {
+                SettingsDialog {}
+            }
             if let Some(prompt) = password_prompt.read().clone() {
                 PasswordPrompt {
                     rejected: prompt.rejected,

@@ -43,9 +43,18 @@ impl Locale {
         }
     }
 
+    /// The language's own name, written in that language and **never translated** (RFC 044 § 3):
+    /// a user who cannot read the current language can still find theirs.
+    pub fn native_name(self) -> &'static str {
+        match self {
+            Locale::En => "English",
+            Locale::Ja => "日本語",
+        }
+    }
+
     /// The only place that reads the environment and the operating system for the interface
     /// language (RFC 043); every decision is made by the pure [`choose_locale`].
-    fn from_system() -> Locale {
+    pub fn from_system() -> Locale {
         let lang = std::env::var("LANG").ok();
         let os_locales: Vec<String> = sys_locale::get_locales().collect();
         choose_locale(lang.as_deref(), &os_locales)
@@ -196,6 +205,22 @@ pub enum MessageKey {
     SettingsNoticeSaveFailed,
     SettingsNoticeDismiss,
     SettingsShowFile,
+    SettingsButton,
+    SettingsDialogTitle,
+    SettingsDialogClose,
+    SettingsLanguageLegend,
+    SettingsLanguageSystem,
+    SettingsLanguageNow,
+    SettingsLanguageHelp,
+    SettingsTitleLegend,
+    SettingsFullPathLabel,
+    SettingsFullPathHelp,
+    SettingsStoredLocally,
+    SettingsResetButton,
+    SettingsResetQuestion,
+    SettingsResetConfirm,
+    SettingsResetCancel,
+    SettingsStatusResetDone,
 }
 
 impl MessageKey {
@@ -303,6 +328,22 @@ impl MessageKey {
         MessageKey::SettingsNoticeSaveFailed,
         MessageKey::SettingsNoticeDismiss,
         MessageKey::SettingsShowFile,
+        MessageKey::SettingsButton,
+        MessageKey::SettingsDialogTitle,
+        MessageKey::SettingsDialogClose,
+        MessageKey::SettingsLanguageLegend,
+        MessageKey::SettingsLanguageSystem,
+        MessageKey::SettingsLanguageNow,
+        MessageKey::SettingsLanguageHelp,
+        MessageKey::SettingsTitleLegend,
+        MessageKey::SettingsFullPathLabel,
+        MessageKey::SettingsFullPathHelp,
+        MessageKey::SettingsStoredLocally,
+        MessageKey::SettingsResetButton,
+        MessageKey::SettingsResetQuestion,
+        MessageKey::SettingsResetConfirm,
+        MessageKey::SettingsResetCancel,
+        MessageKey::SettingsStatusResetDone,
     ];
 }
 

@@ -8,6 +8,7 @@ use dioxus::prelude::*;
 use app_services::history_service::SessionHistory;
 
 use crate::components::drop_zone::DropZone;
+use crate::components::settings_dialog::SettingsButton;
 use crate::i18n::{Locale, MessageKey, t};
 
 #[component]
@@ -16,13 +17,22 @@ pub fn Dashboard(
     on_open: Callback<()>,
     on_open_path: Callback<PathBuf>,
     last_error: Signal<Option<MessageKey>>,
+    /// The password prompt is open (the Settings dialog does not open over it).
+    password_prompt_open: bool,
 ) -> Element {
     let locale: Memo<Locale> = use_context();
     let history_read = history.read();
 
     rsx! {
         main { class: "dashboard centered",
-            h1 { {t(locale(), MessageKey::AppTitle)} }
+            div { class: "dashboard-header",
+                h1 { {t(locale(), MessageKey::AppTitle)} }
+                SettingsButton {
+                    id: "dashboard-settings-button",
+                    zoom_overlay: false,
+                    password_prompt: password_prompt_open,
+                }
+            }
             // Error toast: a live region that exists before its text changes (RFC 037 § 5.6.3)
             div { role: "alert",
                 if let Some(key) = *last_error.read() {

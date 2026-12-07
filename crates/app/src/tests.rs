@@ -5,4 +5,4 @@ mod accessibility_guards;
 mod editable_fields;
 mod i18n;
 mod save_errors;
-mod source_scan;
+pub(crate) mod source_scan;

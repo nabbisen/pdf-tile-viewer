@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod change;
+
 pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

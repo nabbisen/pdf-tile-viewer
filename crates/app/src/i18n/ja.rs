@@ -128,5 +128,27 @@ pub fn message(key: MessageKey) -> Option<&'static str> {
         }
         MessageKey::SettingsNoticeDismiss => "閉じる",
         MessageKey::SettingsShowFile => "設定ファイルを表示",
+        MessageKey::SettingsButton => "設定",
+        MessageKey::SettingsDialogTitle => "設定",
+        MessageKey::SettingsDialogClose => "閉じる",
+        MessageKey::SettingsLanguageLegend => "言語",
+        MessageKey::SettingsLanguageSystem => "システムの設定に従う",
+        MessageKey::SettingsLanguageNow => "現在",
+        MessageKey::SettingsLanguageHelp => {
+            "メニューやメッセージの言語です。「システムの設定に従う」を選ぶと、お使いのコンピューターの言語になります。"
+        }
+        MessageKey::SettingsTitleLegend => "ウィンドウのタイトル",
+        MessageKey::SettingsFullPathLabel => "ウィンドウのタイトルにファイルのフルパスを表示する",
+        MessageKey::SettingsFullPathHelp => {
+            "オフの間は、ファイル名だけを表示します。フォルダー名がスクリーンショットやウィンドウの一覧に表示されません。"
+        }
+        MessageKey::SettingsStoredLocally => "設定は、このコンピューターにだけ保存されます。",
+        MessageKey::SettingsResetButton => "すべての設定をリセット…",
+        MessageKey::SettingsResetQuestion => {
+            "ズームや列数の選択を含め、すべての設定をリセットしますか？"
+        }
+        MessageKey::SettingsResetConfirm => "リセット",
+        MessageKey::SettingsResetCancel => "キャンセル",
+        MessageKey::SettingsStatusResetDone => "すべての設定をリセットしました。",
     })
 }

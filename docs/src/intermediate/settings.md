@@ -5,6 +5,10 @@ startup. A missing file means defaults. A file the app cannot read is kept and t
 app starts with defaults (see [A damaged settings file](#a-damaged-settings-file)).
 Out-of-range values are clamped silently.
 
+The two settings most people want to change, the interface language and whether the window title
+shows the full file path, have a [Settings screen](#settings-screen); everything else is changed
+in the viewer's toolbar or in this file.
+
 **Location:** `<config_dir>/pdf-tile-viewer/settings.json`
 - Linux: `~/.config/pdf-tile-viewer/settings.json`
 - macOS: `~/Library/Application Support/pdf-tile-viewer/settings.json`
@@ -15,11 +19,30 @@ are never removed when it saves (see [How a save works](#how-a-save-works)).
 
 ---
 
+## Settings screen
+
+Press **Settings** (the gear button on the start screen, and in the toolbar when a document is
+open) to open it. It is not offered in zen mode, and there is no keyboard shortcut for it.
+
+| Control | What it does | Key |
+|---------|--------------|-----|
+| **Language**: *System default*, *English*, *日本語* | Changes the language of the whole interface the moment you choose. An open document stays open, with its scroll position and zoom. The language names are always written in their own language, so you can find yours even when you cannot read the current one. *System default* says which language it gives right now. | `ui.locale` |
+| **Show the full file path in the window title** | Off (the default): only the file name is shown, so folder names do not appear in screenshots or window lists. | `privacy.show_full_path_in_title` |
+| **Show the settings file** | Opens the folder of the settings file in your file manager. | — |
+| **Reset all settings…** | Asks once, then puts every setting back to its default, including the zoom and column choices of the viewer (an open document takes them at once). The window's size is kept. Keys the app does not know stay in the file. | all |
+
+A change is applied and saved immediately; there is no Save button. If it cannot be saved the
+dialog says so and the change stays in effect until you close the app. `Escape` closes the dialog
+(or, while the reset question is shown, goes back one step); the background is not usable while it
+is open.
+
+---
+
 ## UI
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `ui.locale` | `string \| null` | `null` (system) | Force the interface language: `"en"` or `"ja"`. `null` uses the `LANG` environment variable when it is set to a real locale (for example `ja_JP.UTF-8`; empty, `C` and `POSIX` do not count), otherwise the operating system's language. See [Language tags](#language-tags) for the spellings that are accepted. |
+| `ui.locale` | `string \| null` | `null` (system) | Force the interface language: `"en"` or `"ja"` (the [Settings screen](#settings-screen) writes these). `null` uses the `LANG` environment variable when it is set to a real locale (for example `ja_JP.UTF-8`; empty, `C` and `POSIX` do not count), otherwise the operating system's language. See [Language tags](#language-tags) for the spellings that are accepted. |
 
 ### Language tags
 
@@ -40,7 +63,8 @@ A value that is not a language tag is left in the file as you wrote it.
 ## Viewer
 
 These settings are saved automatically when you change the corresponding
-controls in the viewer toolbar.
+controls in the viewer toolbar. The next document you open in the same session, and the next
+session, start with the last choice. The `0` key returns to the zoom the document opened with.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
@@ -55,7 +79,7 @@ controls in the viewer toolbar.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `privacy.show_full_path_in_title` | `bool` | `false` | When `true`, the window title shows the full file path instead of just the filename. |
+| `privacy.show_full_path_in_title` | `bool` | `false` | When `true`, the window title shows the full file path instead of just the filename (also a checkbox on the [Settings screen](#settings-screen)). |
 
 PDF passwords are not settings. They are never written to `settings.json` and
 must be entered again when needed. The list of recently opened files on the

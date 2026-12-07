@@ -13,7 +13,7 @@ open, only that layer reacts to keys; nothing reaches the tile grid underneath.
 | `Z` | Toggle zen mode |
 | `+` or `=` | Scale up 0.2 step |
 | `-` | Scale down 0.2 step |
-| `0` | Reset scale to the default from settings |
+| `0` | Reset the scale to the one the document opened with (after **Reset all settings**: the default) |
 | `Ctrl + Scroll` | Scale tile grid up / down |
 
 ## Zoom overlay
