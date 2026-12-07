@@ -39,7 +39,7 @@ a patch, minor or major release means are in
 | `2.0.0` | Released (tag `2.0.0`, 2026-07-14) |
 | `2.0.1` | Hotfix, RFC 039 only: no abort on the scale shortcuts — released 2026-10-24 |
 | `2.0.2` | Corrective train (RFC 033–043): fixes only — release candidate |
-| `2.1.0` | Post-2.0 candidates: settings/history policy, viewport tracking, grid keyboard navigation, picker/zoom polish, a Settings screen starting with a language switcher; **Escape no longer leaves the document when idle (RFC 033, step 2)** |
+| `2.1.0` | Settings you can see, and an app that never surprises you (owner-accepted scope 2026-12-07): settings integrity (RFC 031), Settings screen with a language switcher (RFC 044), Escape never leaves the document (RFC 033 step 2), Linux runtime libraries (RFC 045), third-party licences file (RFC 046), MSIX validation and QA package (RFC 047); if capacity allows: grid keyboard navigation, picker folder and zoom-scale memory (session only), Auto-columns viewport tracking. Persistent history moves to 2.2.0. |
 
 ---
 

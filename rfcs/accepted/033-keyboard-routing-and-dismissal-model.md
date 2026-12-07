@@ -9,7 +9,7 @@ baseline: PDF Tile Viewer 2.0.0
 priority: Corrective
 depends_on: RFC 012, RFC 013, RFC 026
 amends: RFC 013 (§ shortcuts, § Escape), RFC 012 (§ keyboard)
-amended: 2026-10-24 — § 5.4 two-step rollout (owner decision B; versioning review)
+amended: 2026-10-24 — § 5.4 two-step rollout (owner decision B; versioning review); 2026-12-07 — step 2 scheduled for 2.1.0 (§ 12)
 origin: architect onboarding review 2026-10-21 (internal), owner decisions D1
 ---
 
@@ -212,3 +212,21 @@ and disabled-input findings before the handoff is issued.
 | WebView differences in focus handling | Medium | Manual matrix on all three engines before acceptance |
 | Helper bypassed by a future input | Medium | Grep-based test plus review checklist |
 | Behavior change surprises existing users (Escape) | Low | Idle fallback kept until 2.1.0; CHANGELOG "Changed" entry then; Back button remains visible |
+
+## 12. Amendment 2026-12-07 — step 2 (2.1.0)
+
+Owner decision, after the 2.0.2 Windows QA ("when a PDF document was opened and ESC key
+was pressed, the file was closed and I was returned to the welcome page"): step 2 of § 5.4
+ships in **2.1.0** as the first slice of the settings work.
+
+- `domain::shortcuts::ESCAPE_LEAVES_DOCUMENT_WHEN_IDLE`, its `resolve_with` parameter, the
+  "back to the dashboard" outcome of `Dismiss`, and the tests of the `true` branch are
+  **removed**, not set to `false`: a switch with one possible value is dead configuration.
+  `Dismiss` with nothing open resolves to `NothingToDismiss` and the viewer ignores it
+  (no `Phase` change). The resolver matrix keeps one row per layer plus the idle row.
+- The **Back** button remains the way to the dashboard; it keeps its visible text and
+  accessible name. The release adds the line to the CHANGELOG under "Changed" and
+  `shortcuts.md` drops the "Nothing open → returns to the dashboard" row and the 2.0.x note.
+- Acceptance: with a document open and no layer visible, `Escape` changes nothing (state
+  compared before and after); every other row of the dismissal table is unchanged.
+

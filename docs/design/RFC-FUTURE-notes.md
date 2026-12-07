@@ -226,7 +226,7 @@ temporarily show scaled raster content before the final render arrives.
 
 ## Future RFC-F12 — Settings Storage With `app-json-settings`
 
-> Proposed as [RFC 031](../../rfcs/proposed/031-settings-storage-app-json-settings.md).
+> Proposed as [RFC 031](../../rfcs/proposed/031-settings-integrity-and-recovery.md).
 
 Planning status: deferred new-function candidate for v2.1 or later. It is not
 part of the 2.0.0 final release gate.

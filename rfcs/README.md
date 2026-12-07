@@ -42,8 +42,12 @@ Execution order is serial and recorded in the Developer Handoffs below.
 | 028 | [File Picker Initial Directory Memory](proposed/028-file-picker-initial-directory-memory.md) | Proposed — post-2.0 candidate |
 | 029 | [Zoom Overlay Scale Preservation](proposed/029-zoom-overlay-scale-preservation.md) | Proposed — post-2.0 candidate |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
-| 031 | [Settings Storage With `app-json-settings`](proposed/031-settings-storage-app-json-settings.md) | Proposed — v2.1 candidate |
-| 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — v2.1 candidate |
+| 031 | [Settings Integrity and Recovery](proposed/031-settings-integrity-and-recovery.md) | Proposed — 2.1.0 committed (rewritten 2026-12-07; the crate is not adopted) |
+| 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.2.0 (needs RFC 031 and 044) |
+| 044 | [Settings Screen](proposed/044-settings-screen.md) | Proposed — 2.1.0 committed |
+| 045 | [Linux Runtime Libraries](proposed/045-linux-runtime-libraries.md) | Proposed — 2.1.0 committed |
+| 046 | [Third-Party Licences File](proposed/046-third-party-licences-file.md) | Proposed — 2.1.0 committed |
+| 047 | [MSIX Validation and QA Package](proposed/047-msix-validation-and-qa-package.md) | Proposed — 2.1.0 committed |
 
 ---
 
