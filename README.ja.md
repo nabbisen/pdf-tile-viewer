@@ -55,6 +55,10 @@ _(manga by m. thanks)_
 - **[中級ユーザー向け](docs/src/intermediate/):** settings reference, keyboard shortcuts
 - **[コントリビューター向け](docs/src/contributors/):** architecture overview, RFC index, local dev guide
 
+## ライセンス
+
+PDF Tile Viewer は [Apache License 2.0](LICENSE) で提供されます。各リリースのアーカイブと Microsoft Store 版のパッケージには、含まれているオープンソースライブラリのライセンスをまとめた `THIRD-PARTY-LICENSES.txt` が入っています。
+
 ## プライバシー
 
 PDF Tile Viewer はお使いのコンピューター上だけで動作し、データを収集しません。詳しくは[プライバシーポリシー](PRIVACY.md)（英語）をご覧ください。
