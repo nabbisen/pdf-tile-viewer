@@ -98,7 +98,9 @@ keeps `Locale`):
 
 ### 3.5 Reserved keys
 
-The three inert keys stay in the schema (preserved by § 3.3, tolerated on read) but
+*Amended 2026-12-07 (S1 review): the RFC said three keys; the code has **five** that nothing reads — the three below plus `advanced.diagnostics_enabled` and `window.maximized`. All five are treated alike.*
+
+The inert keys stay in the schema (preserved by § 3.3, tolerated on read) but
 **leave the main tables**: `settings.md` gets a short section "Keys that are ignored"
 naming them and saying what they are reserved for (`persist_recent_files`: RFC 032).
 Nothing in the UI mentions them. They are not removed, because removing a key from a
