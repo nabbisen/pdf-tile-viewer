@@ -31,4 +31,9 @@ for marker in "third-party licences: Rust crates" "PDFium "; do
         exit 1
     fi
 done
+# The file is shown to people and read by the packaged-artifact smoke as text: it must be valid UTF-8.
+if ! iconv -f UTF-8 -t UTF-8 "${FILE}" > /dev/null 2>&1; then
+    echo "third-party licences: ${FILE} is not valid UTF-8 (a source text with another encoding must be converted when it is copied in)" >&2
+    exit 1
+fi
 echo "third-party licences: ${FILE} ok (${SIZE} bytes)"

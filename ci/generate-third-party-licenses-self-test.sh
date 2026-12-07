@@ -23,6 +23,8 @@ mkdir -p "${WORK}/extra"
 printf 'EXTRA-B-SECTION\n' > "${WORK}/extra/20-b.txt"
 printf 'EXTRA-A-SECTION\n' > "${WORK}/extra/10-a.txt"
 printf 'NOT-A-SECTION\n' > "${WORK}/extra/readme.md"
+# A source text that is not UTF-8 (Latin-1 "©", as in PDFium's FreeType licence): converted, never copied raw.
+printf 'LATIN1-SECTION copyright \251 <year>\n' > "${WORK}/extra/30-latin1.txt"
 
 bash "${GEN}" linux-x64 "${WORK}/out/THIRD-PARTY-LICENSES.txt" --extra-dir "${WORK}/extra"
 OUT="${WORK}/out/THIRD-PARTY-LICENSES.txt"
@@ -32,6 +34,13 @@ grep -q -F "Crates without a licence file of their own" "${OUT}" || fail "no gap
 grep -q -F "PDFium chromium/" "${OUT}" || fail "no PDFium section"
 grep -q -F "licenses/freetype.txt" "${OUT}" || fail "PDFium's licenses/ files are not copied in"
 grep -q -F "EXTRA-A-SECTION" "${OUT}" || fail "extra section A missing"
+iconv -f UTF-8 -t UTF-8 "${OUT}" > /dev/null 2>&1 || fail "the generated file is not valid UTF-8"
+grep -q -F "LATIN1-SECTION copyright ©" "${OUT}" || fail "the Latin-1 source was not converted to UTF-8 (© missing)"
+# The checker itself rejects a file that is not UTF-8.
+{ echo "third-party licences: Rust crates"; echo "PDFium x"; printf 'bad \251\n'; } > "${WORK}/not-utf8.txt"
+if THIRD_PARTY_LICENSES_MIN_BYTES=1 bash "${SCRIPT_DIR}/check-third-party-licenses-file.sh" "${WORK}/not-utf8.txt" > /dev/null 2>&1; then
+    fail "the checker accepted a file that is not valid UTF-8"
+fi
 grep -q -F "NOT-A-SECTION" "${OUT}" && fail "a non-.txt file was appended"
 a="$(grep -n -F EXTRA-A-SECTION "${OUT}" | cut -d: -f1)"
 b="$(grep -n -F EXTRA-B-SECTION "${OUT}" | cut -d: -f1)"

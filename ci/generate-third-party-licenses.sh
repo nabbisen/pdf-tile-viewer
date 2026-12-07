@@ -91,6 +91,19 @@ ${CARGO_ABOUT} "${ABOUT_ARGS[@]}" -o "${TMP_DIR}/crates.txt" "${SCRIPT_DIR}/thir
 python3 -I "${SCRIPT_DIR}/licence-file-gaps.py" "${TMP_DIR}/crates.json" "${NO_LICENCE_FILE_LIST}" --section \
     > "${TMP_DIR}/gaps.txt"
 
+# Copy a text file into the output as UTF-8. A source that is already valid UTF-8 is copied byte for byte.
+# One that is not (PDFium's FreeType licence has a Latin-1 "©", byte 0xA9) is converted from ISO-8859-1, which
+# maps every byte to the character of the same number, so nothing is dropped or guessed; the log names the file.
+emit_text() {
+    local file="$1"
+    if iconv -f UTF-8 -t UTF-8 "${file}" > /dev/null 2>&1; then
+        cat "${file}"
+    else
+        echo "generate-third-party-licenses: ${file#"${TMP_DIR}"/}: not valid UTF-8, converted from ISO-8859-1" >&2
+        iconv -f ISO-8859-1 -t UTF-8 "${file}"
+    fi
+}
+
 # ── PDFium: from the pinned archive, verified before anything is extracted ───
 if [[ -z "${PDFIUM_ARCHIVE}" ]]; then
     PDFIUM_ARCHIVE="${TMP_DIR}/${PDFIUM_ASSET}"
@@ -114,14 +127,14 @@ tar -xzf "${PDFIUM_ARCHIVE}" -C "${TMP_DIR}/pdfium" LICENSE licenses
     echo "LICENSE (pdfium-binaries)"
     echo "--------------------------------------------------------------------------------"
     echo
-    cat "${TMP_DIR}/pdfium/LICENSE"
+    emit_text "${TMP_DIR}/pdfium/LICENSE"
     echo
     for f in "${TMP_DIR}"/pdfium/licenses/*; do
         echo "--------------------------------------------------------------------------------"
         echo "licenses/$(basename "${f}")"
         echo "--------------------------------------------------------------------------------"
         echo
-        cat "${f}"
+        emit_text "${f}"
         echo
     done
 } > "${TMP_DIR}/pdfium.txt"
@@ -136,14 +149,14 @@ mkdir -p "$(dirname "${OUT}")"
     cat "${TMP_DIR}/pdfium.txt"
     if [[ -n "${VC_NOTICE}" ]]; then
         echo
-        cat "${SCRIPT_DIR}/third-party/${VC_NOTICE}"
+        emit_text "${SCRIPT_DIR}/third-party/${VC_NOTICE}"
     fi
     if [[ -n "${EXTRA_DIR}" ]]; then
         [[ -d "${EXTRA_DIR}" ]] || { echo "generate-third-party-licenses: --extra-dir is not a directory: ${EXTRA_DIR}" >&2; exit 1; }
         # Name order (C locale); an empty directory is allowed, a file that is not *.txt is ignored.
         while IFS= read -r extra; do
             echo
-            cat "${extra}"
+            emit_text "${extra}"
         done < <(find "${EXTRA_DIR}" -maxdepth 1 -type f -name '*.txt' | LC_ALL=C sort)
     fi
 } > "${TMP_DIR}/THIRD-PARTY-LICENSES.txt"
