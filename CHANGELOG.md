@@ -11,6 +11,11 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The Linux archive contains `lib/libxdo.so.3` (RFC 045)**, with its licence in `lib/LICENSE-xdotool`, and the
+  program finds it there. `installation.md` now lists the system libraries that remain yours (GTK 3, WebKitGTK 4.1,
+  `libX11`, `libXtst`, `libXinerama`, `libxkbcommon`) with package names for Debian/Ubuntu, Fedora and Arch, and
+  states the glibc the archive needs.
+
 - **Every archive and the Store package include `THIRD-PARTY-LICENSES.txt` (RFC 046).** Next to `LICENSE` and
   `NOTICE`, it lists the open-source Rust libraries of that build (name, version, licence), reproduces each licence
   text with its copyright notice, and carries PDFium's own licence files; the Microsoft Store package also carries
@@ -54,6 +59,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Settings save errors are no longer ignored (RFC 031).** When a changed setting (scale, columns, page numbers,
   window size) cannot be saved, a notice says so and that the change stays in effect until the app is closed; it
   used to look as if the choice had been kept.
+- **The Linux archive starts on distributions whose `libxdo` has another soname (RFC 045).** On Arch Linux (which
+  ships `libxdo.so.4`) the archive stopped with *error while loading shared libraries*; it now brings its own
+  `libxdo.so.3`. (Not yet confirmed on such a machine; the owner's check on Arch is pending.)
 
 ### Documentation
 

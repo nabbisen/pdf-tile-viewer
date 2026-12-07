@@ -92,6 +92,21 @@ Source repository: https://github.com/1Password/sys-locale
 
 ---
 
+## xdotool (libxdo)
+
+Only in the Linux archive: the shared library `lib/libxdo.so.3`, which the menu library used
+by the interface toolkit loads at run time, is included unmodified, so that the program starts
+on distributions that ship another version of it. It is copied from the `libxdo3` package of
+the build machine (the package name, version and SHA-256 are in the archive's `notes.txt`).
+
+Copyright 2007-2014 Jordan Sissel and contributors. Licensed under the BSD 3-Clause License;
+the package's own copyright file, with the licence text, is in the archive as
+`lib/LICENSE-xdotool` and in `THIRD-PARTY-LICENSES.txt`.
+
+Source repository: https://github.com/jordansissel/xdotool
+
+---
+
 ## option-ext
 
 Small helper for `Option` values, used (through the `dirs` and `dirs-sys` crates) to find the

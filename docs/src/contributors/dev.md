@@ -222,7 +222,8 @@ Each build fetches the pinned PDFium for its platform **and verifies its SHA-256
 against `ci/pdfium-checksums.txt` before extracting, compiles the app, runs the
 engine smoke tests against that PDFium (the RFC 014 §7 package verification step),
 stages the RFC 014 §6 contents (binary, PDFium library, LICENSE, NOTICE, `THIRD-PARTY-LICENSES.txt`,
-CHANGELOG, README, `notes.txt` which records the bundled library's SHA-256), compresses them
+CHANGELOG, README, `notes.txt` which records the bundled library's SHA-256; the Linux archive also has `lib/`,
+below), compresses them
 into a flat archive with `bin/` and `resources/` at archive root, then runs the
 RFC 018 packaged-artifact smoke gate against the final archive. Each build uploads
 exactly its own archive. A source archive (`ci/archive-source.sh`) is built in
@@ -233,6 +234,19 @@ correctly versioned files, then creates the GitHub Release. The release notes ar
 the **CHANGELOG section of that version** (`ci/extract-changelog.sh`, which fails if
 the dated section is missing or empty) plus a fixed footer; pre-release tags use the
 same mechanism. GitHub's auto-generated notes are not used.
+
+**Linux archive, `lib/` (RFC 045).** The Linux binary is linked by `ci/build-linux-release-binary.sh` (one script,
+also used by `ci/package-linux.sh`) with `RUNPATH $ORIGIN/../lib`; only the final link gets the flags, and the script
+fails unless `readelf -d` shows exactly that value. `ci/stage-linux-runtime-libs.sh` then resolves `libxdo.so.3`
+**from the built binary** (`ldd`), fails unless the file's `SONAME` is exactly `libxdo.so.3`, copies it (a regular
+file) to `lib/libxdo.so.3`, copies the owning Debian package's own copyright file to `lib/LICENSE-xdotool`, prints
+the package, version and SHA-256 (also written to `notes.txt`), and writes the licence text as an extra section
+(`--extra-dir`) of the Linux `THIRD-PARTY-LICENSES.txt`. That file is therefore generated **in the Linux build job**
+(not in the central `licences` job), so the section comes from the package that job really used. The smoke runs
+`ldd` on the extracted archive with `LD_LIBRARY_PATH` removed and fails unless `libxdo.so.3` resolves inside the
+archive's `lib/` and no library is "not found". The runner (`ubuntu-latest`) must be a Debian-family image; the
+bundled library's soname follows the runner (`libxdo3` today), and the build fails, instead of shipping a wrong
+file, if that ever changes.
 
 The packaged-artifact smoke can also be run manually after creating an archive:
 
@@ -322,12 +336,12 @@ bash ci/generate-third-party-licenses.sh linux-x64 /tmp/THIRD-PARTY-LICENSES.txt
 ```
 
 Any platform can generate any target's file (`cargo about --target`); `release.yml` and `msix-store.yml` do it in
-one Linux job each (`licences`) and hand the files to the build jobs. The file has the Rust crates of that target
+one Linux job each (`licences`) and hand the files to the build jobs; the one exception is the Linux archive's file, which the Linux build job generates itself, with the libxdo section (see *Linux archive, `lib/`* above). The file has the Rust crates of that target
 (name, version, SPDX expression, the licence text under the acceptable alternative with the copyright notice from
 the crate's licence file), then the crates without a readable licence file, then PDFium's `LICENSE` and
 `licenses/*` copied in full from the pinned, checksum-verified archive (`ci/verify-sha256.sh`), then for the
 Windows outputs the Visual C++ runtime notice (`ci/third-party/`), then any extra sections
-(`--extra-dir DIR`, `*.txt` files in name order; the slot for RFC 045's `libxdo` licence).
+(`--extra-dir DIR`, `*.txt` files in name order; used for the Linux archive's `libxdo` licence).
 
 - **The tool.** `cargo-about` (EmbarkStudios; MIT OR Apache-2.0), version in `ci/cargo-about.version`, release
   asset and SHA-256 in `ci/tool-checksums.txt`, installed by `ci/install-cargo-about.sh` (no `cargo install`; it

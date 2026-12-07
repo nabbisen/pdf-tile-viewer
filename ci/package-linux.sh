@@ -17,6 +17,8 @@
 #   resources/pdfium/linux-x86_64/libpdfium.so
 #   LICENSE
 #   NOTICE
+#   lib/libxdo.so.3           (RFC 045: copied from the package the binary links; Debian/Ubuntu only)
+#   lib/LICENSE-xdotool
 #   THIRD-PARTY-LICENSES.txt  (generated here; needs the pinned cargo-about: ci/install-cargo-about.sh)
 #   CHANGELOG.md
 #   README.md
@@ -46,10 +48,10 @@ echo "Packaging pdf-tile-viewer v${APP_VERSION} (linux-x64)"
 
 # ── 1. Build ──────────────────────────────────────────────────────────────────
 
-echo "Building (release)..."
+echo "Building (release, RUNPATH \$ORIGIN/../lib)..."
 env NO_STRIP=1 \
     PDFIUM_RELEASE_TAG="${PDFIUM_RELEASE_TAG}" \
-    cargo build --release -p app
+    bash "${SCRIPT_DIR}/build-linux-release-binary.sh"
 
 # ── 2. Stage ──────────────────────────────────────────────────────────────────
 
@@ -69,13 +71,23 @@ cp CHANGELOG.md                     "${STAGE}/"
 cp README.md                        "${STAGE}/"
 # The licences of the Rust crates and of PDFium (RFC 046). Fails, saying how to install the tool, when the
 # pinned cargo-about is missing: an archive without this file is not a release archive.
-bash "${SCRIPT_DIR}/generate-third-party-licenses.sh" linux-x64 "${STAGE}/THIRD-PARTY-LICENSES.txt"
+# The bundled libxdo (RFC 045): resolved from the binary, its licence as an extra section of the file below.
+# Needs a Debian/Ubuntu machine (dpkg); the release archive is built that way.
+EXTRA_DIR="${REPO_ROOT}/target/stage/${ARTIFACT_NAME}-licence-extra"
+rm -rf "${EXTRA_DIR}"
+bash "${SCRIPT_DIR}/stage-linux-runtime-libs.sh" "target/release/pdf-tile-viewer" "${STAGE}" \
+    "${EXTRA_DIR}/provenance.log" "${EXTRA_DIR}/10-xdotool.txt"
+LIBXDO_NOTE="$(cat "${EXTRA_DIR}/provenance.log")"
+rm "${EXTRA_DIR}/provenance.log"
+bash "${SCRIPT_DIR}/generate-third-party-licenses.sh" linux-x64 "${STAGE}/THIRD-PARTY-LICENSES.txt" \
+    --extra-dir "${EXTRA_DIR}"
 
 cat > "${STAGE}/notes.txt" << NOTES
 PDF Tile Viewer v${APP_VERSION} — Linux x86-64
 
 This is an unsigned build.
 PDFium: ${PDFIUM_RELEASE_TAG} (dynamic, bundled in resources/)
+${LIBXDO_NOTE}
 
 Launch:
   cd <extraction-directory>

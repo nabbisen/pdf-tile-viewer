@@ -66,10 +66,12 @@ jobs:
       - uses: ./.github/actions/setup-rust
       - name: Install cargo-about (pinned, checksum-verified)
         run: bash ci/install-cargo-about.sh
-      - name: Generate THIRD-PARTY-LICENSES.txt for the four targets
+      # The Linux file is generated in the Linux build job instead: it carries the licence of the libxdo
+      # copied there (RFC 045), which must come from the same package the build job reads.
+      - name: Generate THIRD-PARTY-LICENSES.txt for the Windows and macOS targets
         run: |
           set -euo pipefail
-          for target in linux-x64 windows-x64 macos-arm64 macos-x64; do
+          for target in windows-x64 macos-arm64 macos-x64; do
             bash ci/generate-third-party-licenses.sh "${target}" "third-party/${target}/THIRD-PARTY-LICENSES.txt"
           done
       - name: Upload the licence files
@@ -171,11 +173,23 @@ jobs:
 
       # ── Build ───────────────────────────────────────────────────────────────
       - name: Build release binary
+        if: runner.os != 'Linux'
         shell: bash
         env:
           NO_STRIP: "1"
           RUST_TARGET: ${{ matrix.rust_target }}
         run: cargo build --release -p app --target "${RUST_TARGET}"
+
+      # Linux: the final binary records RUNPATH $ORIGIN/../lib so that it finds the libxdo.so.3 bundled in
+      # the archive (RFC 045). One script, shared with ci/package-linux.sh; it fails unless readelf shows
+      # exactly that RUNPATH.
+      - name: Build release binary (Linux, RUNPATH $ORIGIN/../lib)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          NO_STRIP: "1"
+          RUST_TARGET: ${{ matrix.rust_target }}
+        run: bash ci/build-linux-release-binary.sh "${RUST_TARGET}"
 
       # ── Engine smoke test against the fetched PDFium (RFC 014 §7) ───────────
       - name: Verify PDFium binding (smoke test)
@@ -190,6 +204,12 @@ jobs:
         with:
           name: third-party-licenses
           path: third-party
+
+      # Linux only: this job generates its own licence file (the central job's copy is not used), with
+      # the libxdo section produced from the package installed here.
+      - name: Install cargo-about (Linux, pinned, checksum-verified)
+        if: runner.os == 'Linux'
+        run: bash ci/install-cargo-about.sh
 
       # ── Stage the artifact (RFC 014 §6 required contents) ──────────────────
       - name: Stage artifact
@@ -210,7 +230,19 @@ jobs:
           cp "resources/pdfium/${PLATFORM_SEGMENT}/${LIB_FILE}" \
              "$stage/resources/pdfium/${PLATFORM_SEGMENT}/"
           cp LICENSE NOTICE CHANGELOG.md README.md "$stage/"
-          cp "third-party/${MATRIX_NAME}/THIRD-PARTY-LICENSES.txt" "$stage/"
+          bundled_note=""
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            # RFC 045: lib/libxdo.so.3 resolved from the built binary (SONAME, package, SHA-256 checked and
+            # printed here), lib/LICENSE-xdotool from the package's copyright file, and its licence text as
+            # an extra section of the Linux THIRD-PARTY-LICENSES.txt.
+            bash ci/stage-linux-runtime-libs.sh "target/${RUST_TARGET}/release/${BIN_FILE}" "$stage" \
+              "${RUNNER_TEMP}/libxdo-provenance.txt" "${RUNNER_TEMP}/licence-extra/10-xdotool.txt"
+            bundled_note="$(cat "${RUNNER_TEMP}/libxdo-provenance.txt")"
+            bash ci/generate-third-party-licenses.sh "${MATRIX_NAME}" "$stage/THIRD-PARTY-LICENSES.txt" \
+              --extra-dir "${RUNNER_TEMP}/licence-extra"
+          else
+            cp "third-party/${MATRIX_NAME}/THIRD-PARTY-LICENSES.txt" "$stage/"
+          fi
           # SHA-256 of the bundled PDFium library (sha256sum, or shasum on macOS).
           if command -v sha256sum >/dev/null 2>&1; then
             lib_sha="$(sha256sum "$stage/resources/pdfium/${PLATFORM_SEGMENT}/${LIB_FILE}" | awk '{print $1}')"
@@ -222,6 +254,7 @@ jobs:
 
           Unsigned build. PDFium ${PDFIUM_RELEASE_TAG} bundled in resources/.
           Bundled PDFium library SHA-256 (${LIB_FILE}): ${lib_sha}
+          ${bundled_note}
 
           Launch from the extracted directory:
             ./bin/${BIN_FILE}

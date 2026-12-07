@@ -33,6 +33,8 @@ The artifact layout:
 ```
 bin/pdf-tile-viewer
 resources/pdfium/linux-x86_64/libpdfium.so
+lib/libxdo.so.3                  (Linux archive only; see below)
+lib/LICENSE-xdotool
 LICENSE
 NOTICE
 THIRD-PARTY-LICENSES.txt
@@ -41,12 +43,23 @@ README.md
 notes.txt
 ```
 
-**Running the prebuilt Linux package.** The release archive is built on Ubuntu and needs
-the system libraries GTK 3, WebKitGTK 4.1 and `libxdo` at run time (on Debian/Ubuntu:
-`sudo apt-get install libwebkit2gtk-4.1-0 libgtk-3-0 libxdo3`). `libxdo` is linked by its
-Ubuntu name (`libxdo.so.3`); on a distribution that ships another version (for example
-`libxdo.so.4`) the program does not start with *error while loading shared libraries*. On
-such a distribution, build from source (above).
+**Running the prebuilt Linux package.** The archive carries the one library whose name
+differs between distributions, `libxdo.so.3` (in `lib/`, next to `bin/`; the program finds it
+there by itself, so it starts on distributions that ship another `libxdo` version). What stays
+yours to install is the desktop's own libraries: GTK 3, WebKitGTK 4.1, and the X libraries
+that the bundled `libxdo` uses (`libX11`, `libXtst`, `libXinerama`, `libxkbcommon`). Most GTK
+desktops have all of them already; if one is missing, the loader names the file.
+
+| Distribution | Install |
+|---|---|
+| Debian 13, Ubuntu 24.04 and newer | `sudo apt-get install libgtk-3-0t64 libwebkit2gtk-4.1-0 libx11-6 libxtst6 libxinerama1 libxkbcommon0` |
+| Fedora | `sudo dnf install gtk3 webkit2gtk4.1 libX11 libXtst libXinerama libxkbcommon` |
+| Arch Linux | `sudo pacman -S gtk3 webkit2gtk-4.1 libx11 libxtst libxinerama libxkbcommon` |
+
+The archive is built on GitHub's `ubuntu-latest` image, currently **Ubuntu 26.04 (glibc 2.43)**,
+and needs a glibc at least as new as that of the machine that built it. On an older system
+(for example Ubuntu 24.04, glibc 2.39, or Debian 12) the program may refuse to start with a
+message about `GLIBC_2.xx`; build from source (above) there.
 
 Launch from the artifact directory:
 

@@ -3,6 +3,7 @@
 //! This binary validates an extracted release archive without launching the GUI:
 //! it checks the expected archive layout, derives the production resource root
 //! from `bin/<app>`, resolves bundled PDFium in production mode, and binds it.
+//! It also checks the licence file (RFC 046) and, on Linux, the bundled `lib/libxdo.so.3` (RFC 045).
 
 use std::path::Path;
 
@@ -39,6 +40,8 @@ fn run(root: &Path) -> Result<(), String> {
         return Err("expected notes.txt or CHANGELOG.md in artifact root".to_string());
     }
     check_third_party_licences(&root.join(THIRD_PARTY_LICENSES))?;
+    #[cfg(target_os = "linux")]
+    linux_libs::check_archive(root, &bin)?;
 
     let resource_root = resource_root_for_exe(&bin)
         .ok_or_else(|| format!("could not derive resource root from {}", bin.display()))?;
@@ -119,6 +122,179 @@ fn app_binary_name() -> &'static str {
         "pdf-tile-viewer.exe"
     } else {
         "pdf-tile-viewer"
+    }
+}
+
+/// The Linux archive bundles `lib/libxdo.so.3` and the binary must resolve it there (RFC 045 § 4.4).
+/// Linux only: the other archives have no `lib/`, and `ldd` is a Linux tool. The pure part,
+/// `check_ldd_output`, takes the text of `ldd` so every case is a unit test without a process.
+#[cfg(target_os = "linux")]
+mod linux_libs {
+    use std::path::{Component, Path, PathBuf};
+    use std::process::Command;
+
+    /// The library the archive carries, by its soname.
+    pub const LIBXDO: &str = "libxdo.so.3";
+
+    /// Run the whole check on an extracted archive: the file is there, and with `LD_LIBRARY_PATH`
+    /// removed from the environment `ldd` resolves it inside the archive's `lib/`.
+    pub fn check_archive(root: &Path, bin: &Path) -> Result<(), String> {
+        // `$ORIGIN` is expanded from the real location of the binary, so compare real paths.
+        let root = root
+            .canonicalize()
+            .map_err(|err| format!("cannot resolve {}: {err}", root.display()))?;
+        let lib_dir = root.join("lib");
+        let bundled = lib_dir.join(LIBXDO);
+        if !bundled.is_file() {
+            return Err(format!(
+                "the Linux archive must contain lib/{LIBXDO}: required file is missing: {}",
+                bundled.display()
+            ));
+        }
+        let bin = root.join("bin").join(bin.file_name().unwrap_or_default());
+        let output = Command::new("ldd")
+            .arg(&bin)
+            .env_remove("LD_LIBRARY_PATH")
+            .output()
+            .map_err(|err| format!("cannot run ldd on {}: {err}", bin.display()))?;
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        check_ldd_output(&text, &lib_dir)
+    }
+
+    /// Decide from the text of `ldd <binary>` (run without `LD_LIBRARY_PATH`) whether the binary
+    /// finds `libxdo.so.3` inside `lib_dir` and no library is "not found".
+    pub fn check_ldd_output(text: &str, lib_dir: &Path) -> Result<(), String> {
+        let mut resolved: Option<PathBuf> = None;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.contains("statically linked") || line.contains("not a dynamic executable") {
+                return Err(format!(
+                    "ldd reports a binary without shared libraries; expected one that needs {LIBXDO}: {line}"
+                ));
+            }
+            let Some((name, rest)) = line.split_once("=>") else {
+                continue;
+            };
+            let name = name.trim();
+            let rest = rest.trim();
+            if rest.starts_with("not found") {
+                return Err(if name == LIBXDO {
+                    format!(
+                        "{LIBXDO} is not found: the binary does not look in the archive's lib/ (RUNPATH $ORIGIN/../lib missing?)"
+                    )
+                } else {
+                    format!(
+                        "required system library not found: {name} (install it; see the installation guide)"
+                    )
+                });
+            }
+            if name == LIBXDO {
+                let path = rest.split(" (0x").next().unwrap_or(rest).trim();
+                resolved = Some(normalize(Path::new(path)));
+            }
+        }
+        let Some(resolved) = resolved else {
+            return Err(format!("ldd shows no {LIBXDO} for the binary"));
+        };
+        if resolved.starts_with(lib_dir) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{LIBXDO} resolves outside the archive: {} (expected inside {})",
+                resolved.display(),
+                lib_dir.display()
+            ))
+        }
+    }
+
+    /// `.` and `..` removed without touching the file system (`ldd` prints `<root>/bin/../lib/x`).
+    fn normalize(path: &Path) -> PathBuf {
+        let mut out = PathBuf::new();
+        for component in path.components() {
+            match component {
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    out.pop();
+                }
+                other => out.push(other.as_os_str()),
+            }
+        }
+        out
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        const LIB: &str = "/tmp/x/lib";
+
+        fn check(text: &str) -> Result<(), String> {
+            check_ldd_output(text, Path::new(LIB))
+        }
+
+        #[test]
+        fn resolved_inside_the_archive_passes_even_with_dotdot() {
+            let text = "\tlinux-vdso.so.1 (0x00007ffc)\n\tlibxdo.so.3 => /tmp/x/bin/../lib/libxdo.so.3 (0x00007f1)\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f2)\n";
+            assert_eq!(check(text), Ok(()));
+        }
+
+        #[test]
+        fn resolved_outside_the_archive_fails() {
+            let text = "\tlibxdo.so.3 => /usr/lib/x86_64-linux-gnu/libxdo.so.3 (0x00007f1)\n";
+            assert!(
+                check(text)
+                    .unwrap_err()
+                    .contains("resolves outside the archive")
+            );
+        }
+
+        #[test]
+        fn a_sibling_directory_with_the_same_prefix_is_outside() {
+            let text = "\tlibxdo.so.3 => /tmp/x/lib2/libxdo.so.3 (0x00007f1)\n";
+            assert!(check(text).unwrap_err().contains("outside"));
+        }
+
+        #[test]
+        fn libxdo_not_found_fails_and_names_the_runpath() {
+            let text = "\tlibxdo.so.3 => not found\n\tlibc.so.6 => /lib/libc.so.6 (0x1)\n";
+            let err = check(text).unwrap_err();
+            assert!(
+                err.contains("libxdo.so.3") && err.contains("RUNPATH"),
+                "{err}"
+            );
+        }
+
+        #[test]
+        fn another_library_not_found_is_named() {
+            let text =
+                "\tlibxdo.so.3 => /tmp/x/lib/libxdo.so.3 (0x1)\n\tlibgtk-3.so.0 => not found\n";
+            let err = check(text).unwrap_err();
+            assert!(err.contains("libgtk-3.so.0"), "{err}");
+        }
+
+        #[test]
+        fn line_absent_fails() {
+            let text = "\tlibc.so.6 => /lib/libc.so.6 (0x1)\n";
+            assert!(check(text).unwrap_err().contains("shows no libxdo.so.3"));
+        }
+
+        #[test]
+        fn statically_linked_and_garbage_fail() {
+            assert!(check("\tstatically linked\n").is_err());
+            assert!(check("\tnot a dynamic executable\n").is_err());
+            assert!(check("").is_err());
+            assert!(check("complete nonsense\n=> => =>\n").is_err());
+        }
+
+        #[test]
+        fn a_similar_name_is_not_libxdo() {
+            let text = "\tlibxdo.so.4 => /tmp/x/lib/libxdo.so.4 (0x1)\n";
+            assert!(check(text).unwrap_err().contains("shows no libxdo.so.3"));
+        }
     }
 }
 

@@ -20,7 +20,8 @@ user-facing behavior**:
 - **Environment variables** that are documented for users and developers, such as
   `PDF_TILE_VIEWER_PDFIUM_DIR` (development and test builds only).
 - **The release archive layout**: the names of the archives, `bin/` and `resources/`
-  at the archive root, and the bundled PDFium under `resources/pdfium/<platform>/`.
+  at the archive root, the bundled PDFium under `resources/pdfium/<platform>/`, and,
+  in the Linux archive only, `lib/` (the bundled `libxdo.so.3` and its licence; additive since 2.1.0).
 - The documented workflows: opening a file (picker, drag and drop, history), search,
   zoom view, outline and links, zen mode, password prompt, and the privacy defaults
   (nothing is sent anywhere; session-only history; filename-only window title).

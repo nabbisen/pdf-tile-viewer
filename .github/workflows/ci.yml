@@ -184,6 +184,10 @@ jobs:
         run: bash ci/smoke-release-artifact-self-test.sh
       # Licence files (RFC 046): the two allow-lists agree; the pinned tool generates the Linux file on
       # every push (fixed sections, the extra-sections hook, the gap check), with its checksum verified.
+      # Linux runtime library of the archive (RFC 045): the staging script on real ELF fixtures (the SONAME,
+      # ldd and provenance checks, every failure). The archive smoke self-test above covers the libxdo cases.
+      - name: Self-test stage-linux-runtime-libs
+        run: bash ci/stage-linux-runtime-libs-self-test.sh
       - name: Licence allow-lists agree (about.toml, deny.toml)
         run: |
           bash ci/check-licence-lists.sh
