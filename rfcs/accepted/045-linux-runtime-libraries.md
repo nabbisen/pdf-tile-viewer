@@ -55,11 +55,13 @@ project cannot switch the feature off.
    (`libxdo3`), resolved from the binary's own `ldd` output, and its SHA-256 is
    printed in the build log and recorded in the archive's `MANIFEST` text next to the
    package name and version. If the file's `SONAME` is not `libxdo.so.3` the build fails.
-4. **Gate.** `ci/verify-release-assets.sh` (RFC 036) fails if the Linux archive lacks
-   `lib/libxdo.so.3`. The packaged-artifact smoke test (RFC 018) runs the **extracted
-   archive** with `LD_LIBRARY_PATH` unset and asserts that `ldd bin/pdf-tile-viewer`
-   resolves `libxdo.so.3` to the archive's `lib/` and that no `NEEDED` entry is "not found"
-   other than the documented system libraries.
+4. **Gate.** The packaged-artifact smoke (RFC 018: `ci/smoke-release-artifact.sh` and the
+   `package_artifact_smoke` helper, with their self-tests; `ci/verify-release-assets.sh`
+   only checks asset names) runs the **extracted archive** with `LD_LIBRARY_PATH` unset and
+   asserts that `ldd bin/pdf-tile-viewer` resolves `libxdo.so.3` to the archive's `lib/` and
+   that no `NEEDED` entry is "not found" other than the documented system libraries; it fails
+   if `lib/libxdo.so.3` is missing from the Linux archive. (Amended 2026-12-07: the original
+   text named the wrong script.)
 5. **What stays the user's** (documented in `installation.md`, README, FAQ): GTK 3,
    WebKitGTK 4.1, and the X libraries that `libxdo` itself needs (`libX11`, `libXtst`,
    `libXinerama`, `libxkbcommon`). The text lists package names for Debian/Ubuntu,

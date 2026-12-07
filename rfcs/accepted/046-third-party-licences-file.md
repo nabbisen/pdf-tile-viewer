@@ -55,10 +55,13 @@ question with no answer ("what is in this program?").
    archive it is generated on demand and **not committed** (a committed copy goes
    stale and is huge). `NOTICE` keeps its short list of components that deserve
    individual mention (PDFium, `option-ext` under the MPL) and says where the full file is.
-6. **Gate.** `ci/verify-release-assets.sh` fails if an archive lacks the file or if it is
-   smaller than a floor (a sanity check against an empty result), and `ci.yml`
-   runs the generation on every push on the Linux runner, so a licence problem is
-   found before a release, not during it.
+6. **Gate.** The archive-content gate is the packaged-artifact smoke (RFC 018:
+   `ci/smoke-release-artifact.sh` and the `package_artifact_smoke` helper, with their
+   self-tests), not `ci/verify-release-assets.sh` (which checks asset *names*). The smoke
+   fails if an archive lacks `THIRD-PARTY-LICENSES.txt` or if it is smaller than a floor (a
+   sanity check against an empty result), and `ci.yml` runs the generation on every push on
+   the Linux runner, so a licence problem is found before a release, not during it.
+   (Amended 2026-12-07: the original text named the wrong script.)
 7. **Docs.** `installation.md` and the README name the file; the "Licences" section of the
    docs explains Apache-2.0 for the product, the permissive set, and that MPL-2.0
    applies only to `option-ext` (unmodified). No change to the licence policy.
