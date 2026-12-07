@@ -394,7 +394,12 @@ fn settings_is_offered_on_the_dashboard_and_the_toolbar_only() {
     assert_eq!(DASHBOARD.matches("SettingsButton {").count(), 1);
     assert_eq!(TOOLBAR.matches("SettingsButton {").count(), 1);
     // not in zen mode: the toolbar is not rendered there
-    assert!(VIEWER.contains("if !in_zen {\n                ViewerToolbar {"));
+    // (a Windows checkout may have CRLF line ends: compare with LF)
+    assert!(
+        VIEWER
+            .replace("\r\n", "\n")
+            .contains("if !in_zen {\n                ViewerToolbar {")
+    );
 }
 
 #[test]
@@ -418,7 +423,10 @@ fn the_button_has_a_visible_text_and_the_same_accessible_name() {
 
 #[test]
 fn the_app_renders_the_dialog_only_while_open() {
-    assert!(APP.contains("if *settings_dialog_open.read() {\n                SettingsDialog {}"));
+    assert!(
+        APP.replace("\r\n", "\n")
+            .contains("if *settings_dialog_open.read() {\n                SettingsDialog {}")
+    );
 }
 
 // ── the viewer follows the settings (RFC 044 handoff item 2) ──────────────────

@@ -161,11 +161,11 @@ fn a_file_that_is_damaged_now_is_kept_and_reported() {
 
 #[test]
 fn a_failed_save_still_leaves_the_change_in_effect() {
-    // The settings "file" is a folder: it can be neither read as a file nor replaced.
+    // The settings folder is a plain file: the folder can never be created, on any platform.
     let dir = temp_dir("fail");
-    let path = dir.join("settings.json");
-    std::fs::create_dir_all(path.join("inner")).unwrap();
-    let store = SettingsStore::at_path(path);
+    let blocker = dir.join("not-a-folder");
+    std::fs::write(&blocker, "x").unwrap();
+    let store = SettingsStore::at_path(blocker.join("settings.json"));
     let done = apply_change(
         &store,
         &session_settings(),
