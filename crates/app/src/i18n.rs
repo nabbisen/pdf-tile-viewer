@@ -8,6 +8,8 @@
 //! - `domain` / `pdf_engine` never contain localized text; error enums are
 //!   mapped to message keys here at the UI boundary (§6).
 
+use domain::settings::{LocaleTag, normalize_locale_tag};
+
 pub mod en;
 pub mod ja;
 
@@ -21,18 +23,23 @@ pub enum Locale {
 impl Locale {
     /// Resolve from settings (`ui.locale`), falling back to the system
     /// locale, then English (RFC 017 §7).
+    ///
+    /// A value that is not a language tag behaves as unset (the system language); the app tells
+    /// the user once (RFC 031 § 3.4).
     pub fn resolve(preference: Option<&str>) -> Locale {
-        match preference {
-            Some(tag) => Locale::from_tag(tag),
-            None => Locale::from_system(),
-        }
+        preference
+            .and_then(Locale::from_tag)
+            .unwrap_or_else(Locale::from_system)
     }
 
-    pub fn from_tag(tag: &str) -> Locale {
-        if tag.eq_ignore_ascii_case("ja") || tag.to_ascii_lowercase().starts_with("ja-") {
-            Locale::Ja
-        } else {
-            Locale::En
+    /// The interface language a `ui.locale` value names (RFC 031 § 3.4): `ja`, `ja-JP`, `ja_JP`,
+    /// `ja_JP.UTF-8` are Japanese, any other language is English as documented, and `None` means the
+    /// value is not a language tag at all.
+    pub fn from_tag(tag: &str) -> Option<Locale> {
+        match normalize_locale_tag(tag) {
+            LocaleTag::Japanese => Some(Locale::Ja),
+            LocaleTag::English | LocaleTag::OtherLanguage => Some(Locale::En),
+            LocaleTag::NotATag => None,
         }
     }
 
@@ -182,6 +189,13 @@ pub enum MessageKey {
     TileSizeLabel,
     SearchSummaryMatchOne,
     SearchMatchBadgeOne,
+    SettingsNoticeDamagedFile,
+    SettingsNoticeNewerSchema,
+    SettingsNoticeNoConfigDir,
+    SettingsNoticeLocaleUnrecognised,
+    SettingsNoticeSaveFailed,
+    SettingsNoticeDismiss,
+    SettingsShowFile,
 }
 
 impl MessageKey {
@@ -282,6 +296,13 @@ impl MessageKey {
         MessageKey::TileSizeLabel,
         MessageKey::SearchSummaryMatchOne,
         MessageKey::SearchMatchBadgeOne,
+        MessageKey::SettingsNoticeDamagedFile,
+        MessageKey::SettingsNoticeNewerSchema,
+        MessageKey::SettingsNoticeNoConfigDir,
+        MessageKey::SettingsNoticeLocaleUnrecognised,
+        MessageKey::SettingsNoticeSaveFailed,
+        MessageKey::SettingsNoticeDismiss,
+        MessageKey::SettingsShowFile,
     ];
 }
 

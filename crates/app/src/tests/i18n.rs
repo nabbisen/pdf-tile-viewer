@@ -28,11 +28,11 @@ fn japanese_lookup_always_resolves_via_fallback() {
 
 #[test]
 fn locale_resolution_prefers_explicit_setting() {
-    assert_eq!(Locale::from_tag("ja"), Locale::Ja);
-    assert_eq!(Locale::from_tag("ja-JP"), Locale::Ja);
-    assert_eq!(Locale::from_tag("JA"), Locale::Ja);
-    assert_eq!(Locale::from_tag("en-US"), Locale::En);
-    assert_eq!(Locale::from_tag("fr"), Locale::En); // unsupported → reference
+    assert_eq!(Locale::from_tag("ja"), Some(Locale::Ja));
+    assert_eq!(Locale::from_tag("ja-JP"), Some(Locale::Ja));
+    assert_eq!(Locale::from_tag("JA"), Some(Locale::Ja));
+    assert_eq!(Locale::from_tag("en-US"), Some(Locale::En));
+    assert_eq!(Locale::from_tag("fr"), Some(Locale::En)); // unsupported → reference
     assert_eq!(Locale::resolve(Some("ja")), Locale::Ja);
 }
 
@@ -236,9 +236,31 @@ fn the_explicit_setting_still_wins_over_everything() {
 }
 
 #[test]
-fn lang_ja_jp_utf8_selects_japanese_where_the_old_lookup_did_not() {
-    // `Locale::from_tag("ja_JP.UTF-8")` (the pre-RFC 043 `LANG` handling) gives English, because it
-    // only understood `ja` and `ja-…`. The usual POSIX spelling now works.
-    assert_eq!(Locale::from_tag("ja_JP.UTF-8"), Locale::En);
+fn every_spelling_of_the_japanese_tag_selects_japanese() {
+    // RFC 031 § 3.4 (F6): `ja_JP` and friends used to be English; they are Japanese in `ui.locale`
+    // exactly as they are in `LANG`.
+    for tag in [
+        "ja",
+        "JA",
+        "ja-JP",
+        "ja_JP",
+        "ja_JP.UTF-8",
+        "ja_JP.utf8@euro",
+    ] {
+        assert_eq!(Locale::from_tag(tag), Some(Locale::Ja), "{tag:?}");
+        assert_eq!(Locale::resolve(Some(tag)), Locale::Ja, "{tag:?}");
+    }
+    for tag in ["en", "en_GB.UTF-8", "fr", "zh-CN"] {
+        assert_eq!(Locale::resolve(Some(tag)), Locale::En, "{tag:?}");
+    }
     assert_eq!(choose_locale(Some("ja_JP.UTF-8"), &[]), Locale::Ja);
+}
+
+#[test]
+fn a_value_that_is_not_a_language_tag_is_unset_and_not_english_by_accident() {
+    // RFC 031 § 3.4: no tag → the system language decides (here: what `resolve(None)` gives).
+    for tag in ["", "123", "ja JP", "POSIX", &"a".repeat(36)] {
+        assert_eq!(Locale::from_tag(tag), None, "{tag:?}");
+        assert_eq!(Locale::resolve(Some(tag)), Locale::resolve(None), "{tag:?}");
+    }
 }

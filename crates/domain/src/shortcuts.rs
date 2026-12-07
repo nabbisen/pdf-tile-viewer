@@ -5,10 +5,6 @@
 //! events to [`KeyDescriptor`] and dispatches the returned [`ShortcutAction`]; modal layers call
 //! the same function with their own layer and stop the event at their root.
 
-/// Escape with nothing to dismiss: `true` returns to the dashboard (documented 2.0.x behavior,
-/// RFC 033 § 5.4 two-step rollout), `false` does nothing (planned for 2.1.0).
-pub const ESCAPE_LEAVES_DOCUMENT_WHEN_IDLE: bool = true;
-
 /// Top-most visible layer, lowest to highest. Search and outline are transient panels, zoom and
 /// dialog are modal. Zen is a mode ([`ShortcutContext::zen`]), not a layer.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -62,10 +58,9 @@ pub enum Dismissal {
     Search,
     Outline,
     Zen,
-    /// Nothing is open and [`ESCAPE_LEAVES_DOCUMENT_WHEN_IDLE`] is `true`: back to the dashboard.
-    LeaveDocument,
-    /// Nothing is open and [`ESCAPE_LEAVES_DOCUMENT_WHEN_IDLE`] is `false`: do nothing.
-    Nothing,
+    /// Nothing is open: `Escape` does nothing. It never leaves the document (RFC 033 § 12); the
+    /// **Back** button is the way to the dashboard.
+    NothingToDismiss,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,17 +78,8 @@ pub enum ShortcutAction {
     Dismiss(Dismissal),
 }
 
-/// Resolve `key` in `ctx` with the product's idle-Escape behavior.
+/// Resolve `key` in `ctx`.
 pub fn resolve(ctx: ShortcutContext, key: &KeyDescriptor) -> Option<ShortcutAction> {
-    resolve_with(ctx, key, ESCAPE_LEAVES_DOCUMENT_WHEN_IDLE)
-}
-
-/// [`resolve`] with an explicit idle-Escape behavior (both values are tested).
-pub fn resolve_with(
-    ctx: ShortcutContext,
-    key: &KeyDescriptor,
-    escape_leaves_document_when_idle: bool,
-) -> Option<ShortcutAction> {
     use KeyDescriptor::*;
     use ShortcutAction::*;
     let layer = ctx.effective_layer();
@@ -119,8 +105,7 @@ pub fn resolve_with(
                 Layer::Search => Dismissal::Search,
                 Layer::Outline => Dismissal::Outline,
                 _ if ctx.zen => Dismissal::Zen,
-                _ if escape_leaves_document_when_idle => Dismissal::LeaveDocument,
-                _ => Dismissal::Nothing,
+                _ => Dismissal::NothingToDismiss,
             })),
             _ => None,
         },

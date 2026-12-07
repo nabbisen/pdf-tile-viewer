@@ -1,7 +1,7 @@
 //! PDF Tile Viewer — Dioxus Desktop entrypoint (RFC 001, M9/beta).
 //!
 //! Boot order:
-//! 1. Load settings to restore window size (RFC 008 window settings).
+//! 1. Load settings once: restores the window size (RFC 008) and feeds the startup notice (RFC 031).
 //! 2. Resolve + bind PDFium on the engine worker thread (RFC 003).
 //! 3. Launch Dioxus Desktop with the configured window.
 
@@ -15,6 +15,7 @@ mod i18n;
 mod keys;
 mod page_meta;
 mod screens;
+mod settings_notice;
 mod state;
 
 use app_services::engine_boot;
@@ -42,8 +43,12 @@ fn main() {
     };
     state::install_boot_state(engine);
 
-    // Restore saved window dimensions (RFC 008 §8).
-    let (settings, _) = SettingsStore::at_default_location().load();
+    // Restore saved window dimensions (RFC 008 §8). This is the one startup load: a damaged file is
+    // moved aside by it, so the result is handed to `App` (which tells the user) instead of being
+    // loaded a second time.
+    let load = SettingsStore::at_default_location().load();
+    let settings = load.settings.clone();
+    state::install_settings_load(load);
     let win_w = settings.window.width.unwrap_or(1200).max(400) as f64;
     let win_h = settings.window.height.unwrap_or(800).max(300) as f64;
 

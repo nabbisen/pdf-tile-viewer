@@ -59,7 +59,7 @@ must not close or freeze at any step.
 - [ ] `Z` enters zen mode: toolbar and controls are hidden, only the exit `×` remains.
 - [ ] `Z` again (or `×`) leaves zen mode.
 - [ ] `Escape` in zen mode (nothing else open) leaves zen mode.
-- [ ] `Escape` with nothing open returns to the dashboard (documented 2.0.x behavior; from 2.1.0 it will do nothing, update this line then).
+- [ ] `Escape` with a document open and nothing else open (no panel, no zen mode, no overlay, no dialog) does nothing: the document stays open and unchanged. **Back** returns to the dashboard.
 - [ ] Typing `z`, `0`, `-`, `+`, `=` in the search box types the characters without zen or scale changes.
 - [ ] Same for the jump-to-page input and the columns input.
 
@@ -93,7 +93,7 @@ must not close or freeze at any step.
 - [ ] The zoom overlay focuses its **Close** button; `Tab` / `Shift + Tab` stay inside it; the page behind it is inert (no focus, no clicks); closing it returns the focus to the viewer.
 - [ ] The external-link dialog and the password prompt behave the same; closing the dialog returns the focus to the link that opened it.
 - [ ] In the overlay, press **Next** (or `→`) until the last page: `Escape` still closes the overlay.
-- [ ] `Escape` with a dialog on top of the overlay closes only the dialog; the next `Escape` closes only the overlay; the next one (nothing open) returns to the dashboard.
+- [ ] `Escape` with a dialog on top of the overlay closes only the dialog; the next `Escape` closes only the overlay; the next one (nothing open) does nothing and the document stays open.
 
 ## 5b. Names, messages and language (RFC 037)
 

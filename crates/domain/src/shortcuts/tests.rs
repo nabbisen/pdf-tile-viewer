@@ -16,7 +16,7 @@ fn ctx(top_layer: Layer, zen: bool) -> ShortcutContext {
 }
 
 fn r(top_layer: Layer, zen: bool, key: KeyDescriptor) -> Option<ShortcutAction> {
-    resolve_with(ctx(top_layer, zen), &key, true)
+    resolve(ctx(top_layer, zen), &key)
 }
 
 /// Every key the matrix tests cover.
@@ -29,12 +29,12 @@ fn keys() -> Vec<KeyDescriptor> {
 }
 
 #[test]
-fn product_constant_keeps_the_documented_idle_escape_for_2_0_x() {
-    // Compile-time check: flipping the constant (2.1.0) must be a deliberate edit of this line too.
-    const { assert!(ESCAPE_LEAVES_DOCUMENT_WHEN_IDLE) };
+fn escape_with_nothing_open_never_leaves_the_document() {
+    // RFC 033 § 12: the idle row. `Escape` resolves to a dismissal that does nothing; the only
+    // way back to the dashboard is the Back button, so no resolver outcome can leave the document.
     assert_eq!(
         resolve(ctx(Layer::Base, false), &Escape),
-        Some(A::Dismiss(D::LeaveDocument))
+        Some(A::Dismiss(D::NothingToDismiss))
     );
 }
 
@@ -138,7 +138,7 @@ fn escape_closes_the_top_most_layer_in_the_documented_order() {
     assert_eq!(r(Layer::Base, true, Escape), Some(A::Dismiss(D::Zen)));
     assert_eq!(
         r(Layer::Base, false, Escape),
-        Some(A::Dismiss(D::LeaveDocument))
+        Some(A::Dismiss(D::NothingToDismiss))
     );
 }
 
@@ -167,40 +167,6 @@ fn one_press_resolves_to_exactly_one_dismissal_per_context() {
             assert!(
                 matches!(r(layer, zen, Escape), Some(A::Dismiss(_))),
                 "{layer:?} zen={zen}"
-            );
-        }
-    }
-}
-
-#[test]
-fn idle_escape_follows_the_constant_in_both_values() {
-    let idle = ctx(Layer::Base, false);
-    // 2.0.x: back to the dashboard
-    assert_eq!(
-        resolve_with(idle, &Escape, true),
-        Some(A::Dismiss(D::LeaveDocument))
-    );
-    // 2.1.0: nothing (exercised here only; the product constant is `true`)
-    assert_eq!(
-        resolve_with(idle, &Escape, false),
-        Some(A::Dismiss(D::Nothing))
-    );
-}
-
-#[test]
-fn the_idle_flag_only_matters_when_nothing_is_open() {
-    for flag in [true, false] {
-        for (layer, zen, expected) in [
-            (Layer::Dialog, false, D::Dialog),
-            (Layer::Zoom, false, D::Zoom),
-            (Layer::Search, false, D::Search),
-            (Layer::Outline, false, D::Outline),
-            (Layer::Base, true, D::Zen),
-        ] {
-            assert_eq!(
-                resolve_with(ctx(layer, zen), &Escape, flag),
-                Some(A::Dismiss(expected)),
-                "{layer:?} zen={zen} flag={flag}"
             );
         }
     }
@@ -328,11 +294,6 @@ const DOCUMENTED: &[Row] = &[
             (Layer::Base, true, Escape, A::Dismiss(D::Zen)),
             (Layer::Search, true, Escape, A::Dismiss(D::Zen)),
         ],
-    },
-    Row {
-        section: "Escape closes one layer",
-        label: "Nothing open",
-        probes: &[(Layer::Base, false, Escape, A::Dismiss(D::LeaveDocument))],
     },
 ];
 

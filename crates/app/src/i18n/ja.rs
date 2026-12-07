@@ -111,5 +111,22 @@ pub fn message(key: MessageKey) -> Option<&'static str> {
         MessageKey::TileSizeLabel => "タイルサイズ",
         MessageKey::SearchSummaryMatchOne => "件一致",
         MessageKey::SearchMatchBadgeOne => "件一致",
+        MessageKey::SettingsNoticeDamagedFile => {
+            "設定ファイルを読み込めなかったため、初期設定を使用しています。破損したファイルは同じフォルダーに保管されています。"
+        }
+        MessageKey::SettingsNoticeNewerSchema => {
+            "この設定は、より新しいバージョンの PDF Tile Viewer で保存されたものです。そのまま使用し、設定を変更しない限り書き換えません。"
+        }
+        MessageKey::SettingsNoticeNoConfigDir => {
+            "このコンピューターでは設定を保存できません。設定はアプリを閉じるまで有効です。"
+        }
+        MessageKey::SettingsNoticeLocaleUnrecognised => {
+            "言語の設定を認識できなかったため、システムの言語を使用します。"
+        }
+        MessageKey::SettingsNoticeSaveFailed => {
+            "設定を保存できませんでした。アプリを閉じるまでは有効です。"
+        }
+        MessageKey::SettingsNoticeDismiss => "閉じる",
+        MessageKey::SettingsShowFile => "設定ファイルを表示",
     })
 }

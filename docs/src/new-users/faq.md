@@ -29,8 +29,9 @@ In the platform config directory:
 - **Windows:** `%APPDATA%\pdf-tile-viewer\settings.json`
 
 The file is created on the first settings change (e.g. adjusting tile scale).
-If the file is corrupt on startup, it is backed up as `settings.json.bak` and
-the app starts with defaults.
+If the file cannot be read on startup, the app moves it aside as
+`settings.corrupt-<seconds>.json` (the newest three are kept), starts with defaults and
+tells you once; see [A damaged settings file](../intermediate/settings.md#a-damaged-settings-file).
 
 **How is the session history stored?**
 
@@ -74,4 +75,6 @@ needed; improving that is planned.
 By default the app follows your system: the `LANG` environment variable when it names a real
 locale, otherwise the operating system's language. Japanese and English are available; any other
 system language shows English. To choose a language yourself, set `ui.locale` to `"en"` or `"ja"` in
-the [settings file](../intermediate/settings.md) and restart the app.
+the [settings file](../intermediate/settings.md) and restart the app. Spellings such as `ja_JP`
+and `ja_JP.UTF-8` work too; a value that is not a language tag is ignored and the system language
+is used (the app tells you once at start). See [Language tags](../intermediate/settings.md#language-tags).

@@ -9,6 +9,40 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **`Escape` no longer leaves the document (RFC 033 § 12).** With a document open and nothing else open (no
+  dialog, zoom overlay, search or outline panel, zen mode), `Escape` now does nothing; it used to return to the
+  start screen. The **Back** button is the way to the start screen. `Escape` still closes exactly one layer per press.
+- **A damaged settings file is reported and kept (RFC 031).** A `settings.json` that cannot be read is moved aside
+  as `settings.corrupt-<seconds>.json` (never overwriting an earlier one; the newest three are kept), the app
+  starts with default settings, and a notice with a **Show the settings file** button says so once. Before, the file
+  was silently renamed to `settings.json.bak` (a second one replaced the first) and nothing was shown.
+- **Settings keep keys the program does not know (RFC 031).** Saving a setting now merges into the existing file
+  instead of rewriting it from the program's own fields, so keys written by a newer version or by hand survive, and
+  `schema_version` is never lowered. A file saved by a newer version is used as it is and reported once.
+- **Settings are written safely (RFC 031).** The new file is written next to the old one, flushed to disk and then
+  put in place in one step; on Linux and macOS it is readable by its owner only.
+- **A `ui.locale` that is not a language tag** (empty, digits, a value with a space, longer than 35 characters) now
+  uses the system language and says so once, instead of silently giving English.
+
+### Fixed
+
+- **`ja_JP` and similar language tags (RFC 031).** `ui.locale` set to `ja_JP`, `ja_JP.UTF-8` or any other
+  spelling of Japanese was treated as English; case, `_` and `-`, and `.encoding` / `@modifier` suffixes are now
+  handled as they are for the `LANG` variable.
+- **Settings save errors are no longer ignored (RFC 031).** When a changed setting (scale, columns, page numbers,
+  window size) cannot be saved, a notice says so and that the change stays in effect until the app is closed; it
+  used to look as if the choice had been kept.
+
+### Documentation
+
+- The Settings Reference lists the keys that are ignored by the application (`privacy.persist_recent_files`,
+  `privacy.include_full_paths_in_diagnostics`, `viewer.zoom_overlay_alpha`, `advanced.diagnostics_enabled`,
+  `window.maximized`) in their own section instead of among the working keys, and describes the accepted
+  language tags, the damaged-file behavior and how a save works. The keyboard shortcuts page drops the
+  "nothing open returns to the dashboard" row.
+
 ---
 
 ## [2.0.2] - 2026-12-07

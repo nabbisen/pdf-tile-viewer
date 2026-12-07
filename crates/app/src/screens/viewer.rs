@@ -32,6 +32,7 @@ use crate::components::viewer_controls::ViewerControls;
 use crate::components::zoom_overlay::ZoomOverlay;
 use crate::i18n::failure;
 use crate::i18n::{Locale, MessageKey, t};
+use crate::settings_notice::SettingsNotice;
 use crate::state::{OpenDocumentView, Phase, SearchState, TileImageState, TileImages};
 
 const TILE_GAP_PX: f32 = 12.0;
@@ -45,6 +46,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     let locale: Memo<Locale> = use_context();
     let settings: Signal<AppSettingsV1> = use_context();
     let settings_store: SettingsStore = use_context();
+    let settings_notice: Signal<Option<SettingsNotice>> = use_context();
     let navigation_service: NavigationService = use_context();
     let render_service: RenderService = use_context();
     let session_service: SessionService = use_context();
@@ -102,6 +104,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     persistence::use_viewport_measurement(viewport_width, viewport_height);
     persistence::use_window_size_persistence(
         settings_store.clone(),
+        settings_notice,
         viewport_width,
         viewport_height,
     );
@@ -147,6 +150,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
 
     persistence::use_viewer_settings_persistence(
         settings_store.clone(),
+        settings_notice,
         scale,
         mode,
         show_page_numbers,
@@ -211,8 +215,8 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         ShortcutAction::Dismiss(Dismissal::Search) => close_search(),
         ShortcutAction::Dismiss(Dismissal::Outline) => close_outline(),
         ShortcutAction::Dismiss(Dismissal::Zen) => zen_mode.set(false),
-        ShortcutAction::Dismiss(Dismissal::LeaveDocument) => phase.set(Phase::Dashboard),
-        ShortcutAction::Dismiss(Dismissal::Nothing) => {}
+        // Escape never leaves the document (RFC 033 § 12): Back is the way to the dashboard.
+        ShortcutAction::Dismiss(Dismissal::NothingToDismiss) => {}
         // zoom-layer actions belong to the zoom overlay, which never lets them reach this handler
         ShortcutAction::ZoomScaleUp
         | ShortcutAction::ZoomScaleDown

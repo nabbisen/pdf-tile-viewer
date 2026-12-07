@@ -41,3 +41,69 @@ fn settings_round_trip_through_json() {
     let back: AppSettingsV1 = serde_json::from_str(&json).unwrap();
     assert_eq!(s, back);
 }
+
+// ── RFC 031 § 3.4: ui.locale ──────────────────────────────────────────────────
+
+#[test]
+fn locale_tags_in_every_spelling_people_write() {
+    use LocaleTag::*;
+    for tag in [
+        "ja",
+        "JA",
+        "Ja",
+        "ja-JP",
+        "ja_JP",
+        "ja_JP.UTF-8",
+        "ja_JP.utf8@euro",
+        "ja-Jpan-JP",
+        "ja.UTF-8",
+    ] {
+        assert_eq!(normalize_locale_tag(tag), Japanese, "{tag:?}");
+    }
+    for tag in ["en", "EN", "en-US", "en_US", "en_GB.UTF-8", "en-GB"] {
+        assert_eq!(normalize_locale_tag(tag), English, "{tag:?}");
+    }
+}
+
+#[test]
+fn another_well_formed_language_is_english_by_documented_rule() {
+    for tag in ["fr", "zh-CN", "zh_CN.UTF-8", "pt-BR", "deu", "fil"] {
+        assert_eq!(
+            normalize_locale_tag(tag),
+            LocaleTag::OtherLanguage,
+            "{tag:?}"
+        );
+    }
+}
+
+#[test]
+fn a_value_that_is_not_a_language_tag_is_reported_as_such() {
+    let thirty_six = "a".repeat(36);
+    let thirty_five =
+        "a".repeat(8) + "-" + &"b".repeat(8) + "-" + &"c".repeat(8) + "-" + &"d".repeat(8);
+    assert_eq!(thirty_five.len(), 35);
+    for tag in [
+        "",
+        "123",
+        "j",
+        " ja",
+        "ja ",
+        "j a",
+        "ja JP",
+        "ja--JP",
+        "ja_",
+        "-ja",
+        ".UTF-8",
+        "C",
+        "POSIX",
+        "ja-日本",
+        "日本語",
+        "ja-toolongsubtag",
+        "abcdefghi", // nine letters: no language subtag is that long
+        thirty_six.as_str(),
+    ] {
+        assert_eq!(normalize_locale_tag(tag), LocaleTag::NotATag, "{tag:?}");
+    }
+    // exactly 35 characters is still allowed
+    assert_eq!(normalize_locale_tag(&thirty_five), LocaleTag::OtherLanguage);
+}

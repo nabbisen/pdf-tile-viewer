@@ -5,14 +5,15 @@ use dioxus::document::eval;
 use dioxus::prelude::*;
 
 use app_services::navigation_service::{NavigationService, default_outline_request};
-use app_services::settings_service::SettingsStore;
+use app_services::settings_service::{SettingsLoadOutcome, SettingsStore};
 use domain::document::{DocumentGeneration, DocumentId};
 use domain::layout::PagesPerRowMode;
-use domain::settings::PagesPerRowPreference;
+use domain::settings::{AppSettingsV1, PagesPerRowPreference};
 
 use crate::components::outline_panel::OutlinePanelState;
 use crate::i18n::MessageKey;
 use crate::i18n::failure;
+use crate::settings_notice::SettingsNotice;
 
 /// Loads the outline when the panel is opened (RFC 026 PR2).
 pub(super) fn use_outline_loader(
@@ -74,9 +75,36 @@ pub(super) fn use_viewport_measurement(
     });
 }
 
+/// The settings as they are on disk right now, for a read-modify-write. If the file turns out to
+/// be damaged at this moment (it was edited while the app runs) the load moves it aside, and the
+/// user is told, as at start (RFC 031 § 3.1).
+fn current_settings(
+    store: &SettingsStore,
+    mut notice: Signal<Option<SettingsNotice>>,
+) -> AppSettingsV1 {
+    let load = store.load();
+    if load.outcome == SettingsLoadOutcome::DefaultsAfterBackup {
+        notice.set(Some(SettingsNotice::DamagedFile));
+    }
+    load.settings
+}
+
+/// Save, and tell the user when it did not work (RFC 031 § 3.3): the change stays in effect until
+/// the app is closed. Without a config directory the user was told at start; not again here.
+fn save_or_notify(
+    store: &SettingsStore,
+    settings: &AppSettingsV1,
+    mut notice: Signal<Option<SettingsNotice>>,
+) {
+    if store.save(settings).is_err() && store.path().is_some() {
+        notice.set(Some(SettingsNotice::SaveFailed));
+    }
+}
+
 /// Saves the window size when the viewport changes (RFC 008 window settings).
 pub(super) fn use_window_size_persistence(
     store: SettingsStore,
+    notice: Signal<Option<SettingsNotice>>,
     viewport_width: Signal<f32>,
     viewport_height: Signal<f32>,
 ) {
@@ -86,10 +114,10 @@ pub(super) fn use_window_size_persistence(
         if w > 100.0 && h > 100.0 {
             let store = store.clone();
             spawn(async move {
-                let (mut s, _) = store.load();
+                let mut s = current_settings(&store, notice);
                 s.window.width = Some(w.round() as u32);
                 s.window.height = Some(h.round() as u32);
-                let _ = store.save(&s);
+                save_or_notify(&store, &s, notice);
             });
         }
     });
@@ -98,6 +126,7 @@ pub(super) fn use_window_size_persistence(
 /// Saves scale, pages per row and the page-number toggle whenever they change.
 pub(super) fn use_viewer_settings_persistence(
     store: SettingsStore,
+    notice: Signal<Option<SettingsNotice>>,
     scale: Signal<f32>,
     mode: Signal<PagesPerRowMode>,
     show_page_numbers: Signal<bool>,
@@ -106,14 +135,14 @@ pub(super) fn use_viewer_settings_persistence(
         let (ns, nm, nsp) = (*scale.read(), *mode.read(), *show_page_numbers.read());
         let store = store.clone();
         spawn(async move {
-            let (mut s, _) = store.load();
+            let mut s = current_settings(&store, notice);
             s.viewer.default_scale = ns;
             s.viewer.pages_per_row = match nm {
                 PagesPerRowMode::Auto => PagesPerRowPreference::Auto,
                 PagesPerRowMode::Fixed(n) => PagesPerRowPreference::Fixed(n),
             };
             s.viewer.show_page_numbers = nsp;
-            let _ = store.save(&s);
+            save_or_notify(&store, &s, notice);
         });
     });
 }

@@ -16,10 +16,12 @@ use domain::document::DocumentPassword;
 
 use crate::components::error_panel::ErrorPanel;
 use crate::components::password_prompt::PasswordPrompt;
+use crate::components::settings_notice_region::SettingsNoticeRegion;
 use crate::i18n::{self, Locale, MessageKey, t};
 use crate::page_meta;
 use crate::screens::dashboard::Dashboard;
 use crate::screens::viewer::Viewer;
+use crate::settings_notice::{SettingsNotice, startup_notice};
 use crate::state::{self, OpenDocumentView, PasswordPromptState, Phase};
 
 const STYLE: &str = include_str!("../assets/main.css");
@@ -27,7 +29,13 @@ const STYLE: &str = include_str!("../assets/main.css");
 #[component]
 pub fn App() -> Element {
     let settings_store = use_hook(SettingsStore::at_default_location);
-    let settings = use_signal(|| settings_store.load().0);
+    // The load happened in `main` (it can move a damaged file aside); the same result feeds the
+    // settings and the one startup notice (RFC 031 § 3.1).
+    let initial =
+        use_hook(|| state::startup_settings_load().unwrap_or_else(|| settings_store.load()));
+    let settings = use_signal(|| initial.settings.clone());
+    let notice: Signal<Option<SettingsNotice>> =
+        use_signal(|| startup_notice(initial.outcome, initial.locale_unrecognised));
     let locale = use_memo(move || Locale::resolve(settings.read().ui.locale.as_deref()));
     let phase = use_signal(Phase::default);
     let history = use_signal(SessionHistory::default);
@@ -36,6 +44,7 @@ pub fn App() -> Element {
 
     use_context_provider(|| settings);
     use_context_provider(|| locale);
+    use_context_provider(|| notice);
 
     // The services share one engine; `SessionService` owns the session lifecycle (RFC 035).
     let session_service: Option<SessionService> = state::engine().map(|engine| {
@@ -183,6 +192,8 @@ pub fn App() -> Element {
                 }
             }
             {body}
+            // After the screens, so it is found after the document in reading order.
+            SettingsNoticeRegion {}
             if let Some(prompt) = password_prompt.read().clone() {
                 PasswordPrompt {
                     rejected: prompt.rejected,

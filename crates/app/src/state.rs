@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
+use app_services::settings_service::SettingsLoad;
 use domain::document::{DocumentSession, PageIndex};
 use domain::render::ScaleBucket;
 
@@ -22,6 +23,18 @@ static BOOT: OnceLock<EngineBoot> = OnceLock::new();
 
 pub fn install_boot_state(engine: EngineBoot) {
     let _ = BOOT.set(engine);
+}
+
+static SETTINGS_LOAD: OnceLock<SettingsLoad> = OnceLock::new();
+
+/// The settings as loaded at start. `main` loads once (the load can move a damaged file aside) and
+/// `App` reads the same result, so the user is told about it.
+pub fn install_settings_load(load: SettingsLoad) {
+    let _ = SETTINGS_LOAD.set(load);
+}
+
+pub fn startup_settings_load() -> Option<SettingsLoad> {
+    SETTINGS_LOAD.get().cloned()
 }
 
 pub fn engine() -> Option<EngineHandle> {

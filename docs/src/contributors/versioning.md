@@ -16,7 +16,7 @@ user-facing behavior**:
   [Navigating the Tile Grid](../new-users/tile-grid.md).
 - **The settings file**: its location, the keys, their meaning and the file schema
   (`schema_version`) described in the [Settings Reference](../intermediate/settings.md).
-  Keys marked *Reserved* are not part of the API until a release documents them.
+  Keys listed under *Keys that are ignored* are not part of the API until a release documents them.
 - **Environment variables** that are documented for users and developers, such as
   `PDF_TILE_VIEWER_PDFIUM_DIR` (development and test builds only).
 - **The release archive layout**: the names of the archives, `bin/` and `resources/`

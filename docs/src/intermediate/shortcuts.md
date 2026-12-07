@@ -42,12 +42,12 @@ leaves the document. The layers, from the top:
 | Search panel | Closes it and focuses the search button |
 | Outline panel | Closes it and focuses the outline button |
 | Zen mode | Leaves zen mode |
-| Nothing open | Returns to the dashboard (see the note below) |
 
 In zen mode the search and outline panels are not shown, so `Escape` leaves zen
-mode first. The last row is the 2.0.x behavior; from 2.1.0 `Escape` with nothing
-open will do nothing, and the **Back** button is the only way to return to the
-dashboard.
+mode first. With nothing open, `Escape` does nothing: the document stays as it is.
+The **Back** button (top left of the viewer) is the way to return to the start
+screen. (Up to version 2.0.x, `Escape` with nothing open also returned to the
+start screen; since 2.1.0 it no longer does.)
 
 ## Text fields
 

@@ -114,5 +114,22 @@ pub fn message(key: MessageKey) -> &'static str {
         MessageKey::TileSizeLabel => "Tile size",
         MessageKey::SearchSummaryMatchOne => "match found",
         MessageKey::SearchMatchBadgeOne => "match",
+        MessageKey::SettingsNoticeDamagedFile => {
+            "The settings file could not be read, so default settings are in use. The damaged file was kept next to it."
+        }
+        MessageKey::SettingsNoticeNewerSchema => {
+            "These settings were saved by a newer version of PDF Tile Viewer. They are used as they are and are not changed unless you change a setting."
+        }
+        MessageKey::SettingsNoticeNoConfigDir => {
+            "Settings cannot be saved on this computer. They apply until you close the app."
+        }
+        MessageKey::SettingsNoticeLocaleUnrecognised => {
+            "The language setting was not recognised, so the system language is used."
+        }
+        MessageKey::SettingsNoticeSaveFailed => {
+            "A setting could not be saved. It stays in effect until you close the app."
+        }
+        MessageKey::SettingsNoticeDismiss => "Dismiss",
+        MessageKey::SettingsShowFile => "Show the settings file",
     }
 }
