@@ -3,7 +3,8 @@ project: PDF Tile Viewer
 document_family: 2.1 RFCs
 language: English
 date: 2026-12-07
-status: Proposed — 2.1.0 Tier A (slice S2); awaiting owner acceptance
+status: Accepted — 2.1.0 (slice S2); not yet implemented
+accepted: 2026-12-07 (owner; the owner may amend the text)
 baseline: PDF Tile Viewer 2.0.2
 priority: v2.1 committed
 depends_on: RFC 031 (settings integrity), RFC 033 (modal layers and the shortcut resolver), RFC 037 (accessible names, live regions), RFC 043 (locale)

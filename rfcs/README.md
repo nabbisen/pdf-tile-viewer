@@ -34,6 +34,19 @@ Execution order is serial and recorded in the Developer Handoffs below.
 | 040 | [Tile Retention Window](accepted/040-tile-retention-window.md) | Implemented in the 2.0.2 train — awaiting release |
 | 043 | [System Locale Detection](accepted/043-system-locale-detection.md) | Implemented in the 2.0.2 train — awaiting release |
 
+## Accepted — 2.1.0 (owner-accepted scope, 2026-12-07)
+
+Theme: settings you can see, and an app that never surprises you. Plan:
+`.git-exclude/plans/release-plan-2.1.0.md` (private). RFC 033 § 12 (Escape, step 2) is part of the same scope.
+
+| ID | Title | Status |
+|----|-------|--------|
+| 031 | [Settings Integrity and Recovery](accepted/031-settings-integrity-and-recovery.md) | Accepted 2026-12-07 — 2.1.0 |
+| 044 | [Settings Screen](accepted/044-settings-screen.md) | Accepted 2026-12-07 — 2.1.0 |
+| 045 | [Linux Runtime Libraries](accepted/045-linux-runtime-libraries.md) | Accepted 2026-12-07 — 2.1.0 |
+| 046 | [Third-Party Licences File](accepted/046-third-party-licences-file.md) | Accepted 2026-12-07 — 2.1.0 |
+| 047 | [MSIX Validation and QA Package](accepted/047-msix-validation-and-qa-package.md) | Accepted 2026-12-07 — 2.1.0 |
+
 ## Proposed Follow-Ups
 
 | ID | Title | Status |
@@ -42,12 +55,7 @@ Execution order is serial and recorded in the Developer Handoffs below.
 | 028 | [File Picker Initial Directory Memory](proposed/028-file-picker-initial-directory-memory.md) | Proposed — post-2.0 candidate |
 | 029 | [Zoom Overlay Scale Preservation](proposed/029-zoom-overlay-scale-preservation.md) | Proposed — post-2.0 candidate |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
-| 031 | [Settings Integrity and Recovery](proposed/031-settings-integrity-and-recovery.md) | Proposed — 2.1.0 committed (rewritten 2026-12-07; the crate is not adopted) |
 | 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.2.0 (needs RFC 031 and 044) |
-| 044 | [Settings Screen](proposed/044-settings-screen.md) | Proposed — 2.1.0 committed |
-| 045 | [Linux Runtime Libraries](proposed/045-linux-runtime-libraries.md) | Proposed — 2.1.0 committed |
-| 046 | [Third-Party Licences File](proposed/046-third-party-licences-file.md) | Proposed — 2.1.0 committed |
-| 047 | [MSIX Validation and QA Package](proposed/047-msix-validation-and-qa-package.md) | Proposed — 2.1.0 committed |
 
 ---
 
@@ -66,6 +74,7 @@ Execution order is serial and recorded in the Developer Handoffs below.
 | 038 | [Corrective Documentation, Governance, and Repository Hygiene](handoffs/038-corrective-documentation-governance-and-repository-hygiene/implementation-handoff.md) (slices A and B′; [final sync](handoffs/038-corrective-documentation-governance-and-repository-hygiene/final-sync.md)) |
 | 040 | [Tile Retention Window](handoffs/040-tile-retention-window/implementation-handoff.md) |
 | 043 | [System Locale Detection](handoffs/043-system-locale-detection/implementation-handoff.md) |
+| 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 
 ---
 
