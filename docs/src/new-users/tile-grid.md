@@ -13,7 +13,7 @@ linearly.
 | `Ctrl + Scroll` | Scroll up = zoom in, down = zoom out |
 | `+` / `=` key (viewer focused) | Step up |
 | `-` key (viewer focused) | Step down |
-| `0` key (viewer focused) | Reset to the scale the document opened with (after **Reset all settings**: the default) |
+| `0` key (viewer focused) | Reset to the default scale (1.0) |
 
 ## Pages per row
 

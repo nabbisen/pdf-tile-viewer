@@ -64,7 +64,7 @@ A value that is not a language tag is left in the file as you wrote it.
 
 These settings are saved automatically when you change the corresponding
 controls in the viewer toolbar. The next document you open in the same session, and the next
-session, start with the last choice. The `0` key returns to the zoom the document opened with.
+session, start with the last choice. The `0` key always returns to the default scale (1.0), whatever was chosen last.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|

@@ -20,6 +20,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **`0` resets the zoom to the default scale (1.0).** It used to return to the zoom the app had at launch (the
+  value from the settings file, which every zoom change overwrites); the target is now one fixed value.
 - **`Escape` no longer leaves the document (RFC 033 § 12).** With a document open and nothing else open (no
   dialog, zoom overlay, search or outline panel, zen mode), `Escape` now does nothing; it used to return to the
   start screen. The **Back** button is the way to the start screen. `Escape` still closes exactly one layer per press.

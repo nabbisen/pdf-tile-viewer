@@ -424,9 +424,32 @@ fn the_app_renders_the_dialog_only_while_open() {
 // ── the viewer follows the settings (RFC 044 handoff item 2) ──────────────────
 
 #[test]
-fn the_zero_key_does_not_read_the_live_settings_signal() {
-    // `settings` now follows what the viewer saves; reading it live would make `0` a no-op.
+fn the_zero_key_targets_the_one_default_scale_and_nothing_else() {
+    // The default is the named constant, which `ViewerSettings::default()` also uses (one literal).
+    assert_eq!(
+        domain::settings::ViewerSettings::default().default_scale,
+        domain::settings::DEFAULT_SCALE
+    );
+    assert_eq!(domain::settings::DEFAULT_SCALE, 1.0);
+    // The handler's target is exactly that constant ...
+    assert!(
+        VIEWER
+            .contains("ShortcutAction::ResetScale => change_scale(ScaleChange::To(DEFAULT_SCALE))")
+    );
+    // ... and cannot be the live settings signal, a value kept per document, or a literal.
+    let handler = VIEWER
+        .lines()
+        .find(|line| line.contains("ShortcutAction::ResetScale"))
+        .expect("the handler");
+    for forbidden in ["settings", "peek()", "read()", "default_scale", "1.0"] {
+        assert!(
+            !handler.contains(forbidden),
+            "`0` must not use {forbidden}: {handler}"
+        );
+    }
+    // no "opened with" signal kept alongside; the only readers of `default_scale` are the scale
+    // at mount and the reset effect
+    assert_eq!(VIEWER.matches("default_scale").count(), 2);
+    assert!(!VIEWER.contains("let mut default_scale"));
     assert!(!VIEWER.contains("let default_scale = settings.read()"));
-    assert!(VIEWER.contains("let mut default_scale = use_signal("));
-    assert!(VIEWER.contains("*default_scale.peek()"));
 }

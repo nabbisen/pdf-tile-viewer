@@ -50,10 +50,14 @@ pub struct ViewerSettings {
     pub zoom_overlay_alpha: Option<f32>,
 }
 
+/// The scale `0` returns to and the scale a fresh profile starts with: one fixed value, never the
+/// last-used one (`viewer.default_scale` in the file is overwritten by every toolbar change).
+pub const DEFAULT_SCALE: f32 = 1.0;
+
 impl Default for ViewerSettings {
     fn default() -> Self {
         ViewerSettings {
-            default_scale: 1.0,
+            default_scale: DEFAULT_SCALE,
             pages_per_row: PagesPerRowPreference::Auto,
             show_page_numbers: false,
             zoom_overlay_scale: 2.7,

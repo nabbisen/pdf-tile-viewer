@@ -21,7 +21,7 @@ use domain::layout::{
     LayoutGeneration, PagesPerRowMode, ScaleChange, TileLayoutInput, ViewerScale, compute_layout,
 };
 use domain::search::{PageHighlightSet, PageSearchSummary};
-use domain::settings::{AppSettingsV1, PagesPerRowPreference};
+use domain::settings::{AppSettingsV1, DEFAULT_SCALE, PagesPerRowPreference};
 use domain::shortcuts::{Dismissal, ShortcutAction};
 
 use crate::components::modal;
@@ -71,10 +71,6 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     let mut scale = use_signal(|| settings.read().viewer.default_scale);
     let mut mode = use_signal(|| mode_of(&settings.read().viewer.pages_per_row));
     let mut show_page_numbers = use_signal(|| settings.read().viewer.show_page_numbers);
-    // What the `0` key returns to: the scale this document opened with, and after "Reset all
-    // settings" the default (the `settings` signal follows what the viewer saves, see
-    // `persistence.rs`, so it is no longer a launch-time constant).
-    let mut default_scale = use_signal(|| settings.read().viewer.default_scale);
     let mut zen_mode: Signal<bool> = use_signal(|| false);
     let mut show_outline: Signal<bool> = use_signal(|| false);
     let mut show_search: Signal<bool> = use_signal(|| false);
@@ -195,7 +191,6 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         }
         reset_seen.set(epoch_now);
         let viewer = settings.peek().viewer.clone();
-        default_scale.set(viewer.default_scale);
         mode.set(mode_of(&viewer.pages_per_row));
         show_page_numbers.set(viewer.show_page_numbers);
         // Read in its own statement: no guard may be alive when `set` runs (RFC 039).
@@ -235,10 +230,9 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         ShortcutAction::ToggleZen => zen_mode.toggle(),
         ShortcutAction::ScaleUp => change_scale(ScaleChange::By(0.2)),
         ShortcutAction::ScaleDown => change_scale(ScaleChange::By(-0.2)),
-        ShortcutAction::ResetScale => {
-            let target = *default_scale.peek();
-            change_scale(ScaleChange::To(target))
-        }
+        // One fixed target (RFC 044 follow-up): the program's default, not a value from the
+        // settings (those follow the viewer) and not one that belongs to the document.
+        ShortcutAction::ResetScale => change_scale(ScaleChange::To(DEFAULT_SCALE)),
         ShortcutAction::Dismiss(Dismissal::Dialog | Dismissal::Zoom) => zoom_page.set(None),
         ShortcutAction::Dismiss(Dismissal::Search) => close_search(),
         ShortcutAction::Dismiss(Dismissal::Outline) => close_outline(),

@@ -46,7 +46,7 @@ must not close or freeze at any step.
 - [ ] `+` ×20: scale rises by 0.2 per press and stops at 5.0 (further presses change nothing).
 - [ ] `=` ×20: same result as `+`.
 - [ ] `-` ×20: scale falls by 0.2 per press and stops at 0.2.
-- [ ] `0`: scale returns to the default from settings (1.0 on a fresh profile).
+- [ ] `0`: scale returns to the default, 1.0, also after a different scale was used in an earlier document or session.
 - [ ] `Ctrl` + scroll up ×20: scale rises by 0.2 per notch (zoom in), stops at 5.0.
 - [ ] `Ctrl` + scroll down ×20: scale falls by 0.2 per notch (zoom out), stops at 0.2.
 - [ ] Toolbar `−` and `+` buttons each change the scale by 0.2.

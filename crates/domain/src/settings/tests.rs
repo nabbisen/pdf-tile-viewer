@@ -5,6 +5,7 @@ fn defaults_match_rfc_008_and_rfc_016_privacy_defaults() {
     let s = AppSettingsV1::default();
     assert_eq!(s.schema_version, SETTINGS_SCHEMA_VERSION);
     assert_eq!(s.viewer.default_scale, 1.0);
+    assert_eq!(s.viewer.default_scale, DEFAULT_SCALE);
     assert_eq!(s.viewer.pages_per_row, PagesPerRowPreference::Auto);
     assert!(!s.viewer.show_page_numbers);
     assert_eq!(s.viewer.zoom_overlay_scale, 2.7);
