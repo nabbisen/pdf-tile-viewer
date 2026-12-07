@@ -11,7 +11,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [2.0.2] - unreleased
+## [2.0.2] - 2026-12-07
 
 ### Fixed
 
