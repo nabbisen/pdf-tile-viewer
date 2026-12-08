@@ -203,6 +203,11 @@ change_scale(current + 0.2);
   literal `2.0.2.0` stopped changing anything the moment the version moved, and the
   self-test failed on the first real version bump. Derive values from the file, or
   substitute with a pattern.
+- **The window's title bar is in the accessibility tree too.** A check that asked
+  "is there a button named *Close*?" to find the page's language always answered
+  English, because the title-bar button has that name. Identify state by elements
+  only your page can have, give every state check a case in which it must answer
+  *no*, and let a fake used for dry runs include what the real window adds.
 
 ## 8. Packaging and product surface
 

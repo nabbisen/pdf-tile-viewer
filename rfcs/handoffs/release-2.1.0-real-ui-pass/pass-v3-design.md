@@ -95,3 +95,15 @@ OUT=.git-exclude/review-request/2.1.0-real-ui-pass-v3/run2 GS_SCRATCH=<scratch o
 ```
 
 Report into the same review request, section "Run 2". One run only. On an anomaly, copy the `focus record` line into the report and stop; do not investigate other terminals, processes or the compositor's configuration.
+
+## Step 3 — R2 alone, once (D2); starts only when the owner sends "go"
+
+Run 2 (2026-12-09): R1, R3, R4, R5 **PASS**. R2's FAIL was a harness fault (the language check matched the window's title-bar `Close` button), so R2 is unanswered. Fixed by the architect (tool only): the language is read from the dialog's title and checkbox label, which must agree; the fake app has the title-bar buttons (the dry run failed with the old check) and a case where the text never changes. `tests/run.sh` green.
+
+```
+bash .git-exclude/tools/gui-session/fixtures.sh add-build HEAD
+OUT=.git-exclude/review-request/2.1.0-real-ui-pass-v3/run3 GS_SCRATCH=<scratch outside the project> \
+  bash .git-exclude/tools/gui-session/examples/s2_r2_language_switch.sh .git-exclude/fixtures/builds/<head>/bin/pdf-tile-viewer
+```
+
+Report into the same review request, section "Run 3". One run only; a FAIL or an anomaly is reported, not repeated.
