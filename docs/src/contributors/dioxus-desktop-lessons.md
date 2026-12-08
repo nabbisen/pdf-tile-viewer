@@ -190,6 +190,19 @@ change_scale(current + 0.2);
 - **Timing without a profiler.** Frame-based latency (window screenshots every
   15–40 ms and a pixel statistic) gave usable open, overlay and scroll numbers.
   State the resolution (about 40 ms) and treat results as order-of-magnitude.
+- **Poll with a deadline, never re-send an input.** A wait for the window to be
+  ready must end (a deadline, then a clear failure); a keystroke that "may not have
+  arrived" is not sent again, because a repeated key changes the state you are
+  measuring. Record the machine's load next to the result, so a slow run is
+  explained and a quiet-machine run can be asked for.
+- **Source-scan tests must normalise line endings.** A test that reads a source file
+  and looks for a string passed on Linux and failed on Windows, where the checkout
+  has `\r\n`. Normalise in the shared helper, not in each test; and do not write a
+  "failing save" setup that only works with Unix permissions.
+- **A test must not hard-code the current version.** A fixture that replaced the
+  literal `2.0.2.0` stopped changing anything the moment the version moved, and the
+  self-test failed on the first real version bump. Derive values from the file, or
+  substitute with a pattern.
 
 ## 8. Packaging and product surface
 
@@ -215,7 +228,18 @@ change_scale(current + 0.2);
    a page script and the whole focus feature silently did nothing while every Rust test
    passed. Keep page scripts as multi-line templates built by pure functions, test their
    structure, and run `node --check` on a dump of them.
-5. **Design before code still pays off:** most findings were caught as design
+5. **A rehearsal on a throw-away copy finds what review cannot.** The first run
+   of the release workflows on a scratch repository found three defects that
+   every local test had passed: a test tied to the current version, a licence
+   text with a single Latin-1 byte that made the shipped file invalid UTF-8,
+   and a check that expected a file the unpack tool does not write. Run the
+   whole release path once on a copy when its machinery changed.
+6. **Query the source of a fact instead of writing it from memory.** Package
+   names for each distribution, logo sizes, the certification kit's command line
+   and the presence of a tool on the build runner were each read from the
+   distribution database, the vendor's page or the runner itself; one remembered
+   package name was wrong on current releases.
+7. **Design before code still pays off:** most findings were caught as design
    premises and then confirmed by running; the one surprise was a trivial
    implementation error, which is why the release checklist matters.
 
