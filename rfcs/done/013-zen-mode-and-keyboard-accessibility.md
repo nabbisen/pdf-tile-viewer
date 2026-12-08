@@ -139,4 +139,4 @@ Important focus rules:
 - **Input guard and Escape.** Viewer shortcuts also fire while typing in text inputs, overlay
   keys bubble into the viewer, Escape in the overlay also leaves the document, and several
   focus rules of § 10 are not met. Fixed by
-  [RFC 033](../accepted/033-keyboard-routing-and-dismissal-model.md).
+  [RFC 033](../done/033-keyboard-routing-and-dismissal-model.md).

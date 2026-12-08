@@ -159,5 +159,5 @@ None.
 
 Released as `2.0.0-beta.8`; the RFC moved to `rfcs/done/`. Rotated and cropped pages
 (item 4 of the original next steps) are addressed by
-[RFC 034](../../accepted/034-display-space-page-geometry.md); complex text ordering
+[RFC 034](../../done/034-display-space-page-geometry.md); complex text ordering
 remains best effort.

@@ -1,6 +1,6 @@
 # Handoff — Final sync for the 2.0.2 train (documentation, known-failing markers, CHANGELOG)
 
-Governing RFC: [`../../accepted/038-corrective-documentation-governance-and-repository-hygiene.md`](../../accepted/038-corrective-documentation-governance-and-repository-hygiene.md) (docs must match the product). Order: last slice of the 2.0.2 train, after RFC 037 and RFC 043 are committed. Working model: directly on `main`, one actor, hand over with the commit hash, `main` green. No tags, no releases (DEC-001); do **not** run *Prepare release*.
+Governing RFC: [`../../done/038-corrective-documentation-governance-and-repository-hygiene.md`](../../done/038-corrective-documentation-governance-and-repository-hygiene.md) (docs must match the product). Order: last slice of the 2.0.2 train, after RFC 037 and RFC 043 are committed. Working model: directly on `main`, one actor, hand over with the commit hash, `main` green. No tags, no releases (DEC-001); do **not** run *Prepare release*.
 
 ## Tasks
 1. **Read-through against the product**: re-run the release-QA checklist (`docs/src/contributors/release-qa.md`) on a **release build**; for every line marked "known failing until RFC NNN" whose RFC has landed, verify and remove the marker (record each in the review request); keep and justify the rest.

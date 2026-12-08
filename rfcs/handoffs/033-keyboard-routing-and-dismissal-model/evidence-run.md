@@ -2,7 +2,7 @@
 
 # Handoff — Evidence Run (WP0): preconditions for RFC 033 and verification input for RFC 034/035 and the render-pipeline RFC
 
-Governing RFC: [`../../accepted/033-keyboard-routing-and-dismissal-model.md`](../../accepted/033-keyboard-routing-and-dismissal-model.md) § 9 ("the evidence run must confirm or withdraw the zoom-overlay propagation and disabled-input findings before the handoff is issued").
+Governing RFC: [`../../done/033-keyboard-routing-and-dismissal-model.md`](../../done/033-keyboard-routing-and-dismissal-model.md) § 9 ("the evidence run must confirm or withdraw the zoom-overlay propagation and disabled-input findings before the handoff is issued").
 Part B (measurements) also feeds the future render-pipeline RFC (RFC-FUTURE F14); when that RFC receives its number this file's Part B is linked from it.
 
 Schedule: first dev task, **4 working days** (Parts A, B, C; was 3 before Part C), planned Mon 10-26 → Thu 10-29; it may start earlier if the owner hands over the tree, which absorbs the extra day. Working model: directly on `main`, no branches, you are the only actor on the tree; start from a clean `git status` at the hand-over commit; hand over with the `main` commit hash. **No changes to product code, RFCs, docs, CI, tags, or releases (DEC-001).**

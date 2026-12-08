@@ -1,6 +1,6 @@
 # Handoff — RFC 043 System Locale Detection
 
-Governing RFC: [`../../accepted/043-system-locale-detection.md`](../../accepted/043-system-locale-detection.md). Executes the RFC; must not redefine it.
+Governing RFC: [`../../done/043-system-locale-detection.md`](../../done/043-system-locale-detection.md). Executes the RFC; must not redefine it.
 Order: after RFC 037, before the final-sync handoff. Working model: directly on `main`, one actor, hand over with the commit hash, `main` green. No tags, no releases (DEC-001). **GUI rules apply** — `.git-exclude/rules/project-instructions-gui-common.md`, section *GUI Evidence and Automation Rules*: state the question each capture answers and prefer machine comparison or recorded state over pictures; isolated `XDG_CONFIG_HOME` (this app's config folder is fixed to `pdf-tile-viewer` in `packaging::app_dirs`, it does not depend on the executable's file name, so the rule's binary-name sentence does not apply here); zero running instances before you start, exactly one during the run, chosen by process id; state the backend that produced each piece of evidence and compare before/after only on the same one; assert after every step and **abort at the first anomaly**; no frame-sampling loops; if a capture set must be repeated a second time, stop and ask the architect before a third; verify the focused window before every synthetic input..
 
 ## Change scope

@@ -188,8 +188,8 @@ The UI should avoid flicker by retaining the old image briefly during scale chan
 
 - **Freshness and cache policy.** The render cache evicts oldest-by-insertion rather than
   true LRU, and tiles keep a stale-resolution image after a scale change. Fixed by
-  [RFC 035](../accepted/035-document-session-lifecycle-and-render-freshness.md).
+  [RFC 035](../done/035-document-session-lifecycle-and-render-freshness.md).
 - **UI-side memory is unbounded.** Rendered tiles stay in UI state as data URIs, so memory
   grows with the number of tiles ever shown. Bounded by
-  [RFC 040](../accepted/040-tile-retention-window.md) (retention window); bounded image
+  [RFC 040](../done/040-tile-retention-window.md) (retention window); bounded image
   transport is left to the future render-pipeline RFC (RFC-FUTURE F14).

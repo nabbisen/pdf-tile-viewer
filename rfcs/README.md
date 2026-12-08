@@ -15,24 +15,23 @@ implementation may start) in `rfcs/accepted/`; proposed follow-up work in
 
 ---
 
-## Accepted — 2.0 Corrective Track (planned for 2.0.2)
+## Implemented — 2.0 Corrective Track (shipped in 2.0.1 and 2.0.2)
 
-Owner-accepted 2026-10-21. **Implemented in the 2.0.2 train and awaiting release** (RFC 039 shipped in 2.0.1):
-the RFCs stay here until the architect confirms them after the release and moves them to `done/` (RFC 000). The release version,
-schedule and gates are proposed by the architect and authorized by the owner.
-Execution order is serial and recorded in the Developer Handoffs below.
+Owner-accepted 2026-10-21; moved to `done/` after the 2.0.2 release (RFC 000). RFC 033 carries an accepted 2.1.0
+amendment (§ 12, Escape step 2) that is implemented with the 2.1.0 scope below.
+Execution order was serial and is recorded in the Developer Handoffs below.
 
 | ID | Title | Status |
 |----|-------|--------|
-| 033 | [Keyboard Routing, Modal Layers, and Dismissal Model](accepted/033-keyboard-routing-and-dismissal-model.md) | Implemented in the 2.0.2 train — awaiting release |
-| 034 | [Display-Space Page Geometry](accepted/034-display-space-page-geometry.md) | Implemented in the 2.0.2 train — awaiting release |
-| 035 | [Document Session Lifecycle and Render Freshness](accepted/035-document-session-lifecycle-and-render-freshness.md) | Implemented in the 2.0.2 train — awaiting release |
-| 036 | [Release Supply-Chain and Workflow Hardening](accepted/036-release-supply-chain-and-workflow-hardening.md) | Implemented in the 2.0.2 train — awaiting release |
-| 037 | [User-Facing Error Presentation and Accessible Names](accepted/037-user-facing-error-presentation-and-accessible-names.md) | Implemented in the 2.0.2 train — awaiting release |
-| 038 | [Corrective Documentation, Governance, and Repository Hygiene](accepted/038-corrective-documentation-governance-and-repository-hygiene.md) | Implemented in the 2.0.2 train — awaiting release |
-| 039 | [Viewer Scale Shortcut Crash (Emergency Fix)](accepted/039-scale-shortcut-crash-hotfix.md) | Accepted — emergency, released in 2.0.1 |
-| 040 | [Tile Retention Window](accepted/040-tile-retention-window.md) | Implemented in the 2.0.2 train — awaiting release |
-| 043 | [System Locale Detection](accepted/043-system-locale-detection.md) | Implemented in the 2.0.2 train — awaiting release |
+| 033 | [Keyboard Routing, Modal Layers, and Dismissal Model](done/033-keyboard-routing-and-dismissal-model.md) | Implemented (v2.0.2) |
+| 034 | [Display-Space Page Geometry](done/034-display-space-page-geometry.md) | Implemented (v2.0.2) |
+| 035 | [Document Session Lifecycle and Render Freshness](done/035-document-session-lifecycle-and-render-freshness.md) | Implemented (v2.0.2) |
+| 036 | [Release Supply-Chain and Workflow Hardening](done/036-release-supply-chain-and-workflow-hardening.md) | Implemented (v2.0.2) |
+| 037 | [User-Facing Error Presentation and Accessible Names](done/037-user-facing-error-presentation-and-accessible-names.md) | Implemented (v2.0.2) |
+| 038 | [Corrective Documentation, Governance, and Repository Hygiene](done/038-corrective-documentation-governance-and-repository-hygiene.md) | Implemented (v2.0.2) |
+| 039 | [Viewer Scale Shortcut Crash (Emergency Fix)](done/039-scale-shortcut-crash-hotfix.md) | Implemented (v2.0.1) |
+| 040 | [Tile Retention Window](done/040-tile-retention-window.md) | Implemented (v2.0.2); measured acceptance partly met (§ 9) |
+| 043 | [System Locale Detection](done/043-system-locale-detection.md) | Implemented (v2.0.2) |
 
 ## Accepted — 2.1.0 (owner-accepted scope, 2026-12-07)
 

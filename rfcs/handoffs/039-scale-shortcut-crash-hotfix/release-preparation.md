@@ -1,6 +1,6 @@
 # Handoff — Release preparation for 2.0.1 (hotfix: RFC 039 only)
 
-Governing RFC: [`../../accepted/039-scale-shortcut-crash-hotfix.md`](../../accepted/039-scale-shortcut-crash-hotfix.md). Release scope: **RFC 039 only** — no other change.
+Governing RFC: [`../../done/039-scale-shortcut-crash-hotfix.md`](../../done/039-scale-shortcut-crash-hotfix.md). Release scope: **RFC 039 only** — no other change.
 Authorization (owner, 2026-10-24): the dev team may prepare the release; **the actual release and publication are not part of this task** and are performed only by the owner (or by the architect when the owner explicitly hands it over).
 
 Working model: directly on `main`, no branches, you are the only actor on the tree; start from a clean `git status` at `main` = `origin/main`; hand over with the commit hash; keep `main` green.

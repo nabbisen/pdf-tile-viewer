@@ -1,6 +1,6 @@
 # Handoff — RFC 036 follow-up: dependency advisories, Dependabot rules, CHANGELOG-based release notes
 
-Governing RFC: [`../../accepted/036-release-supply-chain-and-workflow-hardening.md`](../../accepted/036-release-supply-chain-and-workflow-hardening.md) (§ 5.4, § 5.5; review `.git-exclude/reviewed/rfc036-supply-chain-review-2026-10-24.md`). Executes the review's follow-ups; must not redefine the RFC.
+Governing RFC: [`../../done/036-release-supply-chain-and-workflow-hardening.md`](../../done/036-release-supply-chain-and-workflow-hardening.md) (§ 5.4, § 5.5; review `.git-exclude/reviewed/rfc036-supply-chain-review-2026-10-24.md`). Executes the review's follow-ups; must not redefine the RFC.
 Order: immediately after the RFC 036 slice review, before RFC 038 B′. Working model: directly on `main`, one actor, hand over with the commit hash, `main` green. No tags, no releases, no *Prepare release* dispatch (DEC-001). **Scratch work only in a throw-away clone (`git clone`), never in a git worktree: tags are shared between worktrees and `git tag -d` there deletes the real local tag (incident 2026-10-24).**
 
 ## Tasks

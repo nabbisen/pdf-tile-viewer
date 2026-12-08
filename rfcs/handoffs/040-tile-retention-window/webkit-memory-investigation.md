@@ -1,6 +1,6 @@
 # Handoff — RFC 040 follow-up: where does the WebKit-side memory come from?
 
-Governing RFC: [`../../accepted/040-tile-retention-window.md`](../../accepted/040-tile-retention-window.md) (§ 9 "Result and follow-up"). Executes this investigation only; it changes **no product code on `main`**.
+Governing RFC: [`../../done/040-tile-retention-window.md`](../../done/040-tile-retention-window.md) (§ 9 "Result and follow-up"). Executes this investigation only; it changes **no product code on `main`**.
 Order: immediately after the architect's RFC 040 review; before RFC 033. Working model: directly on `main` for documents only; **prototype work only in a throw-away clone (`git clone`, never a worktree — tags are shared)**. No tags, no releases (DEC-001).
 **GUI rules apply** — `.git-exclude/rules/project-instructions-gui-common.md`, *GUI Evidence and Automation Rules* (one instance chosen by process id, isolated `XDG_CONFIG_HOME`, X11 backend stated, assert then continue, **abort at the first anomaly**, no frame-sampling loops, repeat limit, same conditions before/after).
 

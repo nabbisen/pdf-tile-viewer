@@ -209,4 +209,4 @@ Errors must preserve internal diagnostic detail for logs while exposing stable u
 
 - **The session is never closed by the UI.** Opened documents (native PDFium handles and
   cached renders) stay alive for the process lifetime. Fixed by
-  [RFC 035](../accepted/035-document-session-lifecycle-and-render-freshness.md).
+  [RFC 035](../done/035-document-session-lifecycle-and-render-freshness.md).

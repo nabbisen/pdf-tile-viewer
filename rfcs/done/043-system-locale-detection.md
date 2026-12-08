@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.0 corrective RFCs
 language: English
 date: 2026-10-24
-status: Implemented in the 2.0.2 train — awaiting release (the architect moves it to done/ after the release)
+status: Implemented (v2.0.2)
 accepted: 2026-10-24 (owner approved the design and the new dependency; the owner may amend the text)
 baseline: PDF Tile Viewer 2.0.1
 priority: Corrective

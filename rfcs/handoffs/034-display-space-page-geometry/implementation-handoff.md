@@ -1,6 +1,6 @@
 # Handoff — RFC 034 Display-Space Page Geometry
 
-Governing RFC: [`../../accepted/034-display-space-page-geometry.md`](../../accepted/034-display-space-page-geometry.md)
+Governing RFC: [`../../done/034-display-space-page-geometry.md`](../../done/034-display-space-page-geometry.md)
 Executes the RFC; must not redefine it. Conflicts or gaps → design request to the architect.
 
 Order: **Slice C**, after RFC 038 Slice B′ is committed and `main` is green. Working model: directly on `main`, no branches, one actor at a time, hand over with the `main` commit hash. No tags, no releases (DEC-001).

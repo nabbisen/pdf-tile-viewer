@@ -1,6 +1,6 @@
 # Handoff — RFC 036 Release Supply-Chain and Workflow Hardening
 
-Governing RFC: [`../../accepted/036-release-supply-chain-and-workflow-hardening.md`](../../accepted/036-release-supply-chain-and-workflow-hardening.md)
+Governing RFC: [`../../done/036-release-supply-chain-and-workflow-hardening.md`](../../done/036-release-supply-chain-and-workflow-hardening.md)
 This handoff executes the RFC; it must not redefine it. Conflicts → design request to the architect.
 
 Order: first slice of the 2.0.2 train (after RFC 038 Slice A is committed). Working model: directly on `main`, no branches, one actor at a time, hand over with the `main` commit hash.

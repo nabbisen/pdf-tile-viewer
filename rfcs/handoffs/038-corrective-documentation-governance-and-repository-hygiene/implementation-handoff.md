@@ -1,6 +1,6 @@
 # Handoff — RFC 038 Corrective Documentation, Governance, and Repository Hygiene
 
-Governing RFC: [`../../accepted/038-corrective-documentation-governance-and-repository-hygiene.md`](../../accepted/038-corrective-documentation-governance-and-repository-hygiene.md)
+Governing RFC: [`../../done/038-corrective-documentation-governance-and-repository-hygiene.md`](../../done/038-corrective-documentation-governance-and-repository-hygiene.md)
 This handoff executes the RFC; it must not redefine it. If you find a conflict, stop and send a design request to the architect.
 
 Two slices, **executed in this order and never overlapped**:

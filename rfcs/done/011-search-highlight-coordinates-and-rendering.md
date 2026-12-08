@@ -151,4 +151,4 @@ If exact highlight alignment is not reliable by the release deadline, ship RFC-0
 - **Rotated and cropped pages.** Search, text and link rectangles are misplaced on pages with
   `/Rotate` or a non-zero crop origin, and no rotation fixtures were committed (the
   "covered or explicitly documented as unsupported" requirement was not met). Fixed by
-  [RFC 034](../accepted/034-display-space-page-geometry.md).
+  [RFC 034](../done/034-display-space-page-geometry.md).
