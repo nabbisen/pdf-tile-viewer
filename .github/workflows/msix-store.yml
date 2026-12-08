@@ -438,8 +438,8 @@ jobs:
           exit 0
 
       # On this runner only (a discarded VM), never in anything uploaded: trust the PUBLIC certificate in
-      # Trusted People, the store documented for installing a self-signed MSIX; if signtool needs a root for a
-      # self-signed leaf, the machine Root store of THIS runner is used as the fallback and the log says so.
+      # Trusted People, the store documented for installing a self-signed MSIX. (The dry run of 2.1.0 showed that
+      # Trusted People alone satisfies `signtool verify /pa`; no Root store is touched.)
       - name: Trust the public certificate on this runner and verify the signature
         id: verify
         shell: pwsh
@@ -451,12 +451,6 @@ jobs:
           Import-Certificate -FilePath "qa/pdf-tile-viewer-QA.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople" | Out-Null
           & "$env:SDK_BIN\signtool.exe" verify /pa $qa
           $store = "TrustedPeople"
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "RECORD: verify with the certificate in Trusted People only -> exit $LASTEXITCODE; trying the Root store of THIS runner as well"
-            Import-Certificate -FilePath "qa/pdf-tile-viewer-QA.cer" -CertStoreLocation "Cert:\LocalMachine\Root" | Out-Null
-            & "$env:SDK_BIN\signtool.exe" verify /pa $qa
-            $store = "TrustedPeople + Root (runner only)"
-          }
           $ok = ($LASTEXITCODE -eq 0)
           Write-Host "RECORD: signtool verify /pa on the signed QA copy after trusting ($store) -> exit $LASTEXITCODE"
           "verified=$($ok.ToString().ToLower())" >> $env:GITHUB_OUTPUT
