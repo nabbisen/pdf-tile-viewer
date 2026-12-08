@@ -95,6 +95,10 @@ jobs:
         run: cargo test --workspace --exclude app
 
       - name: GUI crate unit tests
+        # The modal radio-group test runs the page helper under `node` (preinstalled on the runner);
+        # PTV_REQUIRE_NODE makes a missing `node` a failure instead of a skip.
+        env:
+          PTV_REQUIRE_NODE: "1"
         run: cargo test -p app
 
       - name: Fetch pinned PDFium (linux-x64, checksum-verified)

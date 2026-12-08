@@ -141,3 +141,116 @@ fn the_page_body_is_never_a_focus_target_on_close() {
     assert!(script.contains("e !== document.body"));
     assert!(script.contains("e !== document.documentElement"));
 }
+
+// ---- the radio-group tab stop, run against the real HELPER under `node` ----------------------------
+//
+// `focusable` is a pure function of the elements it is given, so it is run here against plain objects
+// that stand in for them. No window is involved; what a real WebView does with the result is NOT
+// covered. `node` must be on the PATH: when it is not, the test is skipped unless `PTV_REQUIRE_NODE`
+// is set (CI sets it, so a missing `node` there is a failure, not a silent skip).
+
+/// The browser globals the HELPER touches when it is defined.
+const NODE_PRELUDE_JS: &str = r#"
+const window = {};
+const document = { documentElement: {}, addEventListener() {}, body: {} };
+"#;
+
+/// Elements are `radio(id, name, {checked, disabled})` or `other(id, tag, type)`; each case lists the
+/// children of its root, so a radio that is "outside" simply is not in the list.
+const RADIO_CASES_JS: &str = r#"
+const base = { tabIndex: 0, disabled: false, checked: false, getClientRects() { return [1]; }, closest() { return null; } };
+const radio = (id, name, o = {}) => Object.assign({}, base, { id, tagName: 'INPUT', type: 'radio', name }, o);
+const other = (id, tagName, type = '') => Object.assign({}, base, { id, tagName, type, name: '' });
+const root = (kids) => ({ querySelectorAll: () => kids });
+const ids = (kids) => window.__ptvModal.focusable(root(kids)).map((e) => e.id);
+const out = {};
+out.checked_is_first = ids([radio('a', 'g', { checked: true }), radio('b', 'g'), radio('c', 'g')]);
+out.checked_is_second_of_three = ids([radio('a', 'g'), radio('b', 'g', { checked: true }), radio('c', 'g')]);
+out.checked_is_last = ids([radio('a', 'g'), radio('b', 'g'), radio('c', 'g', { checked: true })]);
+out.none_checked = ids([radio('a', 'g'), radio('b', 'g'), radio('c', 'g')]);
+out.two_groups = ids([radio('a1', 'g1'), radio('a2', 'g1', { checked: true }), radio('b1', 'g2', { checked: true }), radio('b2', 'g2'), radio('c1', 'g3'), radio('c2', 'g3')]);
+out.disabled_checked = ids([radio('a', 'g'), radio('b', 'g', { checked: true, disabled: true }), radio('c', 'g')]);
+// A checked radio of the same name that is NOT in the root must not make the root's group "satisfied".
+const outside = radio('x', 'g', { checked: true });
+out.outside_ignored = ids([radio('a', 'g'), radio('b', 'g')]);
+out.outside_exists = outside.checked;
+out.non_radio_kept = ids([other('btn', 'BUTTON'), other('cb', 'INPUT', 'checkbox'), radio('a', 'g'), radio('b', 'g', { checked: true }), other('link', 'A')]);
+out.unnamed_radios_are_own_groups = ids([radio('a', ''), radio('b', '', { checked: true }), radio('c', '')]);
+out.settings_dialog_shape = ids([radio('sys', 'lang'), radio('en', 'lang'), radio('ja', 'lang', { checked: true }), other('title', 'INPUT', 'checkbox'), other('show', 'BUTTON'), other('reset', 'BUTTON'), other('close', 'BUTTON')]);
+console.log(JSON.stringify(out));
+"#;
+
+fn node_available() -> bool {
+    std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+#[test]
+fn a_radio_group_is_one_tab_stop() {
+    if !node_available() {
+        assert!(
+            std::env::var_os("PTV_REQUIRE_NODE").is_none(),
+            "PTV_REQUIRE_NODE is set but `node` is not on the PATH"
+        );
+        eprintln!(
+            "skipped: `node` is not on the PATH (set PTV_REQUIRE_NODE=1 to make this a failure)"
+        );
+        return;
+    }
+    use std::io::Write;
+    let program = format!("{NODE_PRELUDE_JS}\n{HELPER}\n{RADIO_CASES_JS}");
+    let mut child = std::process::Command::new("node")
+        .arg("-")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn node");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(program.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "node failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    let got: serde_json::Value = serde_json::from_str(text.trim()).expect("node printed JSON");
+    let ids = |key: &str| -> Vec<String> {
+        got[key]
+            .as_array()
+            .unwrap_or_else(|| panic!("no case {key} in {text}"))
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect()
+    };
+    // Printed so that `cargo test -- --nocapture` shows the evidence.
+    println!("{text}");
+
+    // three radios, one checked -> only that one
+    assert_eq!(ids("checked_is_first"), ["a"]);
+    assert_eq!(ids("checked_is_second_of_three"), ["b"]);
+    assert_eq!(ids("checked_is_last"), ["c"]);
+    assert_eq!(ids("none_checked"), ["a"]);
+    assert_eq!(ids("two_groups"), ["a2", "b1", "c1"]);
+    // A disabled checked radio is not a candidate: the group falls back to its first enabled radio.
+    assert_eq!(ids("disabled_checked"), ["a"]);
+    // The checked radio outside the root does not count.
+    assert_eq!(got["outside_exists"], true);
+    assert_eq!(ids("outside_ignored"), ["a"]);
+    // Non-radio inputs and other controls are always kept, in document order.
+    assert_eq!(ids("non_radio_kept"), ["btn", "cb", "b", "link"]);
+    // A radio without a name is not in a group: every one is a tab stop.
+    assert_eq!(ids("unnamed_radios_are_own_groups"), ["a", "b", "c"]);
+    // The settings dialog: the selected language, then the other controls, in order.
+    assert_eq!(
+        ids("settings_dialog_shape"),
+        ["ja", "title", "show", "reset", "close"]
+    );
+}

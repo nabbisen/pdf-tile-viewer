@@ -23,8 +23,19 @@ const HELPER: &str = r#"
 if (!window.__ptvModal) {
   // Retry a few frames: the element may not be in the DOM yet when the script runs.
   const later = (f) => { let n = 0; const step = () => { if (f() || ++n > 40) return; requestAnimationFrame(step); }; step(); };
-  const focusable = (root) => Array.from(root.querySelectorAll('button, [href], input, select, textarea, [tabindex]'))
-    .filter((e) => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length > 0 && !e.closest('[inert]'));
+  // A radio group is ONE tab stop, as in a native page: the checked radio, or the first one when none
+  // is checked (arrow keys move inside the group). Groups are the named radios inside `root`; a radio
+  // without a name is its own group. A disabled radio is not a candidate, so it never counts as checked.
+  const focusable = (root) => {
+    const all = Array.from(root.querySelectorAll('button, [href], input, select, textarea, [tabindex]'))
+      .filter((e) => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length > 0 && !e.closest('[inert]'));
+    const isRadio = (e) => e.tagName === 'INPUT' && e.type === 'radio' && !!e.name;
+    return all.filter((e) => {
+      if (!isRadio(e) || e.checked) return true;
+      const group = all.filter((o) => isRadio(o) && o.name === e.name);
+      return !group.some((o) => o.checked) && group[0] === e;
+    });
+  };
   // Everything that is not on the path from the document body to `root` becomes inert.
   const isolate = (root) => {
     const marks = [];

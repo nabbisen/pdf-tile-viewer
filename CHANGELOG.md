@@ -33,8 +33,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   viewer toolbar) opens a small dialog where you can choose the interface language (*System default*, *English*,
   *日本語*), choose whether the window title shows the full file path, show the settings file, and reset all
   settings after one question. A change applies and is saved at once; an open document stays open with its scroll
-  position and zoom. It follows the same keyboard and screen-reader rules as the other dialogs, and no shortcut key
-  opens it.
+  position and zoom. It follows the same keyboard and screen-reader rules as the other dialogs (the three languages are
+  one `Tab` stop, and the arrow keys move between them), and no shortcut key opens it.
 
 ### Changed
 
