@@ -113,9 +113,11 @@ expect_fail "symlink out of the root" "outside the package root"
 fresh
 expect_fail "unpacked package without its own files" "must contain it" --unpacked
 
-# the unpacked layout: the two extra files are required there, and allowed
+# the unpacked layout as makeappx writes it: the block map is required; [Content_Types].xml is allowed, not required
+fresh; echo "<BlockMap/>" > "${WORK}/case/AppxBlockMap.xml"
+bash "${CHECK}" "${WORK}/case" "${VERSION_FILE}" --unpacked > /dev/null || fail "an unpacked root with only the block map must pass with --unpacked"
 fresh; echo "<Types/>" > "${WORK}/case/[Content_Types].xml"; echo "<BlockMap/>" > "${WORK}/case/AppxBlockMap.xml"
-bash "${CHECK}" "${WORK}/case" "${VERSION_FILE}" --unpacked > /dev/null || fail "an unpacked-shaped root must pass with --unpacked"
+bash "${CHECK}" "${WORK}/case" "${VERSION_FILE}" --unpacked > /dev/null || fail "an unpacked root with both files must pass with --unpacked"
 echo "unpacked layout passed"
 
 echo "check-msix-package self-test passed"

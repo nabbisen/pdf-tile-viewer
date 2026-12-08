@@ -15,8 +15,9 @@
 #   - declared capabilities are exactly `runFullTrust` and nothing else;
 #   - no manifest path with `..` or an absolute path; no file reachable outside the root (a symlink out);
 #   - no *.pdb, no debug runtime DLL, no *.msix, and no *.exe other than the application executable.
-# --unpacked (a package unpacked by `makeappx unpack`): additionally [Content_Types].xml and AppxBlockMap.xml
-# must exist (they are part of every package; the staged root does not have them and is not required to).
+# --unpacked (a package unpacked by `makeappx unpack`): additionally AppxBlockMap.xml must exist (the staged
+# root does not have it and is not required to). [Content_Types].xml is allowed but not required: makeappx
+# unpack does not write it.
 
 set -euo pipefail
 
@@ -178,7 +179,9 @@ for dirpath, dirnames, filenames in os.walk(root):
             fail(rel, "an executable other than the application executable named by the manifest")
 
 if unpacked:
-    for needed in ("[Content_Types].xml", "AppxBlockMap.xml"):
+    # `makeappx unpack` writes AppxBlockMap.xml but not [Content_Types].xml (the package zip has it; the dry run
+    # of 2.1.0-rc.3 showed that), so only the block map is required.
+    for needed in ("AppxBlockMap.xml",):
         if not os.path.isfile(os.path.join(root, needed)):
             fail(needed, "an unpacked package must contain it")
 
