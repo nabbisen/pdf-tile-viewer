@@ -38,6 +38,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The viewer's *More controls* button shows `⋯` instead of a gear** (columns, page numbers and go to page; its
+  name is unchanged), so the gear now means **Settings** and nothing else.
 - **`0` resets the zoom to the default scale (1.0).** It used to return to the zoom the app had at launch (the
   value from the settings file, which every zoom change overwrites); the target is now one fixed value.
 - **`Escape` no longer leaves the document (RFC 033 § 12).** With a document open and nothing else open (no

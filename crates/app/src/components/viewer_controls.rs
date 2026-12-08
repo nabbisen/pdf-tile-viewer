@@ -1,5 +1,5 @@
 //! Viewer toolbar: primary scale control always visible; secondary controls
-//! (pages-per-row, page numbers, jump-to-page) collapsed behind a ⚙ toggle.
+//! (pages-per-row, page numbers, jump-to-page) collapsed behind a ⋯ toggle.
 //!
 //! Design principle — less is more (RFC 008 §5):
 //! A new user needs only the scale slider. The remaining controls are
@@ -93,7 +93,7 @@ pub fn ViewerControls(
                 "aria-label": t(locale(), MessageKey::MoreControls),
                 "aria-expanded": if *show_secondary.read() { "true" } else { "false" },
                 onclick: move |_| show_secondary.toggle(),
-                "⚙"
+                "⋯"
             }
 
             // ── Secondary: columns, page numbers, jump ────────────────────

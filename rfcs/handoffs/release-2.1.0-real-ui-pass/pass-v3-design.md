@@ -107,3 +107,5 @@ OUT=.git-exclude/review-request/2.1.0-real-ui-pass-v3/run3 GS_SCRATCH=<scratch o
 ```
 
 Report into the same review request, section "Run 3". One run only; a FAIL or an anomaly is reported, not repeated.
+
+The build for this run includes the change of the "More controls" symbol (RFC 044 § 4.1 amendment). On a PASS, R2 now also saves `viewer-after.png` (evidence only); name it in the report.

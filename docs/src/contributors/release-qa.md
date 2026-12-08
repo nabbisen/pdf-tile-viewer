@@ -107,6 +107,7 @@ must not close or freeze at any step.
 ## 5c. Settings screen (RFC 044)
 
 - [ ] **Settings** (gear and the word) is on the start screen and in the viewer toolbar, and is not offered in zen mode. It opens with `Enter` or `Space` from the keyboard; no shortcut key opens it.
+- [ ] The viewer's **More controls** button shows `⋯` (three dots, not an empty box); the gear appears on **Settings** alone.
 - [ ] The dialog opens with focus on the selected language; `Tab` and `Shift+Tab` stay inside it; the page behind cannot be clicked or tabbed to; no viewer key (`z`, `+`, `-`, `0`) does anything while it is open.
 - [ ] With a document open and zoomed, choose **日本語** and then **English** (and **System default**): the whole interface, the dialog itself, the window title and the page language follow at once; the document, scroll position and zoom are unchanged; the focus stays on the radio you chose.
 - [ ] The title checkbox shows and hides the full path in the window title at once.

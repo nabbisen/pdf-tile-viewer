@@ -42,7 +42,7 @@ fn every_icon_only_button_has_an_aria_label() {
         glyph_buttons += element_blocks(&source, "button")
             .iter()
             .filter(|b| {
-                b.text.contains("\"×\"") || b.text.contains("\"🔍\"") || b.text.contains("\"⚙\"")
+                b.text.contains("\"×\"") || b.text.contains("\"🔍\"") || b.text.contains("\"⋯\"")
             })
             .count();
         for line in glyph_buttons_without_name(&source) {
@@ -57,6 +57,22 @@ fn every_icon_only_button_has_an_aria_label() {
         problems.is_empty(),
         "glyph-only buttons without aria-label: {problems:?}"
     );
+}
+
+/// One symbol, one meaning (RFC 044 § 4.1): a second gear next to **Settings** reads as a second
+/// way into the settings.
+#[test]
+fn the_gear_belongs_to_the_settings_button_alone() {
+    let users: Vec<String> = app_sources()
+        .into_iter()
+        .filter(|(_, source)| {
+            source
+                .lines()
+                .any(|line| line.split("//").next().unwrap_or("").contains('⚙'))
+        })
+        .map(|(path, _)| path.display().to_string().replace('\\', "/"))
+        .collect();
+    assert_eq!(users, ["components/settings_dialog.rs"]);
 }
 
 #[test]

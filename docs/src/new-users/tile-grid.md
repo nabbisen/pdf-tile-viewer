@@ -17,7 +17,7 @@ linearly.
 
 ## Pages per row
 
-Under **⚙ More controls**, the **Columns** control is **Auto | Fixed**:
+Under **⋯ More controls**, the **Columns** control is **Auto | Fixed**:
 
 - **Auto** — computes columns from the window width and the tile size when the
   document opens and when the scale changes. It does not re-flow while you
@@ -28,12 +28,12 @@ Under **⚙ More controls**, the **Columns** control is **Auto | Fixed**:
 
 ## Page numbers
 
-Toggle the **Page numbers** checkbox (under **⚙ More controls**) to show or hide
+Toggle the **Page numbers** checkbox (under **⋯ More controls**) to show or hide
 a per-tile page number label below each tile image.
 
 ## Jump to page
 
-Type a page number in the **Go to page** field (under **⚙ More controls**) and
+Type a page number in the **Go to page** field (under **⋯ More controls**) and
 press Go or Enter. The grid scrolls that tile into view. The field accepts
 1-based page numbers (the same numbers printed at the bottom of PDF viewers);
 anything else shows one hint: *Enter a page number between 1 and the last page.*

@@ -48,6 +48,10 @@ is something every user should see and understand, not discover in a document.
 
 - A **Settings** button (gear icon with the visible text label, not an icon alone) in
   the dashboard header and in the viewer toolbar. Its accessible name is "Settings".
+- **The gear means Settings only** (amendment 2026-12-09, found by the real-window pass). The viewer's
+  "More controls" toggle had used a bare gear since 2.0.0, which this RFC did not take into account: two
+  gears side by side, doing different things. That toggle now shows `⋯`; a guard test keeps the gear to
+  the Settings button.
 - **No keyboard shortcut in 2.1.0** (amendment 2026-12-07, S1 review). The project's rule is that
   `Ctrl`/`Alt`/`Meta` combinations belong to the system or the web view and are never ours
   (`keys::descriptor_from` maps them to `Other`); a settings chord would need a new descriptor
