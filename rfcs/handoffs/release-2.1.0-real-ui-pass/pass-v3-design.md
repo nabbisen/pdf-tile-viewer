@@ -80,3 +80,18 @@ If any command is refused by the permission check, stop and say which.
 Item 1 is verified by the architect (durations printed, probe description corrected, `tests/run.sh` green). **Run items 2 and 3 now.** The owner keeps hands off keyboard and mouse for the run; other projects keep running.
 
 This "go" covers **one** run of `s2_rows.sh` (C0, then R1–R5). If it stops on a harness anomaly, or C0 does not fail at Tab 5, report and stop; do not start it again.
+
+## Step 3 — second run, R1–R5 (starts only when the owner sends "go"; that message is the permission)
+
+The first run (2026-12-09) answered C0: R1 sees the defect on a real window (Tab 5 on the system-default radio). R1 ended in a harness anomaly before its first key: another window had the focus. Cause unknown. R1–R5 are unanswered.
+
+Changed by the architect since (tool only, no window; `tests/run.sh` green): a failed focus guard now also prints a `focus record` line (window id, app id and pid focused before and 0.3 s after the request; never a title); `s2_rows.sh BINARY --control-from <C0 folder>` judges the answered C0 again instead of running it. The guard's decision, the rows and the limits are unchanged.
+
+```
+bash .git-exclude/tools/gui-session/fixtures.sh add-build HEAD
+OUT=.git-exclude/review-request/2.1.0-real-ui-pass-v3/run2 GS_SCRATCH=<scratch outside the project> \
+  bash .git-exclude/tools/gui-session/examples/s2_rows.sh .git-exclude/fixtures/builds/<head>/bin/pdf-tile-viewer \
+  --control-from .git-exclude/review-request/2.1.0-real-ui-pass-v3/run/C0
+```
+
+Report into the same review request, section "Run 2". One run only. On an anomaly, copy the `focus record` line into the report and stop; do not investigate other terminals, processes or the compositor's configuration.
