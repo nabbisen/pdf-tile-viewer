@@ -57,6 +57,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The Microsoft Store package declares its architecture, x64.** Its manifest had none (neutral) although every file in
+  it is 64-bit-only, which the Windows App Certification Kit fails; the manifest now says `x64`, and the pre-submission
+  check requires it.
+
 - **A second document opened in the same session now uses the last zoom, columns and page-number choice.** The
   choices were saved to the settings file but the running app kept the values it started with, so a document opened
   after another one in the same session started with the old zoom.

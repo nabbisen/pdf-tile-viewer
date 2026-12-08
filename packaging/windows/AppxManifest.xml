@@ -8,6 +8,7 @@
        Written by ci/set-version.sh; checked by ci/verify-version-consistency.sh. -->
   <Identity Name="nabbisen.pdf-tile-viewer"
             Publisher="CN=C4BA37E8-8670-4C82-8365-5ECB57373921"
+            ProcessorArchitecture="x64"
             Version="2.0.2.0" />
   <Properties>
     <DisplayName>pdf-tile-viewer</DisplayName>

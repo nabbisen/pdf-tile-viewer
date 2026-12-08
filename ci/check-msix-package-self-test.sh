@@ -68,6 +68,10 @@ fresh; edit_manifest 're.sub(r"(Version=\")[^\"]*(\")", r"\g<1>7.7.7.1\g<2>", s,
 expect_fail "version not X.Y.Z.0" "is not X.Y.Z.0"
 fresh; edit_manifest 're.sub(r"(Version=\")[^\"]*(\")", r"\g<1>7.7.7.0\g<2>", s, count=1)'
 expect_fail "version differs from the version file" "differs from"
+fresh; edit_manifest 're.sub(r"\s+ProcessorArchitecture=\"[^\"]*\"", "", s, count=1)'
+expect_fail "architecture absent (neutral)" "ProcessorArchitecture is 'absent'"
+fresh; edit_manifest 're.sub(r"ProcessorArchitecture=\"x64\"", "ProcessorArchitecture=\"arm64\"", s, count=1)'
+expect_fail "architecture not x64" "expected 'x64'"
 fresh; edit_manifest 're.sub(r"Publisher=\"[^\"]*\"", "Publisher=\"\"", s, count=1)'
 expect_fail "empty Publisher" "Identity has no Publisher"
 fresh; edit_manifest 're.sub(r"(<Identity[^>]*?\sName=)\"[^\"]*\"", lambda m: m.group(1) + chr(34) * 2, s, count=1)'

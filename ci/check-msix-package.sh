@@ -7,7 +7,7 @@
 #
 # Checks (every failure names the file and the rule; all are reported, then exit 1):
 #   - AppxManifest.xml exists and parses (a manifest that cannot be read FAILS the check);
-#   - Identity has a non-empty Name and Publisher; Version is X.Y.Z.0, and equals the given version file;
+#   - Identity has a non-empty Name and Publisher and ProcessorArchitecture x64; Version is X.Y.Z.0, and equals the given version file;
 #   - each Application's Executable exists in the root;
 #   - every image the manifest references (all attributes named *Logo, and Properties/Logo) exists, is a PNG,
 #     and has the pixel size its name declares (SquareNNxNNLogo, WideNNNxNNLogo); Properties/Logo is 50x50
@@ -96,6 +96,11 @@ if tree is not None:
         for attr in ("Name", "Publisher"):
             if not identity.get(attr, "").strip():
                 fail("AppxManifest.xml", "Identity has no %s" % attr)
+        # Every binary of the package is x64-only: a "neutral" (absent) architecture is what the Windows App
+        # Certification Kit failed in the 2.1.0 dry run (RFC 047 section 7).
+        arch = identity.get("ProcessorArchitecture", "")
+        if arch != "x64":
+            fail("AppxManifest.xml", "Identity ProcessorArchitecture is '%s', expected 'x64' (the binaries are x64-only)" % (arch or "absent"))
         version = identity.get("Version", "")
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\.0", version):
             fail("AppxManifest.xml", "Identity Version '%s' is not X.Y.Z.0 (the Store reserves the 4th segment)" % version)
