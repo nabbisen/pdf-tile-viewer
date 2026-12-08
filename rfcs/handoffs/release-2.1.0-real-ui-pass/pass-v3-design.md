@@ -64,3 +64,13 @@ Performance numbers; other dialogs; Windows/macOS; Orca; any product change (a d
 **Step 3 — the run (after "go").** Build the current head first (no build of this project during the window), then `s2_rows.sh`. Report per the protocol below into the same review request (a section "Run"), one table line per row plus C0.
 
 Rules unchanged: one instance at a time, scratch `XDG_*`, never re-send a key, no loops, a defect found is reported and not fixed in the same step, the permission check is never worked around (if a command is refused, stop and say which).
+
+## Step 3 — addition after the review of Steps 1–2 (accepted 2026-12-08); start only after the owner's "go"
+
+The wake-up probe does not measure the CPU share the app gets (shown by the calibration check). D1 (b)'s claim is corrected: **it refuses a stalled machine (late wake-ups), nothing more.** No further gate is added and no limit changes. Instead, a result must be judgeable from the app's own response times:
+
+1. Before the run, with no window: `row_wait` prints how long the wait took (seconds, two decimals) on its line, on success and on timeout; the row's footer names the slowest wait and its label; the runner's summary has that figure per row. Correct the description of the probe in `wakeup.py` and the tool README. Run `tests/run.sh` again (all green) and the lint. Change nothing else.
+2. Then run as in § 7 of your review request (build the current head first).
+3. Report into the same review request, section "Run": the summary table with the slowest wait per row, C0's result, and for any FAIL the evidence files and your reading of whether the response times point to a slow machine.
+
+If any command is refused by the permission check, stop and say which.
