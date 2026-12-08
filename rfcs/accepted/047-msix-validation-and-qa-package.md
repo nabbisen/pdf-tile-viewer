@@ -109,3 +109,15 @@ trusted on a test machine. Owner: installs the QA package on the Windows test ma
 by the steps in § 3.3 and removes it again. The Kit report (or the static-check
 report) is attached to the release candidate's readiness check. Docs (`dev.md`,
 `release-qa.md`) and CHANGELOG updated.
+
+## 7. Dry-run record (2026-12-08, throw-away repository, tag `2.1.0-rc.3`)
+
+The probe question of § 3.1 is answered by the first real run (runner image `20261129.326.1`, Windows Server 2025):
+
+- **The Windows App Certification Kit is on `windows-latest`** (Kit version `10.0.26100.9457`; SDKs 10.0.14393 … 10.0.26100). `appcert.exe reset` and `appcert.exe test -appxpackagepath … -reportoutputpath …` ran without an interactive session and produced the report. The Kit step stays report-only.
+- **The static check (blocking) ran on Windows without false alarms.** The report-only check of the unpacked package raised one false alarm (`[Content_Types].xml`, which `makeappx unpack` does not write); fixed in `b891fcd`.
+- **The Kit's overall result for the 2.1.0 package is WARNING**, with two FAIL tests and one WARNING test (details for the architect's decision, not blockers by themselves):
+  1. *Platform appropriate files* — FAIL: the manifest's `Identity` has no `ProcessorArchitecture` (= neutral) while every binary is x64-only. A proposed change (add `ProcessorArchitecture="x64"`) is with the owner; Partner Center's acceptance of an x64 package over earlier neutral ones is to be seen at upload.
+  2. *Blocked executables* — FAIL: references to `CreateProcessW`, `cmd.exe` in the application and `CDB`/`Reg` in `pdfium.dll` (standard-library process APIs and PDFium strings; no call path of ours launches them). Informational.
+  3. *DPI awareness* — WARNING: the Kit finds no DPI-awareness declaration in the executable's manifest (the toolkit sets awareness at run time; the owner's Windows QA showed no blurring).
+- The QA-package path (`qa_package`) is still to be run once; its result (`signtool verify /pa`, which store) is added here afterwards.
