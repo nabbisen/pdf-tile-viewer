@@ -1,12 +1,12 @@
-# Design — real-window pass, version 3 (S2 rows), for the owner's approval
+# Work order — real-window pass, version 3 (S2 rows)
 
-**Status: DRAFT. Do not start before the owner has approved decisions D1 and D2 below.** It replaces the dispatch of addendum 2 (which asked the dev team to switch the load gate off with an environment variable: a patch on a poor measure, refused by the permission check, rightly). Addenda 1 and 2 of `implementation-handoff.md` stay as the record.
+**Status: APPROVED by the owner on 2026-12-08 (D1 as revised, D2). This is the work order; it replaces addendum 2 of `implementation-handoff.md` (which stays as the record).** Work in two steps with a review between them: Step 1 and 2 use no window; Step 3 uses the window and starts only after the architect has reviewed Steps 1–2 and the owner has said "go" (the owner then keeps hands off keyboard and mouse for the run; other projects keep running).
 
 ## Why a redesign and not another attempt
 
 Three attempts, four different causes, only one of them the application: (1) the load-average gate; (2) a real defect, three Tab stops for a radio group (fixed, `b48a8bb`); (3) a gate switched off by an override. The structure also hides answers: the script is one long chain from one launch, so the first failure hides everything after it, and a repeat re-runs everything before the failure. Both are properties of the *test design*, not of the application. The redesign changes the design, not the questions.
 
-## Decisions for the owner
+## Decisions (approved)
 
 - **D1 — what "quiet" means: make the test insensitive to load, and gate only on what is measured.** (Revised 2026-12-08 after the owner's questions about where the old numbers came from: `load1 < 1.0` was a round number chosen in Slice 1 for timing measurements, on a machine with 32 logical CPUs it is 3 % of capacity; the idle ≥ 90 % / pressure ≤ 5 figures of addendum 1 were my guesses. No threshold in this design is a guess: each is derived from the script's own waits, below.)
   **(a) Remove the dependence on load from the rows.** No *fixed sleep followed by a single read* anywhere in a row script (the S2 script has such patterns: press Tab, `sleep 0.3`, read the focus once; and others). Every expectation is a poll with a deadline (`wait_for`: every 0.2 s, up to 5 s) that reports the observed state on timeout; the tool's `gs_key` may keep its short settle delay, but no assertion may rely on it. A lint in the tool's tests (`tests/test_rows_lint.sh`) fails when a row script contains a bare `sleep` line outside a polling loop. With this, a slower app makes a row take longer, not fail.
@@ -55,3 +55,12 @@ R1's Tab sequence is brand new and has never run on a window. Before the real R1
 ## Not in this design
 
 Performance numbers; other dialogs; Windows/macOS; Orca; any product change (a defect found is reported, not fixed in the same step).
+
+## Work order
+
+**Step 1 — tool and scripts, no window (level 1).** In `.git-exclude/tools/gui-session/`: the quiet gate of D1 (a)–(e): the wake-up probe with the pure decision function and its fixtures, project-only build check, records in the footer, `GS_QUIET_LOAD_MAX` removed, `tests/test_quiet.sh` rewritten for the new gate, `tests/test_rows_lint.sh`; deep-merge seeding in `gs_make_xdg` if needed (with a test); the five row scripts `examples/s2_r1_dialog_keyboard.sh` … `s2_r5_reset.sh` plus a thin `examples/s2_rows.sh` that runs C0, R1 … R5 in order with the D2 protocol (row answer *fail* is recorded and the run continues; a harness anomaly stops everything). Replace every fixed sleep-then-read by a deadline poll. All tool self-tests green; `bash -n` and shellcheck-level care on every script. The old `s2_settings_pass.sh` stays untouched as the record.
+**Step 2 — calibration, no window of the app.** D1 (c): ten probe runs at different moments (include one while another project's tests run), the distribution in the review request, the thresholds confirmed or changed *with the numbers shown*.
+**Hand-over after Steps 1–2:** `.git-exclude/review-request/2.1.0-real-ui-pass-v3/README.md` with: what changed per file, the self-test output, the calibration table, the lint result, what is not proven (the real window). **Stop there.** The architect reviews; the owner then says "go".
+**Step 3 — the run (after "go").** Build the current head first (no build of this project during the window), then `s2_rows.sh`. Report per the protocol below into the same review request (a section "Run"), one table line per row plus C0.
+
+Rules unchanged: one instance at a time, scratch `XDG_*`, never re-send a key, no loops, a defect found is reported and not fixed in the same step, the permission check is never worked around (if a command is refused, stop and say which).
