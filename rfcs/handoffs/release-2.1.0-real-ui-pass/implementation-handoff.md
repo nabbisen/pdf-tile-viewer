@@ -37,3 +37,12 @@ Any product code change; the Orca listening session (owner); the Windows and mac
 ## Review request
 
 `.git-exclude/review-request/2.1.0-real-ui-pass/README.md` (single entry point): the commit built; the table above with the observed answer per row (and the artefact that shows it); the load figures; anything aborted and why; script changes made; anything unexpected that you saw but did not chase.
+
+## Addendum 2026-12-08 — decision after the aborted first run
+
+The first run was refused by the quiet gate (`load1` 1.07) because another project's measurement holds one core; the CPU was ~97 % idle. The dev followed the rule correctly. Owner: those other processes do not affect these tests. Decision for **the one repeat** (the whole pass, from the first row; the S1-1 answer of the first run stands as a recorded result but is measured again by the script):
+
+- `GS_REQUIRE_QUIET=1` stays on, with **`GS_QUIET_LOAD_MAX=1.5`** for this pass only (the owner's rules file is not changed; the variable is the one the tool provides). Record the value next to every result.
+- Before the run, record: `load1`, overall CPU idle over a few seconds (for example `vmstat 1 5`), and `/proc/pressure/cpu` (`some avg10`). **The pass is invalid and aborts** if CPU idle is below 90 % or `some avg10` is above 5.00; write the figures and stop. Do not touch the other project's processes.
+- A **build** is not allowed during the window (it takes `load1` to ~6): build first, wait until the load has fallen, then start.
+- Everything else of this handoff is unchanged: one instance, first failure is the diagnosis, no loops, no re-sent keys. This is the only repeat; if it aborts again, stop and report.
