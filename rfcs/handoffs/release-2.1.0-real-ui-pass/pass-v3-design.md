@@ -74,3 +74,9 @@ The wake-up probe does not measure the CPU share the app gets (shown by the cali
 3. Report into the same review request, section "Run": the summary table with the slowest wait per row, C0's result, and for any FAIL the evidence files and your reading of whether the response times point to a slow machine.
 
 If any command is refused by the permission check, stop and say which.
+
+## Step 3 — "go" given by the owner (2026-12-09)
+
+Item 1 is verified by the architect (durations printed, probe description corrected, `tests/run.sh` green). **Run items 2 and 3 now.** The owner keeps hands off keyboard and mouse for the run; other projects keep running.
+
+This "go" covers **one** run of `s2_rows.sh` (C0, then R1–R5). If it stops on a harness anomaly, or C0 does not fail at Tab 5, report and stop; do not start it again.
