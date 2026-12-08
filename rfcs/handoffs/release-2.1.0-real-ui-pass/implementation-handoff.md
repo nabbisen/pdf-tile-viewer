@@ -46,3 +46,17 @@ The first run was refused by the quiet gate (`load1` 1.07) because another proje
 - Before the run, record: `load1`, overall CPU idle over a few seconds (for example `vmstat 1 5`), and `/proc/pressure/cpu` (`some avg10`). **The pass is invalid and aborts** if CPU idle is below 90 % or `some avg10` is above 5.00; write the figures and stop. Do not touch the other project's processes.
 - A **build** is not allowed during the window (it takes `load1` to ~6): build first, wait until the load has fallen, then start.
 - Everything else of this handoff is unchanged: one instance, first failure is the diagnosis, no loops, no re-sent keys. This is the only repeat; if it aborts again, stop and report.
+
+## Addendum 2 — 2026-12-08: the S2 rows, one more pass (owner: "Yes"; other projects' processes keep running)
+
+The repeat of addendum 1 answered S1-1 … S1-3 (pass) and aborted at S2-1 on a real defect (a radio group was three Tab stops), fixed and accepted in `b48a8bb` (`follow-up-radio-tab-stop.md`). The owner allows **one more pass for the S2 rows** (S2-1 … S2-5). **Other projects' processes are running and cannot be stopped**; they are not an obstacle by themselves.
+
+What "quiet" means for this pass (replaces the load-average gate):
+
+1. **The CPU has room.** Before launching, and again right after the run, record `vmstat 1 5` (idle) and `/proc/pressure/cpu` (`some avg10`). Valid only if idle ≥ 90 % and `some avg10` ≤ 5.00 at both points. Record `load1` for the log, but **do not gate on it**: set `GS_QUIET_LOAD_MAX` high enough to be inert for this run (for example `8`) and say so. If the CPU check fails, abort and report the figures; do not wait for the other work to stop.
+2. **Nothing else sends input to this desktop's windows.** Before the run, list what is using CPU (`ps -eo pid,etime,pcpu,args --sort=-pcpu | head`) and check that none of it is a GUI test or anything that types, clicks or opens windows. Record the list at the start and the end. Verify the focused window before every send (rule unchanged); a focus change you did not cause is an anomaly: abort. The owner will not touch the keyboard or mouse during the run.
+3. **No build during the window.** Build the **current head of `main`** first (the modal code changed since the last build), wait for the load to fall, then run.
+
+Everything else is unchanged: one instance, scratch `XDG_*`, first failure is the diagnosis, no loops, never re-send a key, poll with a deadline. If the script supports running the S2 part alone, run only that; otherwise run the whole pass (the S1 part answers again, harmlessly). The S1 results already recorded stand. This is the last pass for the 2.1.0 candidate unless it finds a defect: then stop and report.
+
+Review request: the same `.git-exclude/review-request/2.1.0-real-ui-pass/README.md` (overwrite it with this run; keep the earlier logs, rename them if the names would clash), with the CPU and process records of both points next to every row.
