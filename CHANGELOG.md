@@ -59,6 +59,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The focus ring of the viewer's top toolbar is complete.** The bar below it covered the lower edge of the ring
+  of a focused button.
+- **The page no longer shifts when the language changes** with the search panel closed: the viewer's toolbar and
+  control bar now have the same height in English and Japanese.
 - **The Microsoft Store package declares its architecture, x64.** Its manifest had none (neutral) although every file in
   it is 64-bit-only, which the Windows App Certification Kit fails; the manifest now says `x64`, and the pre-submission
   check requires it.

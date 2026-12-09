@@ -110,6 +110,7 @@ must not close or freeze at any step.
 - [ ] The viewer's **More controls** button shows `⋯` (three dots, not an empty box); the gear appears on **Settings** alone.
 - [ ] The dialog opens with focus on the selected language; `Tab` and `Shift+Tab` stay inside it; the page behind cannot be clicked or tabbed to; no viewer key (`z`, `+`, `-`, `0`) does anything while it is open.
 - [ ] With a document open and zoomed, choose **日本語** and then **English** (and **System default**): the whole interface, the dialog itself, the window title and the page language follow at once; the document, scroll position and zoom are unchanged; the focus stays on the radio you chose.
+- [ ] `Tab` through the viewer's top toolbar: every focus ring is complete on all four sides. With the search panel closed, switching the language does not move the page.
 - [ ] The title checkbox shows and hides the full path in the window title at once.
 - [ ] **Reset all settings…** asks once with focus on **Cancel**; `Escape` or **Cancel** goes back without resetting; **Reset** restores the language, zoom, columns and page numbers (the open document takes them at once) and says so; the window size stays.
 - [ ] `Escape` with nothing else open closes the dialog and returns the focus to the **Settings** button that opened it; with the reset question shown it only goes back one step.

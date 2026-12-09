@@ -55,7 +55,8 @@ button.ghost {
 .history li { padding: 0.4rem 0; border-bottom: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); }
 
 .viewer { padding: 1rem 1.5rem; }
-.viewer-header { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+/* 4px below: the focus ring (2px outline at 2px offset) of a toolbar button must not be covered by the bar that follows. */
+.viewer-header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding-bottom: 4px; }
 .viewer-header h1 { font-size: 1.2rem; margin: 0; }
 
 .page-preview { margin-top: 1rem; }
@@ -209,6 +210,10 @@ button.ghost {
 .pages-per-row-input { width: 3rem; padding: 0.2rem 0.3rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .jump-input { width: 3.5rem; padding: 0.2rem 0.3rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .jump-error { font-size: 0.75rem; }
+/* One height for the text buttons of the viewer's bars. Left to the font, Japanese made them a few pixels taller than
+   English, and the page moved when the language changed. */
+.viewer-header button.ghost:not(.icon-btn),
+.viewer-controls button.ghost:not(.icon-btn) { height: 1.8rem; padding-top: 0; padding-bottom: 0; }
 button.ghost.active { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); border-color: var(--accent); }
 
 /* ── Tile grid scroll container ───────────────────────────── */
