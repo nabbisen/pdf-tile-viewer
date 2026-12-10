@@ -45,3 +45,22 @@ wrong to say "the SDK's GCC" for everything: the reference recipe builds `gn`, a
   the saved values before PDFium; do not write the SDK's defaults by hand.
 - On the built library: list its `NEEDED` entries and `RUNPATH`. Name every one that is neither in the runtime nor in
   `out/Release`.
+
+## Third build (E1c), after the second stopped on `ar`
+
+The second build built `gn` with Clang and ran `gn gen`. Then ninja stopped: `'ar', needed by 'obj/third_party/abseil-cpp/libabsl.a',
+missing`. At this `build/` revision (and on `build` main), `gcc_toolchain.gni` lists the archiver as an input. The x64 GCC
+toolchain names it `ar`, a bare name, which ninja looks for as a file in the output directory. Upstream's route for building
+with a distribution's own compiler is the unbundle toolchain (`build/toolchain/linux/unbundle/`), which takes the tools from the
+environment.
+
+- The scratch directory of builds 1–2 is gone. Fetch the sources again at the revisions in `fetch.log`, and check each revision.
+  Build `gn` exactly as in build 2: Clang from the llvm22 extension, checked present, not installed.
+- PDFium: the same preparation steps and `gn-args.txt`, plus two arguments:
+  `custom_toolchain="//build/toolchain/linux/unbundle:default" host_toolchain="//build/toolchain/linux/unbundle:default"`.
+- After the saved environment is restored, export `CC=gcc`, `CXX=g++`, `AR="$(command -v ar)"` and `NM="$(command -v nm)"`, and print them.
+  `AR` and `NM` must be absolute paths: fail if either is not. Leave `CFLAGS`, `CPPFLAGS`, `CXXFLAGS` and `LDFLAGS` as the SDK has them, and print them.
+- In the log, show the archiver line from the generated toolchain file:
+  `grep -rn -m1 'alink' pdfium/out/Release/toolchain.ninja` and its `rspfile`/`command` lines.
+- The rest as in build 2: one build, the first failure is the answer, then the same questions 2 and 3, and the same report file.
+  Keep build 2's report as `README-build-2.md`.
