@@ -64,3 +64,16 @@ environment.
   `grep -rn -m1 'alink' pdfium/out/Release/toolchain.ninja` and its `rspfile`/`command` lines.
 - The rest as in build 2: one build, the first failure is the answer, then the same questions 2 and 3, and the same report file.
   Keep build 2's report as `README-build-2.md`.
+
+## Fourth build (E1d), after the third stopped in `gn gen`
+
+The unbundle file also defines a `host` toolchain from `BUILD_CC`, `BUILD_CXX`, `BUILD_AR` and `BUILD_NM`. gn evaluates it even
+though both arguments name `:default`, and an empty `BUILD_AR` stops `gn gen`.
+
+- Reuse the scratch tree as it is: preparation applied, `gn` built. Show that `./gn/out/gn --version` still prints
+  `2407 (3357c4f51b1a)`. Do not apply the preparation steps a second time. If the tree is gone, fetch it again and prepare it as in E1c.
+- Remove `pdfium/out/Release` before `gn gen`.
+- Same as E1c, plus: export `BUILD_CC="$CC"`, `BUILD_CXX="$CXX"`, `BUILD_AR="$AR"` and `BUILD_NM="$NM"` and print them. Leave
+  `BUILD_CFLAGS`, `BUILD_CPPFLAGS`, `BUILD_CXXFLAGS` and `BUILD_LDFLAGS` unset, and print them.
+- Same `gn-args-3.txt`, one build, the first failure is the answer, then questions 2 and 3. Keep build 3's report as
+  `README-build-3.md`.
