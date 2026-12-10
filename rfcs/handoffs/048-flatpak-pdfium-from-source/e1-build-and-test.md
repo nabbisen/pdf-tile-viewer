@@ -40,3 +40,8 @@ wrong to say "the SDK's GCC" for everything: the reference recipe builds `gn`, a
 - Question 2: run the tests with `LD_DEBUG=files` (or an equivalent) and quote the line that loads `libpdfium.so` from the
   built directory; give the number of tests run and confirm there is no `SKIP:` line.
 - When done, uninstall nothing; say in the report that the extension stays installed.
+- Before `gen.py`: `unset CC CXX LD` (gen.py's Linux default is `clang++` only when `CXX` is unset), and log the `cxx =`
+  line of `gn/out/build.ninja`. Save `PATH` and `LD_LIBRARY_PATH` (set or unset) at the start of the script and restore
+  the saved values before PDFium; do not write the SDK's defaults by hand.
+- On the built library: list its `NEEDED` entries and `RUNPATH`. Name every one that is neither in the runtime nor in
+  `out/Release`.
