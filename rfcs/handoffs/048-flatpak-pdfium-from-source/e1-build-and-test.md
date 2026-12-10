@@ -28,8 +28,9 @@ wrong to say "the SDK's GCC" for everything: the reference recipe builds `gn`, a
 `org.freedesktop.Sdk.Extension.llvm22`, and only PDFium with GCC (`is_clang=false`). The compiler of `gn` does not reach
 `libpdfium.so`.
 
-- Install `org.freedesktop.Sdk.Extension.llvm22//26.08` into the user installation (`flatpak --user install flathub …`),
-  only after the owner has agreed to it. Nothing else is installed.
+- The owner installs `org.freedesktop.Sdk.Extension.llvm22//26.08` in the user installation. The dev team and the architect
+  do not install, update or remove anything. Before the build, check that it is there
+  (`flatpak --user info org.freedesktop.Sdk.Extension.llvm22//26.08`). If it is missing, stop and report it.
 - Build `gn` at the same `DEPS` revision with that Clang: inside the SDK, `PATH=/usr/lib/sdk/llvm22/bin:$PATH` and
   `LD_LIBRARY_PATH=/usr/lib/sdk/llvm22/lib`, `python3 build/gen.py` without `CC`/`CXX` overrides and without
   `--allow-warnings`. Show `clang++ --version` in the log.
@@ -39,7 +40,6 @@ wrong to say "the SDK's GCC" for everything: the reference recipe builds `gn`, a
 - Same questions, method, one-build rule and report file (replace the README; keep the first build's log as `build-1.log`).
 - Question 2: run the tests with `LD_DEBUG=files` (or an equivalent) and quote the line that loads `libpdfium.so` from the
   built directory; give the number of tests run and confirm there is no `SKIP:` line.
-- When done, uninstall nothing; say in the report that the extension stays installed.
 - Before `gen.py`: `unset CC CXX LD` (gen.py's Linux default is `clang++` only when `CXX` is unset), and log the `cxx =`
   line of `gn/out/build.ninja`. Save `PATH` and `LD_LIBRARY_PATH` (set or unset) at the start of the script and restore
   the saved values before PDFium; do not write the SDK's defaults by hand.
