@@ -20,3 +20,23 @@ No window, no product change, no commit of product files. Not part of 2.1.0. Wor
 ## Report
 
 `.git-exclude/review-request/048-e1/README.md`: answers 1–3 in that order, the exact `gn` arguments used, revisions, tool versions (GCC, gn, the SDK), raw logs next to it. If a command is refused by the permission check, stop and say which.
+
+## Second build (E1b), after the first stopped in `gn`
+
+The first build stopped while compiling `gn` with GCC (`-Werror=comment` in `src/gn/header_checker.h`). The handoff was
+wrong to say "the SDK's GCC" for everything: the reference recipe builds `gn`, a build tool, with Clang from
+`org.freedesktop.Sdk.Extension.llvm22`, and only PDFium with GCC (`is_clang=false`). The compiler of `gn` does not reach
+`libpdfium.so`.
+
+- Install `org.freedesktop.Sdk.Extension.llvm22//26.08` into the user installation (`flatpak --user install flathub …`),
+  only after the owner has agreed to it. Nothing else is installed.
+- Build `gn` at the same `DEPS` revision with that Clang: inside the SDK, `PATH=/usr/lib/sdk/llvm22/bin:$PATH` and
+  `LD_LIBRARY_PATH=/usr/lib/sdk/llvm22/lib`, `python3 build/gen.py` without `CC`/`CXX` overrides and without
+  `--allow-warnings`. Show `clang++ --version` in the log.
+- PDFium with the SDK's GCC and the same `gn-args.txt`, sources and preparation steps as the first build.
+- One command per line in the script, with `set -euo pipefail`, so the first failing command stops it.
+- Reuse the fetched sources in the scratch directory if they are still there; otherwise fetch them again at the same revisions.
+- Same questions, method, one-build rule and report file (replace the README; keep the first build's log as `build-1.log`).
+- Question 2: run the tests with `LD_DEBUG=files` (or an equivalent) and quote the line that loads `libpdfium.so` from the
+  built directory; give the number of tests run and confirm there is no `SKIP:` line.
+- When done, uninstall nothing; say in the report that the extension stays installed.
