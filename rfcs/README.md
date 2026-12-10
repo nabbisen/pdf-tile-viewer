@@ -78,8 +78,8 @@ Theme: settings you can see, and an app that never surprises you. Plan:
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
 | 045 | [2.1.0 Slice S3b — Linux Runtime Libraries](handoffs/release-2.1.0-s3b-linux-runtime-libraries/implementation-handoff.md) |
-| 048 | [Flatpak PDFium — E1: build in the Freedesktop SDK, engine tests on it](handoffs/048-flatpak-pdfium-from-source/e1-build-and-test.md) |
 | 047, 045 pin | [2.1.0 Slice S3c — MSIX Validation and QA Package](handoffs/release-2.1.0-s3c-msix-validation-and-qa-package/implementation-handoff.md) |
+| 048 | [Flatpak PDFium — E1: build in the Freedesktop SDK, engine tests on it](handoffs/048-flatpak-pdfium-from-source/e1-build-and-test.md) |
 | 031, 044, 033 § 12 | [2.1.0 combined real-window pass (S1 + S2)](handoffs/release-2.1.0-real-ui-pass/implementation-handoff.md) · [pass v3 work order (approved)](handoffs/release-2.1.0-real-ui-pass/pass-v3-design.md) |
 
 ---
