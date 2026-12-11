@@ -215,3 +215,8 @@ the dev team made no tag, release, commit or run.
   48763878028 was skipped (all 3 jobs). After them: 72 tag lines, latest release 2.0.2. The runs on `9f435eb` and `3223efc`
   are superseded; A2.5 inspects only the runs on `2fe32fd` (the dev team's A2.4 report stays the reference for everything
   else). The artifacts are kept 7 days.
+- 2026-12-12: A2.5 reviewed and **accepted** (`.git-exclude/reviewed/release-2.1.0-a2-review-2026-12-11.md`, section "A2.5 review").
+  The Kit is present, so the manual Kit run in B2 is not needed. The owner's checks B2–B4 and B6 are listed with commands in
+  `.git-exclude/reviewed/release-2.1.0-owner-checks-2026-12-12.md`. The dev team has nothing further in this handoff until the
+  architect writes a new gate line.
+
