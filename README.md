@@ -63,8 +63,8 @@ Full documentation lives in `docs/` (mdbook format):
 
 ## Licences
 
-PDF Tile Viewer is licensed under the [Apache License 2.0](LICENSE). Every release archive and the Microsoft Store
-package include `THIRD-PARTY-LICENSES.txt`, the licences of the open-source libraries it contains.
+PDF Tile Viewer is licensed under the [Apache License 2.0](LICENSE). Every program archive (Linux, Windows, macOS) and the
+Microsoft Store package include `THIRD-PARTY-LICENSES.txt`, the licences of the open-source libraries it contains.
 
 ## Privacy
 

@@ -57,7 +57,7 @@ _(manga by m. thanks)_
 
 ## ライセンス
 
-PDF Tile Viewer は [Apache License 2.0](LICENSE) で提供されます。各リリースのアーカイブと Microsoft Store 版のパッケージには、含まれているオープンソースライブラリのライセンスをまとめた `THIRD-PARTY-LICENSES.txt` が入っています。
+PDF Tile Viewer は [Apache License 2.0](LICENSE) で提供されます。Linux・Windows・macOS 向けの各プログラムのアーカイブと Microsoft Store 版のパッケージには、含まれているオープンソースライブラリのライセンスをまとめた `THIRD-PARTY-LICENSES.txt` が入っています。
 
 ## プライバシー
 

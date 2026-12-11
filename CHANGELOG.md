@@ -23,7 +23,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `libX11`, `libXtst`, `libXinerama`, `libxkbcommon`) with package names for Debian/Ubuntu, Fedora and Arch, and
   states the glibc the archive needs.
 
-- **Every archive and the Store package include `THIRD-PARTY-LICENSES.txt` (RFC 046).** Next to `LICENSE` and
+- **Every program archive (Linux, Windows, macOS) and the Store package include `THIRD-PARTY-LICENSES.txt` (RFC 046).** Next to `LICENSE` and
   `NOTICE`, it lists the open-source Rust libraries of that build (name, version, licence), reproduces each licence
   text with its copyright notice, and carries PDFium's own licence files; the Microsoft Store package also carries
   the notice for the Visual C++ runtime files it contains. It is generated for each release target from
@@ -56,6 +56,9 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   put in place in one step; on Linux and macOS it is readable by its owner only.
 - **A `ui.locale` that is not a language tag** (empty, digits, a value with a space, longer than 35 characters) now
   uses the system language and says so once, instead of silently giving English.
+- Dependency updates by lockfile only: `serde_json` 1.0.154 → 1.0.157 (RUSTSEC-2026-0649, -0650); `serde`,
+  `serde_core` and `serde_derive` 1.0.229 → 1.0.230 and `pin-project-lite` 0.2.17 → 0.2.19 (the earlier versions
+  were withdrawn from crates.io).
 
 ### Fixed
 

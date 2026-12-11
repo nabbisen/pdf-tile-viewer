@@ -347,7 +347,7 @@ Bump procedure (one commit; tag and hashes change together):
 
 ### Third-party licences file
 
-Every release archive and the MSIX package contain `THIRD-PARTY-LICENSES.txt` (RFC 046), generated per release
+Every program archive (Linux, Windows, macOS) and the MSIX package contain `THIRD-PARTY-LICENSES.txt` (RFC 046), generated per release
 target from `Cargo.lock` and **not committed**. A source checkout generates it with:
 
 ```sh

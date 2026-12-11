@@ -78,7 +78,7 @@ provenance and version information.
 
 ## Licences of the included libraries
 
-Every release archive (and the Microsoft Store package) contains `THIRD-PARTY-LICENSES.txt` next to `LICENSE` and
+Every program archive (Linux, Windows, macOS) and the Microsoft Store package contain `THIRD-PARTY-LICENSES.txt` next to `LICENSE` and
 `NOTICE`: the name, version and licence of each open-source Rust library in that build, the full licence texts
 with their copyright notices, and PDFium's licence files. PDF Tile Viewer itself is under the Apache License 2.0
 (`LICENSE`). The file belongs to the build it comes with; a source checkout does not contain it (generate it as
