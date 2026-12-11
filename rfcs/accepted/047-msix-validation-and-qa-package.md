@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.1 RFCs
 language: English
 date: 2026-12-07
-status: Accepted — 2.1.0 (slice S3); not yet implemented
+status: Accepted — 2.1.0 (slice S3); implemented; real-repository run 2026-12-11 recorded in § 7.1
 accepted: 2026-12-07 (owner; the owner may amend the text)
 baseline: PDF Tile Viewer 2.0.2
 priority: v2.1 committed
@@ -121,3 +121,19 @@ The probe question of § 3.1 is answered by the first real run (runner image `20
   2. *Blocked executables* — FAIL: references to `CreateProcessW`, `cmd.exe` in the application and `CDB`/`Reg` in `pdfium.dll` (standard-library process APIs and PDFium strings; no call path of ours launches them). Informational.
   3. *DPI awareness* — WARNING: the Kit finds no DPI-awareness declaration in the executable's manifest (the toolkit sets awareness at run time; the owner's Windows QA showed no blurring).
 - **The QA-package path works end to end on the real runner.** The throw-away certificate (Subject = the manifest's Publisher, code-signing EKU, 7 days, non-exportable key) signed a copy; `signtool verify /pa` failed on the unsigned original ("No signature found") and on the signed copy before trusting ("terminated in a root"), and **succeeded after trusting the public certificate in Trusted People alone** — no Root store is needed, so the Root fallback was removed from the workflow. The artifact held exactly the QA `.msix` (with `AppxSignature.p7x`) and the public `.cer`. Whether Windows App Installer installs it on a real machine is the owner's check (§ 3.3).
+
+### 7.1 Build-only run in this repository (2026-12-11, `3223efc` "Prepare release 2.1.0")
+
+Store run 48743728152 (manual, `qa_package=true`), runner image `20261129.326.1`:
+
+- **Probe:** the Kit is PRESENT (`10.0.26100.9457`); SDKs 10.0.14393 … 10.0.26100. The probe question of § 3.1 is answered twice now.
+- **Kit result: WARNING**, 24 tests, 22 PASS. *Platform appropriate files* now **passes** (item 1 above, fixed by
+  `ProcessorArchitecture="x64"`). Items 2 (*Blocked executables*, FAIL, marked optional by the Kit) and 3 (*DPIAwarenessValidation*,
+  WARNING) are unchanged and remain informational. The Kit step stays report-only (§ 3.1.2): this is its first release.
+- **Static check** passed on the staged root and, report-only, on the unpacked package.
+- **QA package:** signed and `signtool verify /pa` passed after trusting in Trusted People only.
+- **Found in the inspection, fixed before the release:** the package carried all ten files of Visual Studio's runtime folder,
+  twice, while the licences notice named three, and it had no `LICENSE` or `NOTICE` although its licences file refers to them.
+  The workflow now bundles exactly `vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll` at the root (the executable
+  imports the first two; `pdfium.dll` imports none) and fails on any other DLL; `ci/stage-msix.sh` adds `LICENSE` and `NOTICE`.
+  The Store run is repeated on that commit.

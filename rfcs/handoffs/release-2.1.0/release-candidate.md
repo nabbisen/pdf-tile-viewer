@@ -119,10 +119,34 @@ Stop at the first anomaly. Report it; do not work around it, and do not start a 
 Report: `.git-exclude/review-request/release-2.1.0-build-run/README.md`. Give each step's command, run URL, expected and actual
 result, and every anomaly. State that no tag, release or commit was made by the dev team.
 
+## A2.5. Dev team, read-only: the repeated runs (only after the gate line "A2.5 may start")
+
+A2.4 found two licence-text defects in the Store package; the architect fixed them (review:
+`.git-exclude/reviewed/release-2.1.0-a2-review-2026-12-11.md`). The build-only Release run and the Store run (with the QA package)
+are repeated on the fix commit by the architect. Same rules as A2.4; stop at the first anomaly. Check only:
+
+- Both runs: success, head = the fix commit; `publish release` skipped; the automatic Store run skipped; tags and releases
+  unchanged (72 lines, latest 2.0.2).
+- **Store run:** the "Verify staged MSIX" step passed; the static check, the Kit result (quote it; compare with A2.4), the QA
+  `signtool verify` and the new thumbprint.
+- **MSIX contents** (unsigned `pdf-tile-viewer-msix`, `unzip -l`, then read the files): the root has `LICENSE` and `NOTICE`
+  (equal to the repository's at the fix commit), `THIRD-PARTY-LICENSES.txt`, and exactly `vcruntime140.dll`, `vcruntime140_1.dll`
+  and `msvcp140.dll` as DLLs; `resources/pdfium/windows-x86_64/` holds only `pdfium.dll`. `objdump -p` on the executable: its
+  Visual C++ runtime imports are among those three. Record the `.msix` SHA-256.
+- **Release notes** printed by `check-assets`: equal to `ci/extract-changelog.sh 2.1.0` at the fix commit; quote only the
+  difference from A2.4.
+- **Program archives:** SHA-256 of the four and the source archive. Then only: `bash ci/smoke-release-artifact.sh` on the Linux
+  archive, and each archive's `CHANGELOG.md` heading. Anything else that differs from A2.4 beyond `CHANGELOG.md` is an anomaly to
+  report (the build is not byte-reproducible, so binaries may differ; list which files differ, do not analyse them).
+- **Annotations** of every job of the new runs.
+
+Report: append a section "A2.5" to `.git-exclude/review-request/release-2.1.0-build-run/README.md`, with the same statement that
+the dev team made no tag, release, commit or run.
+
 ## B. Owner (not the dev team)
 
 1. Steps A2.2 and A2.3: delegated to the architect on 2026-12-11.
-2. **Windows:** `release-qa.md` on the installed QA package from the Store run of A2.3 (§ 10: Trusted People, never Trusted Root),
+2. **Windows:** `release-qa.md` on the installed QA package from the **repeated** Store run (A2.5; the A2.3 package is superseded) (§ 10: Trusted People, never Trusted Root),
    including:
    - § 5c's Japanese-Windows line;
    - the Windows memory check;
@@ -179,3 +203,6 @@ result, and every anomaly. State that no tag, release or commit was made by the 
   (its head shows `f9a6287` because `workflow_run` uses the default branch head). After the runs: `git ls-remote --tags origin`
   still 72 lines, latest release still 2.0.2. **A2.4 may start** (dev team, read-only, both runs on `3223efc`). The artifacts
   are kept 7 days.
+- 2026-12-11: A2.4 reviewed and **accepted** (`.git-exclude/reviewed/release-2.1.0-a2-review-2026-12-11.md`). Its two findings are
+  fixed by the architect (Store package: exactly the three named Visual C++ runtime files, at the root; `LICENSE` and `NOTICE`
+  added). C2 done (RFC 047 § 7.1; glibc 2.39 agrees). The runs are repeated on the fix commit; A2.5 opens with the next line.

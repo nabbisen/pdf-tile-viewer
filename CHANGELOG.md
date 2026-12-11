@@ -26,11 +26,11 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `libX11`, `libXtst`, `libXinerama`, `libxkbcommon`) with package names for Debian/Ubuntu, Fedora and Arch, and
   states the glibc the archive needs.
 
-- **Every program archive (Linux, Windows, macOS) and the Store package include `THIRD-PARTY-LICENSES.txt` (RFC 046).** Next to `LICENSE` and
-  `NOTICE`, it lists the open-source Rust libraries of that build (name, version, licence), reproduces each licence
-  text with its copyright notice, and carries PDFium's own licence files; the Microsoft Store package also carries
-  the notice for the Visual C++ runtime files it contains. It is generated for each release target from
-  `Cargo.lock`, so it matches what the build contains. `NOTICE` now says where to find it.
+- **Every program archive (Linux, Windows, macOS) and the Store package include `THIRD-PARTY-LICENSES.txt`
+  (RFC 046).** Next to `LICENSE` and `NOTICE`, it lists the open-source Rust libraries of that build (name, version,
+  licence), reproduces each licence text with its copyright notice, and carries PDFium's own licence files; the
+  Microsoft Store package also carries the notice for the Visual C++ runtime files it contains. It is generated for
+  each release target from `Cargo.lock`, so it matches what the build contains. `NOTICE` now says where to find it.
 
 - **A Settings screen (RFC 044).** The **Settings** button (a gear and the word, on the start screen and in the
   viewer toolbar) opens a small dialog where you can choose the interface language (*System default*, *English*,
@@ -62,6 +62,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Dependency updates by lockfile only: `serde_json` 1.0.154 → 1.0.157 (RUSTSEC-2026-0649, -0650); `serde`,
   `serde_core` and `serde_derive` 1.0.229 → 1.0.230 and `pin-project-lite` 0.2.17 → 0.2.19 (the earlier versions
   were withdrawn from crates.io).
+- **The Microsoft Store package contains `LICENSE` and `NOTICE`**, which its other files refer to, and of the
+  Visual C++ runtime exactly the three files its notice names (`vcruntime140.dll`, `vcruntime140_1.dll`,
+  `msvcp140.dll`). It used to carry every file of Visual Studio's runtime folder (ten), and a second copy of them
+  next to `pdfium.dll`, which uses none of them.
 
 ### Fixed
 

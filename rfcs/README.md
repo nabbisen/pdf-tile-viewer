@@ -44,7 +44,7 @@ Theme: settings you can see, and an app that never surprises you. Plan:
 | 044 | [Settings Screen](accepted/044-settings-screen.md) | Accepted 2026-12-07 — 2.1.0 |
 | 045 | [Linux Runtime Libraries](accepted/045-linux-runtime-libraries.md) | Accepted 2026-12-07 — 2.1.0 |
 | 046 | [Third-Party Licences File](accepted/046-third-party-licences-file.md) | Accepted 2026-12-07 — 2.1.0 |
-| 047 | [MSIX Validation and QA Package](accepted/047-msix-validation-and-qa-package.md) | Accepted 2026-12-07 — 2.1.0 |
+| 047 | [MSIX Validation and QA Package](accepted/047-msix-validation-and-qa-package.md) | Accepted 2026-12-07 — 2.1.0; implemented, run 2026-12-11 |
 | 048 | [Flatpak: PDFium Built from Source](accepted/048-flatpak-pdfium-from-source.md) | Accepted 2026-12-10 — E1 passed 2026-12-11; release open |
 
 ## Proposed Follow-Ups

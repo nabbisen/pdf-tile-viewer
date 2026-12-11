@@ -104,7 +104,11 @@ Notes:
   differs from Cargo (see [Release procedure](#release-procedure)).
 - **Manifest and runtime.** The workflow bundles the Visual C++ runtime DLLs
   app-locally in the MSIX instead of declaring a Store framework package
-  dependency. Keep the `Identity Name`, `Publisher`, and Store assets in sync
+  dependency: exactly `vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll`,
+  at the package root. The executable imports the first two; `pdfium.dll` imports
+  none. The list is the one `ci/third-party/vc-runtime-msix.txt` names, and the
+  "Verify staged MSIX" step fails if the package holds any other DLL; change all
+  three together. Keep the `Identity Name`, `Publisher`, and Store assets in sync
   with the Partner Center listing.
 - **Signing.** The MSIX is built unsigned by default. Partner Center re-signs
   Store submissions with the Store certificate, so unsigned is acceptable for

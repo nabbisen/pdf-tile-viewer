@@ -172,16 +172,16 @@ jobs:
             throw "Microsoft.VC143.CRT x64 redistributable directory not found under $redistRoot"
           }
 
-          $targets = @(
-            "dist/msix-root",
-            "dist/msix-root/resources/pdfium/windows-x86_64"
-          )
-          foreach ($target in $targets) {
-            Copy-Item (Join-Path $crtDir "*.dll") -Destination $target -Force
+          # Exactly the files that THIRD-PARTY-LICENSES.txt names (ci/third-party/vc-runtime-msix.txt), at the package
+          # root next to the executable. pdf-tile-viewer.exe imports vcruntime140.dll and vcruntime140_1.dll;
+          # msvcp140.dll is the C++ standard library they come with. pdfium.dll imports no Visual C++ runtime.
+          # Changing this list means changing that notice and the check below.
+          $files = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+          foreach ($file in $files) {
+            Copy-Item (Join-Path $crtDir $file) -Destination "dist/msix-root" -ErrorAction Stop
           }
 
-          Write-Host "Bundled Visual C++ runtime DLLs from $crtDir"
-          Get-ChildItem $crtDir -Filter *.dll | Select-Object -ExpandProperty Name
+          Write-Host "Bundled Visual C++ runtime DLLs from ${crtDir}: $($files -join ', ')"
 
       - name: Verify staged MSIX manifest and runtime
         shell: bash
@@ -195,12 +195,19 @@ jobs:
           # Visual C++ runtime notice for the DLLs that follow.
           bash ci/check-third-party-licenses-file.sh dist/msix-root/THIRD-PARTY-LICENSES.txt
           grep -q -F "Microsoft Visual C++ runtime (Microsoft Store package)" dist/msix-root/THIRD-PARTY-LICENSES.txt
-          test -f dist/msix-root/vcruntime140.dll
-          test -f dist/msix-root/vcruntime140_1.dll
-          test -f dist/msix-root/msvcp140.dll
-          test -f dist/msix-root/resources/pdfium/windows-x86_64/vcruntime140.dll
-          test -f dist/msix-root/resources/pdfium/windows-x86_64/vcruntime140_1.dll
-          test -f dist/msix-root/resources/pdfium/windows-x86_64/msvcp140.dll
+          test -f dist/msix-root/LICENSE
+          test -f dist/msix-root/NOTICE
+          # The DLLs are exactly the ones the notice names: no other file of the redistributable folder.
+          root_dlls="$(cd dist/msix-root && LC_ALL=C ls -1 -- *.dll | LC_ALL=C sort | tr '\n' ' ')"
+          if [ "${root_dlls}" != "msvcp140.dll vcruntime140.dll vcruntime140_1.dll " ]; then
+            echo "::error::Package root DLLs are '${root_dlls}', expected the three named in the Visual C++ notice." >&2
+            exit 1
+          fi
+          pdfium_files="$(cd dist/msix-root/resources/pdfium/windows-x86_64 && ls -1A | tr '\n' ' ')"
+          if [ "${pdfium_files}" != "pdfium.dll " ]; then
+            echo "::error::resources/pdfium/windows-x86_64 holds '${pdfium_files}', expected only pdfium.dll." >&2
+            exit 1
+          fi
 
       # RFC 047 § 3.1: the static requirements of the Store package, verifiable without the Windows SDK.
       # Deterministic, so it BLOCKS (before packing); the Windows App Certification Kit below is report-only.
