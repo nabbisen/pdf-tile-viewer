@@ -163,3 +163,6 @@ result, and every anomaly. State that no tag, release or commit was made by the 
 - 2026-12-11: the owner rejected the throw-away repository. A2 is rewritten as a build-only run in this repository (`release.yml`
   manual start, architect commit). **A2 may start** with step A2.1 once that commit's CI is green. Steps A2.2–A2.3 are the owner's.
   The dev team's part is A2.4 only, after the owner says the two runs have finished.
+- 2026-12-11: `55715ea` (build-only start) CI green, actionlint included. **A2.1 done:** `b562858`, heading
+  `## [2.1.0] - unreleased`, CI green. Next is the owner's A2.2 (Prepare release `2.1.0`), then A2.3 (the two manual runs).
+  The dev team is not involved until the owner says the runs have finished.
