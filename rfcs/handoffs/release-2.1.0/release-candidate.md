@@ -127,8 +127,9 @@ are repeated on the fix commit by the architect. Same rules as A2.4; stop at the
 
 - Both runs: success, head = the fix commit; `publish release` skipped; the automatic Store run skipped; tags and releases
   unchanged (72 lines, latest 2.0.2).
-- **Store run:** the "Verify staged MSIX" step passed; the static check, the Kit result (quote it; compare with A2.4), the QA
-  `signtool verify` and the new thumbprint.
+- **Store run:** the "Verify staged MSIX" step passed; quote the line "Bundled Visual C++ runtime DLLs from …"; the static
+  check, the Kit result (quote it; compare with A2.4), the QA `signtool verify` and the new thumbprint.
+- The MSIX's `THIRD-PARTY-LICENSES.txt` Visual C++ section equals `ci/third-party/vc-runtime-msix.txt` at the fix commit.
 - **MSIX contents** (unsigned `pdf-tile-viewer-msix`, `unzip -l`, then read the files): the root has `LICENSE` and `NOTICE`
   (equal to the repository's at the fix commit), `THIRD-PARTY-LICENSES.txt`, and exactly `vcruntime140.dll`, `vcruntime140_1.dll`
   and `msvcp140.dll` as DLLs; `resources/pdfium/windows-x86_64/` holds only `pdfium.dll`. `objdump -p` on the executable: its
@@ -206,3 +207,6 @@ the dev team made no tag, release, commit or run.
 - 2026-12-11: A2.4 reviewed and **accepted** (`.git-exclude/reviewed/release-2.1.0-a2-review-2026-12-11.md`). Its two findings are
   fixed by the architect (Store package: exactly the three named Visual C++ runtime files, at the root; `LICENSE` and `NOTICE`
   added). C2 done (RFC 047 § 7.1; glibc 2.39 agrees). The runs are repeated on the fix commit; A2.5 opens with the next line.
+- 2026-12-11: fix commits `a14f113` and `9f435eb` (ShellCheck), CI green; runs 48756485526 and 48756490122 on `9f435eb` green.
+  Their log showed the runtime files come from the runner's Visual Studio 2026 (v143 folder), while the notice said 2022: the
+  notice is corrected in the next commit (review addendum), and the runs are repeated on it. The runs on `9f435eb` are superseded.

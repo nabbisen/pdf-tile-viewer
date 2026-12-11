@@ -136,4 +136,5 @@ Store run 48743728152 (manual, `qa_package=true`), runner image `20261129.326.1`
   twice, while the licences notice named three, and it had no `LICENSE` or `NOTICE` although its licences file refers to them.
   The workflow now bundles exactly `vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll` at the root (the executable
   imports the first two; `pdfium.dll` imports none) and fails on any other DLL; `ci/stage-msix.sh` adds `LICENSE` and `NOTICE`.
-  The Store run is repeated on that commit.
+  The notice also names the runtime folder of the building Visual Studio installation (the runner has Visual Studio 2026,
+  not 2022 as the notice said) and cites both redistribution pages. The Store run is repeated on the final commit.

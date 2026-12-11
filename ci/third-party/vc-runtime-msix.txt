@@ -3,17 +3,24 @@ Microsoft Visual C++ runtime (Microsoft Store package)
 ================================================================================
 
 This package contains the Microsoft Visual C++ runtime files vcruntime140.dll,
-vcruntime140_1.dll and msvcp140.dll, taken unmodified from the
-Microsoft.VC143.CRT redistributable directory of Visual Studio 2022. They are
-Microsoft's software, not part of PDF Tile Viewer, and are not covered by the
-Apache License of this product. They are redistributed under the "Distributable
-Code" terms of the Microsoft Software License Terms for Visual Studio.
+vcruntime140_1.dll and msvcp140.dll (x64), taken unmodified from the
+VC\Redist\MSVC\<version>\x64\Microsoft.VC143.CRT folder of the Visual Studio
+installation that built the package. They are Microsoft's software, not part of
+PDF Tile Viewer, and are not covered by the Apache License of this product. They
+are redistributed under the "Distributable Code" terms of the Microsoft Software
+License Terms for Visual Studio.
 
-Microsoft's published statement on redistributing these files:
+Microsoft's published statement on redistributing these files (the same for
+Visual Studio 2022 and 2026):
   "If you have a validly licensed copy of such software, you may copy and
   distribute with your program the unmodified form of the files listed below,
   subject to the License Terms for the software."
-  (https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
+The list there includes the folder [VisualStudioFolder]\VC\redist: "you may
+copy and distribute with your program any of the files within the following
+folder and its subfolders except as noted below. You may not modify these
+files."
+  (https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution,
+   https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
 
 Further sources:
   https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
