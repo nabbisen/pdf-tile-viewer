@@ -22,6 +22,22 @@ The Flathub manifest is written by the owner alone; nothing in this repository i
 - **E1, before any manifest (handoff `rfcs/handoffs/048-flatpak-pdfium-from-source/`):** build the pinned branch from source with the Freedesktop SDK's compiler and libraries; the engine's smoke and oracle tests must pass against it. Rendering differences to the prebuilt library are recorded, not gated: no measured basis exists for a threshold, and the engine tests contain no pixel comparison.
 - **After the manifest exists:** CI builds it with Flathub's builder and `flatpak-builder-lint`, and runs the engine tests against the library it built.
 
+## 4.1 E1 result (2026-12-11)
+
+PDFium `chromium/7920` builds from source in `org.freedesktop.Sdk//26.08`, and the engine's smoke and oracle tests (23) pass against it. `LD_DEBUG` shows the built library was the one loaded. Every `NEEDED` entry resolves in `org.freedesktop.Platform//26.08`. The library is 6.3 MB, against 7.6 MB for the prebuilt one. It took the fourth build, so 7920 needs these differences from YACReader's recipe (facts for the owner's manifest, not manifest text):
+
+- `gn` is built with Clang from `org.freedesktop.Sdk.Extension.llvm22`. With GCC, `gn`'s own `-Werror` stops on `-Wcomment`. PDFium itself stays on GCC (`is_clang=false`).
+- PDFium is built with Chromium's toolchain for distributions, `custom_toolchain` and `host_toolchain` = `//build/toolchain/linux/unbundle:default`. The reason: from this `build/` revision on (and on `build` main), the GCC toolchain lists the archiver as an input file, and the default x64 GCC toolchain names it by bare name (`ar`).
+- That toolchain takes its tools from the environment: `CC`/`CXX` = `gcc`/`g++` and `AR`/`NM` as absolute paths. It also takes the same four as `BUILD_CC`, `BUILD_CXX`, `BUILD_AR` and `BUILD_NM`, because gn evaluates the file's `host` toolchain too, and an empty `BUILD_AR` stops `gn gen`.
+
+Rendering, recorded and not gated (§ 4): page 1 at 1000 px differs from the prebuilt in every fixture. Between 0.18 % and 0.56 % of pixels differ, and the largest channel difference is 27 to 86 of 255. Where these pixels are and why they differ has not been looked at.
+
+Code compiled into the library from PDFium's `third_party/`: abseil (Apache-2.0), agg23, fast_float headers (MIT), and single headers of freetype (FTL), lcms and OpenJPEG. agg23's licence is in its `copying` file. The bundled `lcms2.h` is the runtime's version (2.19). The two defines it adds, `CMS_DONT_USE_FAST_FLOOR` and `CMS_NO_REGISTER_KEYWORD`, change no type and no function signature.
+
 ## 5. Open, decided later
 
 Licence notices of the Flatpak (PDFium's `third_party` licences come from the source tree, E1 lists them); desktop file, metainfo, icon and application ID; the target release. A release-QA line: when the PDFium pin moves, the Flatpak's branch and `DEPS` revisions move with it.
+
+Added by E1:
+- **The Rust compiler of the Flatpak build.** `org.freedesktop.Sdk.Extension.rust-stable//26.08` has Rust 1.98.0; `rust-toolchain.toml` pins 1.99.1. The engine crate builds and passes with 1.98.0. The whole workspace has not been tried.
+- **Where the rendering differs**, before the first Flatpak release: whether it is only glyph edges (runtime FreeType 26.7.20 against the prebuilt's own), or something a user would see.
