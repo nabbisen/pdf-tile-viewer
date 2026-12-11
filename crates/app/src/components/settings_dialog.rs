@@ -115,13 +115,18 @@ pub fn language_radio_id(selected: Option<SettingsLocale>) -> &'static str {
 }
 
 /// "System default (now: 日本語)": a localized word plus the language's own name.
+///
+/// The punctuation belongs to the interface language: Japanese text takes full-width brackets and colon
+/// (`システムの設定に従う（現在：English）`), English the ASCII ones. The match is exhaustive so that a new
+/// language must choose its own.
 pub fn system_default_label(locale: Locale, system: Locale) -> String {
-    format!(
-        "{} ({}: {})",
-        t(locale, MessageKey::SettingsLanguageSystem),
-        t(locale, MessageKey::SettingsLanguageNow),
-        system.native_name()
-    )
+    let word = t(locale, MessageKey::SettingsLanguageSystem);
+    let now = t(locale, MessageKey::SettingsLanguageNow);
+    let name = system.native_name();
+    match locale {
+        Locale::En => format!("{word} ({now}: {name})"),
+        Locale::Ja => format!("{word}（{now}：{name}）"),
+    }
 }
 
 /// A **Settings** button: gear icon and visible text, accessible name "Settings".

@@ -191,8 +191,23 @@ fn the_system_default_label_says_what_the_system_gives() {
         system_default_label(Locale::En, Locale::Ja),
         "System default (now: 日本語)"
     );
-    assert!(system_default_label(Locale::Ja, Locale::En).contains("English"));
-    assert!(system_default_label(Locale::Ja, Locale::En).contains("システム"));
+    assert_eq!(
+        system_default_label(Locale::Ja, Locale::En),
+        "システムの設定に従う（現在：English）"
+    );
+    assert_eq!(
+        system_default_label(Locale::Ja, Locale::Ja),
+        "システムの設定に従う（現在：日本語）"
+    );
+}
+
+#[test]
+fn the_japanese_label_uses_no_ascii_punctuation() {
+    // Japanese typography: full-width brackets and colon (owner decision, 2.1.0 release candidate).
+    for system in [Locale::En, Locale::Ja] {
+        let label = system_default_label(Locale::Ja, system);
+        assert!(!label.contains(['(', ')', ':']), "{label}");
+    }
 }
 
 #[test]
