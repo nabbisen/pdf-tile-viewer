@@ -169,3 +169,7 @@ and actual result, and every anomaly. State that nothing was done on `origin`.
 ## Gate for A2
 
 (The architect writes "A2 may start" here after reviewing A and after the owner says the repository exists.)
+
+- 2026-12-11: A is reviewed and accepted. `224f484` (CI run 48686595534 green) moved off the yanked crates and corrected the licences wording.
+  **A2 is not open yet.** It opens with a dated line here, once the owner has created the repository and decided on the Japanese
+  brackets: a "full-width" answer changes `settings_dialog.rs`, and the dry run must build the final code.
