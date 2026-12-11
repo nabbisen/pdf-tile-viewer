@@ -174,3 +174,8 @@ result, and every anomaly. State that no tag, release or commit was made by the 
   manifest `2.1.0.0`); its CI passed (all 8 jobs). **A2.3 started** on `3223efc`: build-only Release run 48743723457, Store run
   48743728152 (`qa_package=true`). Before them: `git ls-remote --tags origin` gave 72 lines; latest release 2.0.2. The dev
   team's A2.4 waits for the line saying both runs have finished.
+- 2026-12-11: **A2.3 finished.** Build-only Release run 48743723457: success, `publish release` skipped. Store run 48743728152
+  (manual, `qa_package=true`): success. The automatic Store run 48746355767 (`workflow_run`) concluded *skipped*, as designed
+  (its head shows `f9a6287` because `workflow_run` uses the default branch head). After the runs: `git ls-remote --tags origin`
+  still 72 lines, latest release still 2.0.2. **A2.4 may start** (dev team, read-only, both runs on `3223efc`). The artifacts
+  are kept 7 days.
