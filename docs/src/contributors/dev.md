@@ -304,6 +304,9 @@ patch, minor or major version means is defined in the
 1. Write the CHANGELOG section as `## [X.Y.Z] - unreleased` (people write release
    notes) and commit it to `main`; wait for CI.
 2. Run **Prepare release** with `X.Y.Z`. Wait for it and its CI job.
+   If release machinery changed since the last recorded run, start a **build-only run** of
+   *Release* on `main` now (see *Testing release workflows*, below), and the release-candidate QA uses its
+   programs.
 3. Readiness check (architect) on the printed commit.
 4. The owner tags **that commit** (annotated, no `v`) and pushes the tag:
    `git tag -a X.Y.Z <commit> -m "X.Y.Z" && git push origin X.Y.Z`.
@@ -413,29 +416,28 @@ requires it, and the checks are event-driven:
   routine.
 
 To update an action, change its pinned SHA by hand, check the SHA against the upstream tag,
-and treat it as a change to a release workflow (a dry run on a throw-away repository is
+and treat it as a change to a release workflow (a build-only run, below, is
 needed when `.github/workflows`, `.github/actions` or `ci/` changed since the last one).
 Rules that stay: a lockfile-only update for a security fix; a manifest change or a major
 version needs an RFC/handoff; `pdfium-render` is bumped only together with the PDFium pin
 and checksums (DEC-012, above); `dirs >= 7` and `base64 >= 0.23` are API-changing and wait for
 a reviewed change.
 
-### Trying workflow changes on a fork (dry run)
+### Testing release workflows: the build-only run
 
-Workflows cannot be fully tested locally. For a change to a release workflow, the
-owner creates a throw-away fork (or, when the repository is the owner's own, a separate
-throw-away repository: GitHub does not fork a repository into the same account), pushes a pre-release tag **on the fork only**
-(for example `2.0.2-rc.1` on a commit whose CHANGELOG, versions and manifest were
-prepared with `ci/set-version.sh`) and checks that: `verify-tag` passes, all four
-platform builds and the source archive succeed, the asset gate passes, and the
-resulting GitHub pre-release holds exactly the five expected files. A tag that does
-not match the workspace version, or a commit that is not on `main`, must be stopped
-by `verify-tag`. *Prepare release* is dry-run the same way (dispatch it on the fork
-with a pre-release version and a matching `unreleased` CHANGELOG heading): the new
-commit must contain only the four version files, CI must run on it, and no tag must
-exist afterwards.
+Workflows cannot be fully tested locally, and they are tested **in this repository**, not in a copy (a copy has other
+settings and secrets, so it proves less). `release.yml` has a manual start (*Actions → Release → Run workflow*,
+or `gh workflow run release.yml --ref main`) that runs everything up to the publication on that ref: the version files
+are checked, the licences, the four platform builds and the source archive are made, and the asset gate runs (job
+*check assets (build-only run)*, which also prints the release notes the commit would get). It creates **no tag and no
+release**; the `release` job runs only for a pushed tag. The results are workflow artifacts (7 days). A build-only run
+does not start the Microsoft Store workflow; start that by hand (with `qa_package` for a QA copy).
 
-**When to repeat it.** The dry run is an expensive pass that exercises `.github/workflows`, `.github/actions`,
-`ci/` and `packaging/`. Repeat it only when one of those changed since the last recorded dry run
-(commit and date go into the release's readiness report); otherwise the tag run on the
-release commit is the per-release pass. Dry run of 2.0.2: head `852b07f`, 2026-10-27/29.
+The tag check (`verify-tag`) and the publishing job cannot run without a tag; they and *Prepare release* were last
+tested in the 2.0.2 dry run on a throw-away repository (head `852b07f`, 2026-10-27/29) and are re-tested only when
+they change.
+
+**When to run it.** Whenever `.github/workflows`, `.github/actions`, `ci/` or `packaging/` changed since the last
+recorded run (commit and date go into the release's readiness report), on the commit *Prepare release* made, before
+the tag: then the QA uses the programs of the commit that will be tagged. Otherwise the tag run on the release commit
+is the per-release pass.

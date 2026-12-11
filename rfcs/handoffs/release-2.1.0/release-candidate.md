@@ -64,86 +64,76 @@ language shift and `.search-btn` specificity (2.2.0).
 
 Report: `.git-exclude/review-request/release-2.1.0/README.md`, the single entry point. Raw outputs go next to it.
 
-## A2. Dev team — one dry run of the release workflows (do not start before the line "A2 may start" below)
+## A2. Build-only run in this repository, then the dev team inspects it (do not start before the line "A2 may start" below)
 
-Why: `release.yml`, `msix-store.yml`, `ci.yml`, `ci/` and the MSIX manifest have changed since the 2.0.2 dry run (head `852b07f`).
-The changes are the licences file (RFC 046), `libxdo` in the Linux archive and the Ubuntu 24.04 pin (RFC 045), and the Store package
-check and QA package (RFC 047). None of it has run on GitHub. `dev.md` § *Trying workflow changes on a fork* requires a dry run.
+**Revised 2026-12-11 (owner's objection, accepted):** no throw-away repository. A copy has other settings and secrets, so it proves
+less about the real repository, and a public copy with built programs can mislead people. The test runs **in this repository, without
+a tag and without a release**. `release.yml` now has a build-only manual start (`dev.md` § *Testing release workflows: the build-only
+run*). Everything changed since 2.0.2 is in its build part. `verify-tag`, the publishing job and `prepare-release.yml` are unchanged
+since the 2.0.2 dry run, which tested them.
 
-**The owner creates the throw-away repository** (public, as in 2.0.2: Actions minutes are free and the source is public anyway):
-`nabbisen/pdf-tile-viewer-rc-dryrun` with Actions enabled and Dependabot off. The owner also adds permission rules for what A2
-needs, scoped to that repository, and deletes it afterwards. The dev team and the architect never create or delete it.
+Order:
+1. **Architect:** commit the CHANGELOG heading `## [2.1.0] - unreleased` on `main`, and wait for CI.
+2. **Owner:** run **Prepare release** with `2.1.0` on `main`. It commits the four version files ("Prepare release 2.1.0"), and CI
+   runs on that commit. It creates no tag; the tag is the owner's, later.
+3. **Owner** (or the dev team, only if the owner writes so below), on `main` at that commit:
+   - start the build-only run: `gh workflow run release.yml --ref main`;
+   - start the Store workflow by hand, with the QA package: `gh workflow run msix-store.yml --ref main -f qa_package=true`.
 
-On every `gh` command pass `--repo nabbisen/pdf-tile-viewer-rc-dryrun`. Before every `git push`, run `git remote -v` and push to the
-remote `dryrun` by name. Steps, in order; record each run URL and result:
+   The dev team runs nothing else on `origin`.
+4. **Dev team, read-only:** inspect the two runs and their artifacts, and report as follows.
+   - **Run results.** Run URLs; every job's result; the head SHA, which must be the Prepare commit. In the build-only run,
+     `verify-tag` runs only its version-files step, `check assets (build-only run)` passes, and `publish release` is **skipped**.
+     Quote the release notes printed by `check-assets` in full. Confirm that no tag or release was created: `git ls-remote --tags origin`
+     and `gh release list` both unchanged.
+   - **No automatic Store run.** The Store workflow did **not** start automatically after the build-only run: its `workflow_run`
+     jobs are skipped or absent. Only the manual run exists.
+   - **Store run:**
+     - the static package check passes;
+     - quote the *MSIX tooling probe* line (Kit present or absent);
+     - if a Kit report artifact exists, its overall result;
+     - `pdf-tile-viewer-msix` is named `…2.1.0.0…`;
+     - the QA job: `signtool verify` passes, and quote the certificate thumbprint from the job summary.
 
-1. In a fresh throw-away clone at `H`, add the remote `dryrun` and push **only `main`**. CI must be green on it, every job.
-2. **Prepare release, one negative case:** dispatch with `2.1.0-rc.1` while the CHANGELOG has no matching heading. It must fail with
-   "must contain the heading".
-3. **Prepare release, positive:**
-   - in the clone, rename `## [Unreleased]` to `## [2.1.0-rc.1] - unreleased`, commit, push to `dryrun main`, and wait for CI;
-   - dispatch *Prepare release* with `2.1.0-rc.1`;
-   - expect one commit, "Prepare release 2.1.0-rc.1" by `github-actions[bot]`, touching exactly the four version files;
-   - CI runs on that commit;
-   - no tag exists (`git ls-remote --tags dryrun`).
-4. **Tag on the dry-run repository only:** `git tag -a 2.1.0-rc.1 <printed commit> -m 2.1.0-rc.1`, then `git push dryrun 2.1.0-rc.1`.
-   Expect:
-   - `verify-tag` passes;
-   - the `licences` job, the four builds, the source archive and "Verify release assets" succeed;
-   - a **pre-release** with exactly the five files;
-   - release notes equal to the CHANGELOG section plus the footer. Quote them in full.
-5. **`msix-store.yml`, started by the release:**
-   - the static package check passes;
-   - quote the *MSIX tooling probe* line from the job summary: Kit present or absent;
-   - if a Kit report artifact exists, download it and quote its overall result;
-   - the unsigned `pdf-tile-viewer-msix` artifact is named `…2.1.0.0…`.
-6. **QA package:** dispatch `msix-store.yml` by hand with `qa_package` = true, on the prepared commit's branch head. Expect:
-   - the artifact `pdf-tile-viewer-msix-QA`, holding the QA `.msix` and `pdf-tile-viewer-QA.cer`;
-   - the `signtool verify` step passes;
-   - the certificate thumbprint is in the job summary. Quote it: the owner needs it to remove the certificate.
+     Do not download the QA package; the owner does.
+   - **Archives.** Download the four program archives and the source archive from the build-only run's artifacts, each into its own
+     new, empty directory, and treat them as untrusted. Run no member of them except through `ci/smoke-release-artifact.sh`. Check:
+     - every program archive extracts flat and has `THIRD-PARTY-LICENSES.txt`, `LICENSE` and `NOTICE`; give each licences file's
+       size and section headings;
+     - the source archive has no licences file;
+     - the Linux archive has `lib/libxdo.so.3`, `lib/LICENSE-xdotool` and the libxdo section;
+       `readelf -d bin/pdf-tile-viewer | grep -E 'RUNPATH|RPATH'`;
+     - the minimum glibc:
+       `objdump -T bin/pdf-tile-viewer lib/libxdo.so.3 resources/pdfium/linux-x86_64/libpdfium.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1`
+       (the docs say Ubuntu 24.04, glibc 2.39);
+     - the Windows zip's licences file has the Visual C++ section, and so does the MSIX (`unzip -l` on the unsigned `.msix`; read
+       the file);
+     - `notes.txt`'s PDFium SHA-256 equals `ci/pdfium-checksums.txt`;
+     - run `bash ci/smoke-release-artifact.sh` on the Linux archive;
+     - record each archive's SHA-256.
+   - **Annotations.** Every annotation of every run (warnings and deprecations included), with its job:
+     `gh api repos/nabbisen/pdf-tile-viewer/check-runs/<id>/annotations`.
 
-   Download nothing from it. The owner downloads it within its 7 days.
-7. **Inspect the downloaded release assets.** Put each into its own new, empty directory and treat it as untrusted. No archive member is
-   executed except through `ci/smoke-release-artifact.sh`.
-   - Every archive extracts flat and contains `THIRD-PARTY-LICENSES.txt`, `LICENSE` and `NOTICE`. Give each `THIRD-PARTY-LICENSES.txt`'s
-     size and section headings.
-   - The Linux archive has `lib/libxdo.so.3` and `lib/LICENSE-xdotool`, and its licences file has the libxdo section.
-     Show `readelf -d bin/pdf-tile-viewer | grep -E 'RUNPATH|RPATH'`.
-   - Quote the minimum glibc of the Linux archive:
-     `objdump -T bin/pdf-tile-viewer lib/libxdo.so.3 resources/pdfium/linux-x86_64/libpdfium.so | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1`.
-     The docs say "built on Ubuntu 24.04 (glibc 2.39)".
-   - The Windows zip's licences file carries the Visual C++ section; the MSIX does too (look inside the unsigned `.msix` with
-     `unzip -l` and read the file).
-   - `notes.txt` gives the PDFium SHA-256, which equals `ci/pdfium-checksums.txt`.
-   - Run `bash ci/smoke-release-artifact.sh` on the Linux archive.
-   - Record each archive's SHA-256.
-8. **Annotations:** for every run in steps 1–6, list every annotation (warnings included, such as deprecations) with its job, from
-   `gh api repos/nabbisen/pdf-tile-viewer-rc-dryrun/check-runs/<id>/annotations`.
+Stop at the first anomaly. Report it; do not work around it, and do not start a run again without the architect.
 
-Not repeated: the tag and asset guards (`ci/verify-release-tag.sh` and `ci/verify-release-assets.sh` are unchanged since the 2.0.2
-dry run, which ran them). Stop at the first anomaly that is not an expected failure. Report it; do not work around it, and do not
-repeat a failed step without the architect. Delete only the tags and branches you created on the dry-run repository. Leave the
-repository itself to the owner.
-
-Report: `.git-exclude/review-request/release-2.1.0-dry-run/README.md`. Give the steps in order, each with its command, run URL, expected
-and actual result, and every anomaly. State that nothing was done on `origin`.
+Report: `.git-exclude/review-request/release-2.1.0-build-run/README.md`. Give each step's command, run URL, expected and actual
+result, and every anomaly. State that no tag, release or commit was made by the dev team.
 
 ## B. Owner (not the dev team)
 
-1. Create the dry-run repository for A2, and later delete it (above).
-2. **Windows:** `release-qa.md` on the installed QA package from A2 step 6 (§ 10: Trusted People, never Trusted Root), including:
+1. Steps A2.2 and A2.3: Prepare release, and the two manual runs.
+2. **Windows:** `release-qa.md` on the installed QA package from the Store run of A2.3 (§ 10: Trusted People, never Trusted Root),
+   including:
    - § 5c's Japanese-Windows line;
    - the Windows memory check;
-   - the Kit, run by hand, **only if** A2 step 5 says the Kit is absent.
+   - the Kit, run by hand, **only if** the probe says it is absent.
 
-   The QA package is built from the release-candidate code; only the version differs from the final build.
-3. **Linux on Arch:** start the A2 Linux archive (`bin/pdf-tile-viewer`, scratch `XDG_CONFIG_HOME`) and open a PDF. This proves the
-   bundled `libxdo.so.3` on a system whose own libxdo is `.so.4`.
-4. **macOS:** `release-qa.md` on the A2 macOS archive for your Mac's architecture, if you have a Mac. Otherwise it is recorded as
-   not tested.
-5. **Japanese strings:** read the table from A7 and answer, in the architect's review record of section A:
-   - wrong strings;
-   - full-width `（）` or not.
+   It is the commit that will be tagged. Its artifacts are kept 7 days.
+3. **Linux on Arch:** start the build-only run's Linux archive (`bin/pdf-tile-viewer`, scratch `XDG_CONFIG_HOME`) and open a PDF. This
+   proves the bundled `libxdo.so.3` on a system whose own libxdo is `.so.4`.
+4. **macOS:** `release-qa.md` on the build-only run's macOS archive for your Mac's architecture, if you have a Mac. Otherwise it is
+   recorded as not tested.
+5. Japanese strings: done. Accepted 2026-12-11; full-width brackets are in `4585dbb`.
 6. **Screen reader (Orca, Linux), Settings dialog only:**
    - opening it announces the dialog and the selected language;
    - the arrow keys announce each language;
@@ -153,23 +143,23 @@ and actual result, and every anomaly. State that nothing was done on `origin`.
 
    Spoken or silent, per line.
 7. After the architect's readiness report: go or no-go. On go:
-   - the CHANGELOG heading becomes `## [2.1.0] - unreleased` on `main`;
-   - you run **Prepare release** `2.1.0`;
-   - the architect checks the printed commit;
-   - you tag that commit and publish (`dev.md` steps 2–5).
+   - the libxdo CHANGELOG note is set from B3 (by the architect);
+   - you tag the readiness-checked commit and push the tag (`dev.md` step 4);
+   - the tag run publishes.
 
 ## C. Architect
 
-1. Review A. Write the owner's questions (Japanese strings, brackets) in that review record with "Answer:" lines.
-2. Review A2. From it, write RFC 047's status note (Kit probe) and check the glibc statement.
-3. Readiness report `.git-exclude/reviewed/release-readiness-2.1.0-….md`, written after A, A2 and B2–B6. It covers the fresh
-   `cargo deny`, the annotations, the Kit result and the dry-run head. If `.github`, `ci`, `packaging` or `Cargo.toml` change after
-   the dry run, the dry run is repeated.
+1. Review A (done 2026-12-11). Commit the heading (A2.1).
+2. Review A2. Write RFC 047's status note (Kit probe) and check the glibc statement.
+3. After B3, change the CHANGELOG's libxdo "not yet confirmed" note to the result. The release notes take it word for word.
+4. Readiness report `.git-exclude/reviewed/release-readiness-2.1.0-….md`, after A2 and B2–B6. It covers the fresh `cargo deny`, the
+   annotations, the Kit result and the build-only run's head. If `.github`, `ci`, `packaging` or `Cargo.toml` change after that run,
+   it is repeated.
 
 ## Gate for A2
 
-(The architect writes "A2 may start" here after reviewing A and after the owner says the repository exists.)
-
-- 2026-12-11: A is reviewed and accepted. `224f484` (CI run 48686595534 green) moved off the yanked crates and corrected the licences wording.
-  **A2 is not open yet.** It opens with a dated line here, once the owner has created the repository and decided on the Japanese
-  brackets: a "full-width" answer changes `settings_dialog.rs`, and the dry run must build the final code.
+- 2026-12-11: A is reviewed and accepted. `224f484` (CI run 48686595534 green) moved off the yanked crates and corrected the licences
+  wording.
+- 2026-12-11: the owner rejected the throw-away repository. A2 is rewritten as a build-only run in this repository (`release.yml`
+  manual start, architect commit). **A2 may start** with step A2.1 once that commit's CI is green. Steps A2.2–A2.3 are the owner's.
+  The dev team's part is A2.4 only, after the owner says the two runs have finished.

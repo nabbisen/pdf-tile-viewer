@@ -3,8 +3,9 @@ name: Microsoft Store (MSIX)
 # Build a Windows MSIX package for Microsoft Store submission.
 #
 # This is a SEPARATE release pathway from the cross-platform executable
-# release (release.yml). It builds automatically after the Release workflow
-# succeeds, can also build for a manually published GitHub Release, and can be
+# release (release.yml). It builds automatically after a tag-started Release
+# workflow succeeds (not after a build-only manual Release run, which publishes
+# nothing), can also build for a manually published GitHub Release, and can be
 # started manually. Store submission remains a deliberate, human-reviewed act;
 # this workflow builds the .msix artifact but does not publish it to Partner
 # Center.
@@ -55,7 +56,7 @@ jobs:
   # build-time tool, not part of the product) and handed to the Windows job.
   licences:
     name: third-party licences
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,7 +79,7 @@ jobs:
   msix:
     name: build MSIX
     needs: licences
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
