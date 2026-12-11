@@ -74,9 +74,9 @@ since the 2.0.2 dry run, which tested them.
 
 Order:
 1. **Architect:** commit the CHANGELOG heading `## [2.1.0] - unreleased` on `main`, and wait for CI.
-2. **Owner:** run **Prepare release** with `2.1.0` on `main`. It commits the four version files ("Prepare release 2.1.0"), and CI
-   runs on that commit. It creates no tag; the tag is the owner's, later.
-3. **Owner** (or the dev team, only if the owner writes so below), on `main` at that commit:
+2. **Architect** (delegated by the owner 2026-12-11): run **Prepare release** with `2.1.0` on `main`. It commits the four version
+   files ("Prepare release 2.1.0"), and CI runs on that commit. It creates no tag.
+3. **Architect** (delegated by the owner 2026-12-11), on `main` at that commit:
    - start the build-only run: `gh workflow run release.yml --ref main`;
    - start the Store workflow by hand, with the QA package: `gh workflow run msix-store.yml --ref main -f qa_package=true`.
 
@@ -121,7 +121,7 @@ result, and every anomaly. State that no tag, release or commit was made by the 
 
 ## B. Owner (not the dev team)
 
-1. Steps A2.2 and A2.3: Prepare release, and the two manual runs.
+1. Steps A2.2 and A2.3: delegated to the architect on 2026-12-11.
 2. **Windows:** `release-qa.md` on the installed QA package from the Store run of A2.3 (§ 10: Trusted People, never Trusted Root),
    including:
    - § 5c's Japanese-Windows line;
@@ -142,10 +142,8 @@ result, and every anomaly. State that no tag, release or commit was made by the 
    - the result message is announced.
 
    Spoken or silent, per line.
-7. After the architect's readiness report: go or no-go. On go:
-   - the libxdo CHANGELOG note is set from B3 (by the architect);
-   - you tag the readiness-checked commit and push the tag (`dev.md` step 4);
-   - the tag run publishes.
+7. Tag and publish: delegated to the architect on 2026-12-11 (C5). The owner's part is the QA results B2–B6 above.
+   The dev team never tags, publishes or runs a release workflow.
 
 ## C. Architect
 
@@ -155,6 +153,9 @@ result, and every anomaly. State that no tag, release or commit was made by the 
 4. Readiness report `.git-exclude/reviewed/release-readiness-2.1.0-….md`, after A2 and B2–B6. It covers the fresh `cargo deny`, the
    annotations, the Kit result and the build-only run's head. If `.github`, `ci`, `packaging` or `Cargo.toml` change after that run,
    it is repeated.
+5. **Cut** (delegated by the owner 2026-12-11: "You are authorized to do the tag and publishment."): after the readiness report,
+   tag the readiness-checked commit and push the tag (`dev.md` step 4); the tag run publishes. Then check the release page and
+   the Store run.
 
 ## Gate for A2
 
@@ -166,3 +167,10 @@ result, and every anomaly. State that no tag, release or commit was made by the 
 - 2026-12-11: `55715ea` (build-only start) CI green, actionlint included. **A2.1 done:** `b562858`, heading
   `## [2.1.0] - unreleased`, CI green. Next is the owner's A2.2 (Prepare release `2.1.0`), then A2.3 (the two manual runs).
   The dev team is not involved until the owner says the runs have finished.
+- 2026-12-11: the owner delegated the release steps to the architect: Prepare release, the two manual runs, the tag and the publish.
+  The dev team may help with preparation only (A2.4 and reports), never the cut. A2.2 and A2.3 are the architect's; the dev
+  team's A2.4 starts when the architect's line below says the runs have finished.
+- 2026-12-11: **A2.2 done:** Prepare release run 48743132888 → `3223efc` "Prepare release 2.1.0" (CHANGELOG date 2026-12-11,
+  manifest `2.1.0.0`); its CI passed (all 8 jobs). **A2.3 started** on `3223efc`: build-only Release run 48743723457, Store run
+  48743728152 (`qa_package=true`). Before them: `git ls-remote --tags origin` gave 72 lines; latest release 2.0.2. The dev
+  team's A2.4 waits for the line saying both runs have finished.
