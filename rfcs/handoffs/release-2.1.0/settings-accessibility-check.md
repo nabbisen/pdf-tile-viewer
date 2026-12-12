@@ -182,4 +182,8 @@ speech quality.
   the evidence only in the report folder.
 - Stage 2 is reviewed and accepted (`.git-exclude/reviewed/release-2.1.0-settings-a11y-stage2-review-2026-12-12.md`). Its Q6 finding is
   fixed in `3d5a495`. **Stage 3 is not yet "GO 3":** it waits for the owner's "go" for that one short session.
+- **GO 3** (Step 3b). The owner said "go" for one short app window on the Linux desktop. Build the head of `main` (record it; the
+  product code is that of `3d5a495`), with `TMPDIR` and `FIXTURES_BUILD_TMP` inside `.git-exclude/tmp/`. One session, English, exactly
+  the steps of Step 3b; first failure = abort and report; `gs_cleanup` at the end, `.git-exclude/tmp/` left with the entries it had. The
+  owner keeps hands off keyboard and mouse while the window is open. Report under "Stage 3" in the same report file.
 
