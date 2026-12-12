@@ -185,6 +185,17 @@ Three warnings:
   administrator, and attach the report to the release-candidate notes. If the probe says *PRESENT*, the workflow ran
   it (report-only) and uploaded `pdf-tile-viewer-msix-kit-report`: read that instead.
 
+## Before every release: the bundled PDF engine
+
+`cargo deny` covers Rust crates only. Nothing else watches PDFium, so this is checked by hand at every release, patch releases
+included:
+
+- [ ] Note the pinned `PDFIUM_RELEASE_TAG`, its date, and the newest release of `bblanchon/pdfium-binaries`.
+- [ ] Look up PDFium vulnerabilities published since the pin's date (NVD, GitHub advisory database) and record, for each rated High
+      or Critical, whether this app can reach it and whether the pin contains the fix.
+- [ ] A reachable one that the pin does not fix: update before releasing. Releasing without it needs the maintainer's written
+      acceptance in the release notes.
+
 ## When to run
 
 Before every release candidate, on the build that will be published, on each

@@ -41,3 +41,8 @@ Licence notices of the Flatpak (PDFium's `third_party` licences come from the so
 Added by E1:
 - **The Rust compiler of the Flatpak build.** `org.freedesktop.Sdk.Extension.rust-stable//26.08` has Rust 1.98.0; `rust-toolchain.toml` pins 1.99.1. The engine crate builds and passes with 1.98.0. The whole workspace has not been tried.
 - **Where the rendering differs**, before the first Flatpak release: whether it is only glyph edges (runtime FreeType 26.7.20 against the prebuilt's own), or something a user would see.
+
+## Note, 2026-12-12: the pin moves
+
+2.1.1 moves the pin from `chromium/7920` to `chromium/8206` for security fixes. The E1 result and the recipe changes in § 4.1 were
+verified on 7920 only. Before any Flatpak submission the recipe must be rebuilt and tested on the pinned branch of that time.
