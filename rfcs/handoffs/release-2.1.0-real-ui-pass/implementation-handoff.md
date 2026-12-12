@@ -1,6 +1,6 @@
 # Handoff — 2.1.0 combined real-window pass (S1 + S2), one run
 
-Not an RFC slice: a measurement task. It answers, on a real window, the questions that levels 1–2 could not (S1 settings integrity and Escape; S2 settings screen). Governing material: `rfcs/accepted/031-settings-integrity-and-recovery.md`, `rfcs/accepted/044-settings-screen.md`, `rfcs/done/033-keyboard-routing-and-dismissal-model.md` § 12, and the review records `.git-exclude/reviewed/2.1.0-s1-review-2026-12-07.md`, `2.1.0-s2-review-2026-12-07.md`, `2.1.0-s2-followup-review-2026-12-07.md`. The GUI evidence rules and the Test Optimization Rules apply in full.
+Not an RFC slice: a measurement task. It answers, on a real window, the questions that levels 1–2 could not (S1 settings integrity and Escape; S2 settings screen). Governing material: `rfcs/done/031-settings-integrity-and-recovery.md`, `rfcs/done/044-settings-screen.md`, `rfcs/done/033-keyboard-routing-and-dismissal-model.md` § 12, and the review records `.git-exclude/reviewed/2.1.0-s1-review-2026-12-07.md`, `2.1.0-s2-review-2026-12-07.md`, `2.1.0-s2-followup-review-2026-12-07.md`. The GUI evidence rules and the Test Optimization Rules apply in full.
 
 **The owner has said the machine is quiet now (2026-12-08).** This is the window. Do not use it for anything else, and do not start any other heavy process (no parallel builds, no test runs) while the pass runs. Build first, then run the pass.
 

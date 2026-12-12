@@ -1,6 +1,6 @@
 # Follow-up — a radio group is one Tab stop (found by the real-window pass, 2026-12-08)
 
-Governing: `rfcs/accepted/044-settings-screen.md` (§ 7: "Tab cycles within the dialog"; radios in a named group), the modal contract in `crates/app/src/components/modal.rs`. Source of the finding: `.git-exclude/review-request/2.1.0-real-ui-pass/README.md` § 3 (the second run aborted at S2-1).
+Governing: `rfcs/done/044-settings-screen.md` (§ 7: "Tab cycles within the dialog"; radios in a named group), the modal contract in `crates/app/src/components/modal.rs`. Source of the finding: `.git-exclude/review-request/2.1.0-real-ui-pass/README.md` § 3 (the second run aborted at S2-1).
 
 ## The defect
 

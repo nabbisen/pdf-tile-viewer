@@ -17,8 +17,8 @@ implementation may start) in `rfcs/accepted/`; proposed follow-up work in
 
 ## Implemented — 2.0 Corrective Track (shipped in 2.0.1 and 2.0.2)
 
-Owner-accepted 2026-10-21; moved to `done/` after the 2.0.2 release (RFC 000). RFC 033 carries an accepted 2.1.0
-amendment (§ 12, Escape step 2) that is implemented with the 2.1.0 scope below.
+Owner-accepted 2026-10-21; moved to `done/` after the 2.0.2 release (RFC 000). RFC 033 also carries the 2.1.0
+amendment (§ 12, Escape step 2), shipped in 2.1.0.
 Execution order was serial and is recorded in the Developer Handoffs below.
 
 | ID | Title | Status |
@@ -33,18 +33,22 @@ Execution order was serial and is recorded in the Developer Handoffs below.
 | 040 | [Tile Retention Window](done/040-tile-retention-window.md) | Implemented (v2.0.2); measured acceptance partly met (§ 9) |
 | 043 | [System Locale Detection](done/043-system-locale-detection.md) | Implemented (v2.0.2) |
 
-## Accepted — 2.1.0 (owner-accepted scope, 2026-12-07)
+## Implemented — 2.1.0
 
-Theme: settings you can see, and an app that never surprises you. Plan:
-`.git-exclude/plans/release-plan-2.1.0.md` (private). RFC 033 § 12 (Escape, step 2) is part of the same scope.
+Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). RFC 033 § 12 (Escape, step 2) shipped with them.
 
 | ID | Title | Status |
 |----|-------|--------|
-| 031 | [Settings Integrity and Recovery](accepted/031-settings-integrity-and-recovery.md) | Accepted 2026-12-07 — 2.1.0 |
-| 044 | [Settings Screen](accepted/044-settings-screen.md) | Accepted 2026-12-07 — 2.1.0 |
-| 045 | [Linux Runtime Libraries](accepted/045-linux-runtime-libraries.md) | Accepted 2026-12-07 — 2.1.0 |
-| 046 | [Third-Party Licences File](accepted/046-third-party-licences-file.md) | Accepted 2026-12-07 — 2.1.0 |
-| 047 | [MSIX Validation and QA Package](accepted/047-msix-validation-and-qa-package.md) | Accepted 2026-12-07 — 2.1.0; implemented, run 2026-12-11 |
+| 031 | [Settings Integrity and Recovery](done/031-settings-integrity-and-recovery.md) | Implemented (v2.1.0) |
+| 044 | [Settings Screen](done/044-settings-screen.md) | Implemented (v2.1.0) |
+| 045 | [Linux Runtime Libraries](done/045-linux-runtime-libraries.md) | Implemented (v2.1.0) |
+| 046 | [Third-Party Licences File](done/046-third-party-licences-file.md) | Implemented (v2.1.0) |
+| 047 | [MSIX Validation and QA Package](done/047-msix-validation-and-qa-package.md) | Implemented (v2.1.0) |
+
+## Accepted — not yet released
+
+| ID | Title | Status |
+|----|-------|--------|
 | 048 | [Flatpak: PDFium Built from Source](accepted/048-flatpak-pdfium-from-source.md) | Accepted 2026-12-10 — E1 passed 2026-12-11; release open |
 
 ## Proposed Follow-Ups

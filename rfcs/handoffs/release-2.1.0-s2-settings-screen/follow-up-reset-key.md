@@ -1,6 +1,6 @@
 # Handoff — 2.1.0 Slice S2, follow-up: the `0` key resets to the default scale
 
-Part of slice S2 ([`implementation-handoff.md`](implementation-handoff.md)); governing RFC: [`../../accepted/044-settings-screen.md`](../../accepted/044-settings-screen.md). Working model, GUI rules and "no new dependency" are as in that handoff. Directly on `main`; push to `origin/main` with a plain `git push origin main` and wait for CI before handing over (the S2 commit `73df45c` is already pushed by the architect).
+Part of slice S2 ([`implementation-handoff.md`](implementation-handoff.md)); governing RFC: [`../../done/044-settings-screen.md`](../../done/044-settings-screen.md). Working model, GUI rules and "no new dependency" are as in that handoff. Directly on `main`; push to `origin/main` with a plain `git push origin main` and wait for CI before handing over (the S2 commit `73df45c` is already pushed by the architect).
 
 ## Ruling on your question (review request § 7.3)
 
