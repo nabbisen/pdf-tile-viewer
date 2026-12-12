@@ -40,7 +40,8 @@ Orca or speech settings. The audible quality of a voice is the one thing that st
 Decided by the owner: the "go" for one real-window session, and (answer "2") the isolated `XDG_*` directories of a GUI session live in
 `.git-exclude/tmp/`, so the session tool is changed first. Two stages with a review between them:
 - **Stage 1 — no window:** Step 0 (the tool change) and Step 1. Start at the architect's line "GO 1" at the end of this file.
-- **Stage 2 — window:** Steps 2 and 3. Start only at the architect's line "GO 2", after the architect has reviewed Stage 1.
+- **Stage 1b — no window:** Step 0b (the `inspect` command). Start at "GO 1b". Report, then stop.
+- **Stage 2 — window:** Steps 2 and 3. Start only at the architect's line "GO 2", after the architect has reviewed Stage 1b.
 
 ## Step 0 — session tool: scratch inside the project (no window, level 1)
 
@@ -56,6 +57,21 @@ In `.git-exclude/tools/gui-session/` (git-excluded; this is the only place you c
 - List, without changing, anything else the tool writes **outside** the project (for example unit logs of `systemd-run --user`,
   screenshots, `mktemp`), so the architect can decide. Do not hide a write you did not change.
 - No window in this step.
+
+## Step 0b — an `inspect` command in the session tool (no window, level 1) — approved by the architect after Stage 1
+
+Reason (your Stage 1 report): `dump` has no description, no CHECKED, no SELECTED and no relations, so moments 2–5 and Q1 cannot be
+answered. In `.git-exclude/tools/gui-session/atspi_state.py` (git-excluded, the only place you change):
+- a new read-only command `inspect` that prints, for the dialog's subtree (or the whole window if no dialog), one line per node:
+  role, name, description, **all** state names of the node (`get_state_set`), the relations (`get_relation_set`: labelled-by,
+  described-by, member-of) and the live-region attributes (`live`, `atomic`, `relevant`) if the node has them. It presses nothing,
+  focuses nothing and sends no key.
+- a self-test against `tests/fake_app.py` and the canned data of `test_atspi.py` (a node with a description, a checked radio, a
+  relation, a live region; and the absence of each), wired into `tests/run.sh`.
+- the tool's README: how to call `inspect`, and the rule that the self-tests and `fixtures.sh add-build` run with `TMPDIR` and
+  `FIXTURES_BUILD_TMP` set to an absolute path **inside** `.git-exclude/tmp/` (the system `/tmp` is not used).
+- Run `bash .git-exclude/tools/gui-session/tests/run.sh` with that `TMPDIR`. No window in this step. Then report under "Stage 1b" in the
+  same report file and **stop**; Stage 2 waits for "GO 2".
 
 ## Step 1 — no window (level 1)
 
@@ -78,7 +94,7 @@ not against what the tree happens to say.
 
 Use the shared session tool (`.git-exclude/tools/gui-session/README.md`) with `GS_SCRATCH` inside `.git-exclude/tmp/` (Step 0): `gs_init`, `gs_launch` with `ui.locale` seeded, `gs_snap`
 for the tree, `gs_focus_key`/`gs_key` for input, `gs_press` for actions. Run `bash .git-exclude/tools/gui-session/tests/run.sh`
-first. Test a release build of the commit named in the gate line. Two sessions, one after the other, never together: `ui.locale = "en"`
+first. Test a release build of the commit named in the gate line, built with `FIXTURES_BUILD_TMP` and `TMPDIR` set to an absolute path inside `.git-exclude/tmp/`. Two sessions, one after the other, never together: `ui.locale = "en"`
 and `"ja"`.
 
 At each moment take **one** `gs_snap` and write down, for the named elements, their role, accessible name, description and states
@@ -97,6 +113,14 @@ Per language, answer these questions explicitly (pass / fail / cannot be read fr
 - Q3 Does the status region exist **before** its text changes (so that a screen reader announces the change)?
 - Q4 Does the status text after a change equal the catalog string for that change?
 - Q5 Is the focus where the design says at moments 2, 3 and 5?
+
+- Q6 (architect's lead L2, reviewed in `.git-exclude/reviewed/release-2.1.0-settings-a11y-stage1-review-2026-12-12.md`): at moment 5, do
+  **Cancel** and **Reset** have a description, and is it the reset question? Is the question's text anywhere in the tree except as a
+  plain paragraph? Report what `inspect` shows; do not conclude beyond it.
+- Q7 (L1): at moment 2, does the language group carry the help text as its description, and does any radio or the checkbox have
+  a description of its own?
+- The language the started process really has (L3): read it from the process and compute the system-default radio's label from
+  it; do not use the shell's `LANG`.
 
 Stop at the first failure and report.
 
@@ -136,3 +160,6 @@ speech quality.
 - **GO 1** (Stage 1: Step 0 and Step 1, no window). The owner answered "2" for the scratch location (isolated `XDG_*` directories in
   `.git-exclude/tmp/`) and gave the "go" for the window session. Commit: the head of `main` when you start (record it). Report Stage 1 in
   `.git-exclude/review-request/release-2.1.0-settings-a11y/README.md` under "Stage 1" and **stop**. Stage 2 waits for "GO 2".
+- **GO 1b** (Stage 1b: Step 0b, no window). Stage 1 is reviewed and accepted
+  (`.git-exclude/reviewed/release-2.1.0-settings-a11y-stage1-review-2026-12-12.md`). Do Step 0b, report under "Stage 1b", and stop.
+  The window sessions wait for "GO 2".
