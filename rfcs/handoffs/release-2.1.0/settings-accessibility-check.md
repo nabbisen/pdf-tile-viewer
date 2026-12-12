@@ -1,7 +1,7 @@
 # Handoff — Settings dialog: what a screen reader receives (2.1.0 candidate)
 
-**Gate: do not start until the architect's gate line at the end of this file says "GO".** It needs two things from the owner: the
-owner's "go" for one real-window session, and the answer on where GUI scratch files live (see "Gate" below).
+**Gate: do not start until the architect's line "GO 1" (Stage 1) or "GO 2" (Stage 2) at the end of this file.** The owner has given the
+"go" for one real-window session and has answered where GUI scratch files live (see "Gate and stages").
 
 Belongs to `rfcs/handoffs/release-2.1.0/release-candidate.md` § B6. Part of the 2.1.0 release candidate; no product change.
 
@@ -35,13 +35,27 @@ Orca or speech settings. The audible quality of a voice is the one thing that st
   Never start Orca against the owner's own configuration.
 - If the permission check refuses a command, stop, report the exact command and the refusal, and do not try another way.
 
-## Gate
+## Gate and stages
 
-The architect writes "GO" at the end of this file only after:
-- the owner has said "go" for the window session (the owner then keeps hands off keyboard and mouse for it); and
-- the owner has answered "Answer:" in the last section of `.git-exclude/reviewed/release-2.1.0-a2-review-2026-12-11.md` (where
-  GUI scratch files live; the session tool's own rule says "outside the project", the owner asked for "inside the project", so the
-  tool or the rule changes first, by the owner's choice).
+Decided by the owner: the "go" for one real-window session, and (answer "2") the isolated `XDG_*` directories of a GUI session live in
+`.git-exclude/tmp/`, so the session tool is changed first. Two stages with a review between them:
+- **Stage 1 — no window:** Step 0 (the tool change) and Step 1. Start at the architect's line "GO 1" at the end of this file.
+- **Stage 2 — window:** Steps 2 and 3. Start only at the architect's line "GO 2", after the architect has reviewed Stage 1.
+
+## Step 0 — session tool: scratch inside the project (no window, level 1)
+
+In `.git-exclude/tools/gui-session/` (git-excluded; this is the only place you change):
+- `session.sh` `gs_init`: `GS_SCRATCH` must be **inside** `.git-exclude/tmp/` (the exact prefix `<project root>/.git-exclude/tmp/`) and
+  is refused anywhere else, outside the project and elsewhere inside it. The owner's rule is that files stay in the project, and that no new kind
+  of folder appears under `.git-exclude/`; the per-session `xdg-<label>` folders go below `.git-exclude/tmp/` as earlier scratch work
+  did. Update the header comment and `README.md` (its examples say "outside the project").
+- A self-test in `tests/` for the new rule: accepted `.git-exclude/tmp/<name>`; refused: unset, the project root, `.git-exclude/` itself,
+  `.git-exclude/fixtures/...`, any other in-project path, and any path outside the project. Run `bash .git-exclude/tools/gui-session/tests/run.sh`.
+- Teardown: every session ends by removing its own `xdg-*` folders and log under the scratch root (say what is kept as evidence and
+  where: the report folder, not `tmp/`).
+- List, without changing, anything else the tool writes **outside** the project (for example unit logs of `systemd-run --user`,
+  screenshots, `mktemp`), so the architect can decide. Do not hide a write you did not change.
+- No window in this step.
 
 ## Step 1 — no window (level 1)
 
@@ -62,7 +76,7 @@ not against what the tree happens to say.
 
 ## Step 2 — one window session per language (level 3), AT-SPI tree only, no sound
 
-Use the shared session tool (`.git-exclude/tools/gui-session/README.md`): `gs_init`, `gs_launch` with `ui.locale` seeded, `gs_snap`
+Use the shared session tool (`.git-exclude/tools/gui-session/README.md`) with `GS_SCRATCH` inside `.git-exclude/tmp/` (Step 0): `gs_init`, `gs_launch` with `ui.locale` seeded, `gs_snap`
 for the tree, `gs_focus_key`/`gs_key` for input, `gs_press` for actions. Run `bash .git-exclude/tools/gui-session/tests/run.sh`
 first. Test a release build of the commit named in the gate line. Two sessions, one after the other, never together: `ui.locale = "en"`
 and `"ja"`.
@@ -112,9 +126,13 @@ speech quality.
 
 ## Gate line
 
-(The architect writes it here.)
+(The architect writes "GO 1" and "GO 2" here.)
 
 - Owner's "go" for the real-window session: **received** (in chat, after the handoff was written). **Not yet GO for the dev team:** the
   owner's answer on where the isolated GUI scratch directories live (last section of
   `.git-exclude/reviewed/release-2.1.0-a2-review-2026-12-11.md`) is still open. The dev team does not start until the architect
   writes "GO" below.
+
+- **GO 1** (Stage 1: Step 0 and Step 1, no window). The owner answered "2" for the scratch location (isolated `XDG_*` directories in
+  `.git-exclude/tmp/`) and gave the "go" for the window session. Commit: the head of `main` when you start (record it). Report Stage 1 in
+  `.git-exclude/review-request/release-2.1.0-settings-a11y/README.md` under "Stage 1" and **stop**. Stage 2 waits for "GO 2".
