@@ -372,16 +372,20 @@ pub fn SettingsDialog() -> Element {
                     }
                 } else {
                     div { class: "settings-reset-confirm",
-                        p { {t(locale(), MessageKey::SettingsResetQuestion)} }
+                        // Focus moves to Cancel, and a screen reader speaks a button's description, not the text beside it: both
+                        // buttons are described by the question.
+                        p { id: "settings-reset-question", {t(locale(), MessageKey::SettingsResetQuestion)} }
                         div { class: "settings-actions",
                             button {
                                 id: "settings-reset-cancel-button",
+                                "aria-describedby": "settings-reset-question",
                                 class: "ghost",
                                 onclick: move |_| cancel_reset.call(()),
                                 {t(locale(), MessageKey::SettingsResetCancel)}
                             }
                             button {
                                 id: "settings-reset-confirm-button",
+                                "aria-describedby": "settings-reset-question",
                                 class: "primary",
                                 onclick: move |_| reset_now.call(()),
                                 {t(locale(), MessageKey::SettingsResetConfirm)}

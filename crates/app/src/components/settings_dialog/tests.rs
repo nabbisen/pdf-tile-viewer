@@ -400,6 +400,35 @@ fn the_reset_is_two_steps_with_focus_on_cancel() {
     assert!(VIEWER.contains("SettingsResetEpoch"));
 }
 
+/// A screen reader speaks a focused button's name and description, not the paragraph beside it. Focus lands on Cancel, so
+/// both buttons carry the question as their description.
+#[test]
+fn the_reset_question_is_the_description_of_both_of_its_buttons() {
+    let paragraphs = element_blocks(DIALOG, "p");
+    let question = paragraphs
+        .iter()
+        .find(|p| p.text.contains("MessageKey::SettingsResetQuestion"))
+        .expect("the reset question");
+    assert!(question.text.contains("id: \"settings-reset-question\""));
+    assert_eq!(DIALOG.matches("id: \"settings-reset-question\"").count(), 1);
+    let buttons = element_blocks(DIALOG, "button");
+    for id in [
+        "settings-reset-cancel-button",
+        "settings-reset-confirm-button",
+    ] {
+        let button = buttons
+            .iter()
+            .find(|b| b.text.contains(&format!("id: \"{id}\"")))
+            .unwrap_or_else(|| panic!("no button {id}"));
+        assert!(
+            button
+                .text
+                .contains("\"aria-describedby\": \"settings-reset-question\""),
+            "{id} is not described by the question"
+        );
+    }
+}
+
 // ── the two entry points ──────────────────────────────────────────────────────
 
 #[test]
