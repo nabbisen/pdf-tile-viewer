@@ -128,7 +128,7 @@ speech quality.
 
 (The architect writes "GO 1" and "GO 2" here.)
 
-- Owner's "go" for the real-window session: **received** (in chat, after the handoff was written). **Not yet GO for the dev team:** the
+- Owner's "go" for the real-window session: **received** (in chat, after the handoff was written). (Superseded by GO 1 below.) Not yet GO then: the
   owner's answer on where the isolated GUI scratch directories live (last section of
   `.git-exclude/reviewed/release-2.1.0-a2-review-2026-12-11.md`) is still open. The dev team does not start until the architect
   writes "GO" below.
