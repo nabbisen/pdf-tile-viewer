@@ -83,3 +83,21 @@ was right for the old `gn` and is now what breaks. One change is forced, nothing
   repeat it.
 - Report: replace `.git-exclude/review-request/048-e2/README.md`; keep this report as `README-build-1.md`. The same list of changes from the
   E1 recipe (now: `CXX` for `gn`, the two sources).
+
+## Third build (E2c), after the second stopped in `gn gen`
+
+Checked by the architect against PDFium's own repository: `.gn` has `script_executable = "python3"` at `chromium/7920` and
+`"//third_party/cpython3/host/bin/python3"` at `chromium/8206`, a CIPD package (`DEPS`, `non_git_source`) that a plain `git clone` does
+not fetch. Same kind of obstacle as `gn` itself: a helper tool that the branch now takes from CIPD, which the SDK does not have.
+
+- Reuse the tree and the built `gn` if still present (show `gn --version` is `2612 (98f6dd2be85d)`); otherwise redo the E2b `gn` step.
+  Remove `pdfium/out/Release` before `gn gen`.
+- **The one change:** `gn gen` with the switch `--script-executable=/usr/bin/python3` (gn's documented override of the `.gn` value,
+  `src/gn/setup.cc`). Print `/usr/bin/python3 --version` first. Everything else as in E2b.
+- **Rule for what comes next, to avoid another round trip for the same kind of thing:** if the build now stops because **another tool or
+  data package that `DEPS` marks `dep_type: cipd` / `non_git_source` is missing**, you may substitute the SDK's own equivalent **once per
+  such tool**, only by a documented switch or variable of gn, PDFium or `build/` (not by editing build files), and you must name each in the
+  report with the file that documents it. Anything else is the answer, as before: a compile error, a missing system library, a changed
+  argument, a failure in highway or dragonbox, a test failure. Do not change a flag to get past those.
+- A Python 3.14 against 3.11.9 difference in a build script is also an answer (quote it), not something to patch.
+- Then questions 2 and 4 as written, if a library comes out. Replace the report; keep this one as `README-build-2.md`.
