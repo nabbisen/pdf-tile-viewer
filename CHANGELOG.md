@@ -88,7 +88,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   used to look as if the choice had been kept.
 - **The Linux archive starts on distributions whose `libxdo` has another soname (RFC 045).** On Arch Linux (which
   ships `libxdo.so.4`) the archive stopped with *error while loading shared libraries*; it now brings its own
-  `libxdo.so.3`. (Not yet confirmed on such a machine; the owner's check on Arch is pending.)
+  `libxdo.so.3`. (Confirmed on Arch Linux: the archive starts and works in English and in Japanese.)
 
 ### Documentation
 

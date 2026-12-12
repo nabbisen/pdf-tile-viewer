@@ -220,3 +220,7 @@ the dev team made no tag, release, commit or run.
   `.git-exclude/reviewed/release-2.1.0-owner-checks-2026-12-12.md`. The dev team has nothing further in this handoff until the
   architect writes a new gate line.
 
+- 2026-12-12: owner results (`.git-exclude/reviewed/release-2.1.0-owner-checks-2026-12-12.md`): Windows QA package worked on Japanese
+  Windows (VM) in English and Japanese; Linux archive worked on Arch in English and Japanese (B3 done: the CHANGELOG libxdo note now
+  says "Confirmed on Arch Linux", C3 done); macOS not tested (no Mac). Still open: B6 (Orca, Settings dialog) and the Windows
+  memory check; then the readiness report and the architect's cut.
