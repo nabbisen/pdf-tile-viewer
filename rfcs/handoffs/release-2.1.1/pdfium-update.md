@@ -95,3 +95,5 @@ owner's own go-ahead.
 - 2026-12-12: report reviewed and **accepted**. The step 4 stop was right: "any GPL text" was written too broadly. The notice is ICU's
   appendix for build scripts (`pkg.m4`, `config.guess`, Autoconf exception), not code in the library, identical in 7920 and already
   shipped in 2.1.0. The architect committed the bump from the working tree. Nothing further for the dev team.
+- **Closed.** 2.1.1 is released: tag `2.1.1` on `45dfb04`, on the owner's go-ahead. Release run 48961908241 and the automatic Store run
+  48962995445 succeeded. The Store upload is the owner's.
