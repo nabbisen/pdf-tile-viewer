@@ -137,6 +137,14 @@ If so: in one session (English), repeat moments 2–6, and record the text Orca 
 after each step). If the key injection Orca needs does not work on this compositor (earlier finding: Orca cannot inject its own
 navigation keys on Wayland), say so and stop: the tree evidence of Step 2 stands on its own.
 
+## Step 3b (Stage 3) — confirm the reset-question fix (one window session, English only)
+
+Only after "GO 3". One app instance, built from the commit named in the gate line, same tool and rules as Step 2: seed
+`ui.locale = "en"`, open the Settings dialog from the dashboard, press **Reset all settings…**, take **one** `inspect` snapshot, then
+`Escape` twice (question, dialog) and end with `gs_cleanup`. Expected and nothing else: `button 'Cancel'` is focused and both
+`Cancel` and `Reset` have `desc='Reset all settings, including zoom and column choices?'` with a `described-by` relation. No Confirm
+press, no other question, no Orca. Report under "Stage 3".
+
 ## Report
 
 `.git-exclude/review-request/release-2.1.0-settings-a11y/README.md`. Give: the commit and the binary hash; the machine load; per session the six snapshots (compact lines, not screenshots);
@@ -172,4 +180,6 @@ speech quality.
   if its conditions hold. **The owner keeps hands off keyboard and mouse while a session runs.** Report under "Stage 2" in the same
   report file; remove every `xdg-*` folder, log and build scratch you made under `.git-exclude/tmp/` at the end (`gs_cleanup`), keeping
   the evidence only in the report folder.
+- Stage 2 is reviewed and accepted (`.git-exclude/reviewed/release-2.1.0-settings-a11y-stage2-review-2026-12-12.md`). Its Q6 finding is
+  fixed in `3d5a495`. **Stage 3 is not yet "GO 3":** it waits for the owner's "go" for that one short session.
 
