@@ -9,7 +9,7 @@
   ```
 - PDFium (fetched by `ci/fetch-pdfium.sh`):
   ```sh
-  bash ci/fetch-pdfium.sh        # downloads chromium/7920 to ci/.pdfium/
+  bash ci/fetch-pdfium.sh        # downloads chromium/8206 to ci/.pdfium/
   ```
 
 ## Running
@@ -330,7 +330,7 @@ that CI runs.
 
 ### PDFium pin and checksums
 
-The PDFium release tag (`PDFIUM_RELEASE_TAG`, currently `chromium/7920`) is pinned
+The PDFium release tag (`PDFIUM_RELEASE_TAG`, currently `chromium/8206`) is pinned
 in the workflows and `ci/fetch-pdfium.sh`, and **every download is verified** with
 `ci/verify-sha256.sh` against `ci/pdfium-checksums.txt` (format:
 `sha256␣␣release_tag␣␣asset_name`); a missing or mismatching entry fails the job

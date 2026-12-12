@@ -46,7 +46,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  PDFIUM_RELEASE_TAG: chromium/7920
+  PDFIUM_RELEASE_TAG: chromium/8206
   RUST_TARGET: x86_64-pc-windows-msvc
   PLATFORM_SEGMENT: windows-x86_64
 

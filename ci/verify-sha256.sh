@@ -2,7 +2,7 @@
 # Verify a downloaded PDFium archive against ci/pdfium-checksums.txt (RFC 036 § 5.1).
 #
 # Usage: ci/verify-sha256.sh <file> <release_tag> <asset_name>
-#   e.g. ci/verify-sha256.sh /tmp/pdfium.tgz chromium/7920 pdfium-linux-x64.tgz
+#   e.g. ci/verify-sha256.sh /tmp/pdfium.tgz chromium/8206 pdfium-linux-x64.tgz
 #
 # Fails closed (non-zero exit) when the file is missing, when there is no entry
 # for (release_tag, asset_name), or when the SHA-256 does not match.

@@ -31,7 +31,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 OUTPUT_DIR="${1:-${REPO_ROOT}/dist}"
 
 PDFIUM_DIR="${SCRIPT_DIR}/.pdfium"
-PDFIUM_RELEASE_TAG="chromium/7920"
+PDFIUM_RELEASE_TAG="chromium/8206"
 
 cd "${REPO_ROOT}"
 

@@ -39,7 +39,7 @@ rectangles in the generator's docstring; the smoke tests compare against those n
 ## Engine smoke tests (PDFium required)
 
 ```sh
-bash ci/fetch-pdfium.sh     # one-time: downloads chromium/7920 to ci/.pdfium/
+bash ci/fetch-pdfium.sh     # one-time: downloads chromium/8206 to ci/.pdfium/
 PDF_TILE_VIEWER_PDFIUM_DIR="$(pwd)/ci/.pdfium" cargo test -p pdf_engine --test smoke --test oracle
 ```
 
@@ -62,7 +62,7 @@ The PDFium smoke tests exercise the full engine worker in a real process:
 | `text_layer_extracts_segments_for_single_page` | Text-layer extraction returns ordered page segments |
 | `text_layer_rejects_stale_generation` | Text-layer extraction rejects stale document generations |
 
-All smoke tests pass against PDFium chromium/7920. Without the env var, every test
+All smoke tests pass against PDFium chromium/8206. Without the env var, every test
 prints a skip notice and exits 0, so `cargo test` stays green on machines
 without PDFium.
 

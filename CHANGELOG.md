@@ -7,6 +7,15 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Security
+
+- **The bundled PDF engine (PDFium) is updated from `chromium/7920` to `chromium/8206`. Please update.** The old build lacked
+  security fixes published after it, among them CVE-2026-121113: a crafted PDF could corrupt memory while a page was drawn. The app
+  does not sandbox PDFium. The update also carries the fixes for CVE-2026-121179, CVE-2026-147964 and CVE-2026-147995, which, as far
+  as we can tell, this app cannot reach.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added

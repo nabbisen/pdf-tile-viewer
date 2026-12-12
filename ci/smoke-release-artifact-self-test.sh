@@ -79,7 +79,7 @@ make_third_party() {
     local root="$1"
     {
         echo "PDF Tile Viewer — third-party licences: Rust crates"
-        echo "PDFium chromium/7920 (bundled PDF rendering library)"
+        echo "PDFium chromium/8206 (bundled PDF rendering library)"
         head -c 250000 /dev/zero | tr '\0' 'x'
     } > "${root}/THIRD-PARTY-LICENSES.txt"
 }

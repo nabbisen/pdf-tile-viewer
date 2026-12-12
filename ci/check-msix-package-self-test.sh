@@ -18,7 +18,7 @@ echo dummy > "${WORK}/pdf-tile-viewer.exe"
 echo dummy > "${WORK}/pdfium.dll"
 {
     echo "third-party licences: Rust crates"
-    echo "PDFium chromium/7920"
+    echo "PDFium chromium/8206"
     head -c 250000 /dev/zero | tr '\0' 'x'
 } > "${WORK}/licences.txt"
 bash "${SCRIPT_DIR}/stage-msix.sh" "${WORK}/pdf-tile-viewer.exe" "${WORK}/pdfium.dll" "${WORK}/base/root" "${WORK}/licences.txt" > /dev/null

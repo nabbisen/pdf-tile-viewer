@@ -47,7 +47,7 @@ separately. Extract the full archive and keep `bin/` and `resources/`
 together in the same directory.
 
 Source builds use the binary fetched by `ci/fetch-pdfium.sh` (currently
-chromium/7920) or an explicit `PDF_TILE_VIEWER_PDFIUM_DIR`.
+chromium/8206) or an explicit `PDF_TILE_VIEWER_PDFIUM_DIR`.
 
 **What should I do if the app says the PDF engine is unavailable?**
 

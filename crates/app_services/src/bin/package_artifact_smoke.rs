@@ -312,7 +312,7 @@ mod tests {
     }
 
     fn big_text() -> String {
-        let mut text = String::from("third-party licences: Rust crates\nPDFium chromium/7920\n");
+        let mut text = String::from("third-party licences: Rust crates\nPDFium chromium/8206\n");
         text.push_str(&"x".repeat(THIRD_PARTY_LICENSES_MIN_BYTES as usize));
         text
     }

@@ -31,7 +31,7 @@ env:
   CARGO_TERM_COLOR: always
   # Pinned so smoke tests are reproducible; the archive hash is pinned in
   # ci/pdfium-checksums.txt (RFC 003 §10, RFC 036 §5.1).
-  PDFIUM_RELEASE_TAG: chromium/7920
+  PDFIUM_RELEASE_TAG: chromium/8206
 
 jobs:
   fmt:

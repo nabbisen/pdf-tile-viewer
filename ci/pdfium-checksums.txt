@@ -1,8 +1,8 @@
 # SHA-256 of the pinned PDFium release assets (RFC 036 § 5.1). Format: sha256, two spaces, release tag, two spaces, asset name.
 # Verified by ci/verify-sha256.sh before any extraction. Bump procedure: docs/src/contributors/dev.md.
-# chromium/7920 values: two independent downloads identical and equal to the GitHub release-asset digest (2026-10-24).
-49ab3afbd4e6c1e284b5f2898129c8bb8a10fd785c1c5392c8c1fc70242f9ced  chromium/7920  pdfium-linux-x64.tgz
-00551476a77fbc1a31c37573eadc9b63f1c366f65ad727539326927da083bb4d  chromium/7920  pdfium-linux-arm64.tgz
-bf25149815b34b00042f48a886653d469c817529dd9cccabb4b509b6465a9526  chromium/7920  pdfium-win-x64.tgz
-c032aa59be58b0f12e41e76a8ef707e347b9841b0426446f646b2568d350ec4f  chromium/7920  pdfium-mac-arm64.tgz
-0c78b8d55a4c97e02c9bb516997253cb972739373009cf29554c959a2f6b194a  chromium/7920  pdfium-mac-x64.tgz
+# chromium/8206 values: two independent downloads identical and equal to the GitHub release-asset digest (2026-12-12).
+d9a0530e58ba813240eb699ad47c1c699e4dd6f967941b4a76ca1e9e61f38d89  chromium/8206  pdfium-linux-x64.tgz
+f45c3e58b3d1a478533ac19fd8a508e19c6bb847a98de6b320c0e51b14628971  chromium/8206  pdfium-linux-arm64.tgz
+6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489  chromium/8206  pdfium-win-x64.tgz
+ff8b91a67548f723170700a4b6ca68d4facf40c12996b503f33b7a8b440fbc45  chromium/8206  pdfium-mac-arm64.tgz
+db2e919b147fb3135ee7a8c4ee6266facf0639c29c15f4b057b13d57a0101122  chromium/8206  pdfium-mac-x64.tgz

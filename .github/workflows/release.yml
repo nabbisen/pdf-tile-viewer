@@ -45,7 +45,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  PDFIUM_RELEASE_TAG: chromium/7920
+  PDFIUM_RELEASE_TAG: chromium/8206
 
 jobs:
   verify-tag:
