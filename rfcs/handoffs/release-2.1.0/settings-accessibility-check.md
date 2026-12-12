@@ -187,3 +187,5 @@ speech quality.
   the steps of Step 3b; first failure = abort and report; `gs_cleanup` at the end, `.git-exclude/tmp/` left with the entries it had. The
   owner keeps hands off keyboard and mouse while the window is open. Report under "Stage 3" in the same report file.
 
+- **Closed.** Stage 3 is reviewed and accepted: Cancel and Reset carry the reset question as their description
+  (`.git-exclude/reviewed/release-2.1.0-settings-a11y-stage2-review-2026-12-12.md`, "Stage 3 review"). Nothing further for the dev team.
