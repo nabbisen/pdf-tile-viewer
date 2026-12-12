@@ -239,3 +239,18 @@ tile has its image), then the RSS reading; no anomaly.
   is the render backlog of F14.
 - **Decision for 2.0.2 (owner, approved 2026-10-25):** ship as is. User-facing wording stays "reduced memory
   growth", with the measured image-heavy figure stated as a measurement, not a guarantee.
+
+### 9.2 First Windows (WebView2) measurement (2026-12-12, owner, 2.1.0 candidate on a Windows VM)
+
+Private working set of the app and its WebView2 processes (8 processes at every reading); rendering, retention and engine code are
+unchanged since 2.0.2.
+
+| document | before opening | after pass 1 | after pass 2 |
+|---|---:|---:|---:|
+| text-1000 | 52 MB | 311 MB | 358 MB (+15 %) |
+| image-100 | 64 MB | 460 MB | 520 MB (+13 %) |
+
+The second pass adds more than the 10 % that § 7 used as the plateau mark on Linux. Two passes cannot tell a level that is being
+approached from growth that continues; that has not been measured on Windows. The figures are not comparable with the Linux ones
+above (another engine, another memory counter, another window size). The claim made to users stays "growth is reduced", not
+"bounded". Follow-up belongs with the render-pipeline work (RFC-FUTURE F14): a Windows reading over more passes.
