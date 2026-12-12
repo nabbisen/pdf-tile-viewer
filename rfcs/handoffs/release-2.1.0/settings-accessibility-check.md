@@ -163,3 +163,13 @@ speech quality.
 - **GO 1b** (Stage 1b: Step 0b, no window). Stage 1 is reviewed and accepted
   (`.git-exclude/reviewed/release-2.1.0-settings-a11y-stage1-review-2026-12-12.md`). Do Step 0b, report under "Stage 1b", and stop.
   The window sessions wait for "GO 2".
+- **GO 2** (Stage 2: Steps 2 and 3, the window sessions). Stage 1b is reviewed and accepted
+  (`.git-exclude/reviewed/release-2.1.0-settings-a11y-stage1-review-2026-12-12.md`, section "Stage 1b review"). Before the first window:
+  (1) make `tests/test_atspi.py` remove the temp files it creates (it leaves three `tmp*.txt` in `TMPDIR` per run; line ~66,
+  `delete=False`), and run `tests/run.sh` again with `TMPDIR` and `FIXTURES_BUILD_TMP` inside `.git-exclude/tmp/`; leave that folder with
+  the entries it had. (2) Record the commit (the head of `main`) and build that commit's release binary. Then run the two sessions
+  (English, then Japanese; one app instance at a time; the quiet gate stays on; first failure = abort and report) and Step 3 only
+  if its conditions hold. **The owner keeps hands off keyboard and mouse while a session runs.** Report under "Stage 2" in the same
+  report file; remove every `xdg-*` folder, log and build scratch you made under `.git-exclude/tmp/` at the end (`gs_cleanup`), keeping
+  the evidence only in the report folder.
+
