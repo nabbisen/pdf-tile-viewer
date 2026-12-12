@@ -62,3 +62,24 @@ paste a manifest-like block.
 
 Findings go into RFC 048 § 4.1 and § 5. The next Flathub steps (licence notices, CI builder run, screen reader in the sandbox) wait for
 the owner's manifest. Nothing is released from this handoff.
+
+## Second build (E2b), after the first stopped in `gn`
+
+The stop was right and the cause is read from the file (`.git-exclude/review-request/048-e2/gn-cipd-facts.txt`): `gn` at `98f6dd2b` fetches a
+hermetic Clang through CIPD unless `CXX` is set, and CIPD is not in the SDK. E1's recipe said `unset CC CXX LD` for the `gn` step; that
+was right for the old `gn` and is now what breaks. One change is forced, nothing else.
+
+- Reuse the fetched sources in `.git-exclude/tmp/pdfium-e2/` if they are still there, otherwise fetch them again at the revisions in
+  `fetch.log` and check each. Same work folder rule, same cleanup at the end. Same presence checks.
+- **`gn` step:** `unset CC LD AR NM`, then `export CXX=clang++` (the llvm22 `bin` is on `PATH` there; print `command -v clang++` and
+  `clang++ --version`). Run `python3 build/gen.py`. Print the `cxx =`, `ld =` and `ar =` lines of `gn/out/build.ninja`. Do not set
+  anything else for this step. If `gen.py` now stops somewhere else, that is the answer.
+- **PDFium step:** exactly as `build-e2.sh` has it (saved environment restored, `CC=gcc`, `CXX=g++`, `AR`/`NM` absolute, the four
+  `BUILD_*`, `gn-args-3.txt` unchanged). Before it, place the two new sources the 8206 `DEPS` names, at their revisions, where
+  `DEPS` puts them (`third_party/dragonbox/src`, `third_party/highway/src`; read the paths from `DEPS`). Use PDFium's own copy of both,
+  as its `BUILD.gn` files do; do not try the SDK's highway headers instead. If either fails to build, that is the answer.
+- Nothing else changes: no flags, no extra arguments, no workaround for any other failure. One build; the first failure is the answer.
+- If it builds: questions 2 and 4 of this handoff as written (the 8206 prebuilt is the comparison). Question 3 is answered; do not
+  repeat it.
+- Report: replace `.git-exclude/review-request/048-e2/README.md`; keep this report as `README-build-1.md`. The same list of changes from the
+  E1 recipe (now: `CXX` for `gn`, the two sources).
