@@ -89,3 +89,9 @@ were confirmed; the comparison table; the licence differences; anything that sur
 
 *Prepare release* (2.1.1), build-only and Store runs, readiness including the engine check in `release-qa.md`. The tag waits for the
 owner's own go-ahead.
+
+## Gate log (architect)
+
+- 2026-12-12: report reviewed and **accepted**. The step 4 stop was right: "any GPL text" was written too broadly. The notice is ICU's
+  appendix for build scripts (`pkg.m4`, `config.guess`, Autoconf exception), not code in the library, identical in 7920 and already
+  shipped in 2.1.0. The architect committed the bump from the working tree. Nothing further for the dev team.

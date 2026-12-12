@@ -351,6 +351,9 @@ Bump procedure (one commit; tag and hashes change together):
    --jq '.assets[] | "\(.name) \(.digest)"'`). If the sources disagree, stop.
 3. Add the lines to `ci/pdfium-checksums.txt`; run `bash ci/verify-sha256-self-test.sh`
    and `bash ci/fetch-pdfium.sh`, then the smoke tests.
+4. Compare the old and new archives' licence files (`LICENSE`, `licenses/`). A new or changed GPL, LGPL or AGPL notice stops the bump
+   until the maintainer or the architect has read it and recorded what it covers. A notice for build scripts that are not compiled into
+   the library (for example ICU's `pkg.m4` and `config.guess`, with the Autoconf exception) is not a violation of the licence policy.
 
 ### Third-party licences file
 
