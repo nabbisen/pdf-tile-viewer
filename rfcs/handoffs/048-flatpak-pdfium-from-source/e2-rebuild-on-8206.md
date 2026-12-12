@@ -1,0 +1,64 @@
+# RFC 048 — E2: the same source build on PDFium 8206, the whole workspace on Rust 1.98, and where the render difference is
+
+Owner-approved 2026-12-12 as the first Flathub step. No window, no product change, no commit, no push. Governing: RFC 048 (§ 4.1 is the
+recipe that worked on 7920; its "Note, 2026-12-12" is why this exists).
+
+**Do not write a Flatpak or Flathub manifest, or anything shaped like one** (RFC 048 § 3: the manifest is the owner's alone). Plain shell
+commands are the method, as in E1.
+
+## Rules
+
+- No installs: check presence only (`org.freedesktop.Sdk//26.08`, `org.freedesktop.Sdk.Extension.llvm22//26.08`,
+  `org.freedesktop.Sdk.Extension.rust-stable//26.08`; `flatpak --user info …`). If one is missing, stop and report which.
+- Files stay inside the project. The only work folder is `.git-exclude/tmp/pdfium-e2/` (all sources, builds, logs and throw-away
+  programs), removed at the end; the report and its raw outputs go to `.git-exclude/review-request/048-e2/`. `.git-exclude/tmp/` must be back
+  to its entries from before when you finish (record them first).
+- One build. The first failure is the answer: no flag trying. If a command is refused by the permission check, stop and report it.
+- Reuse the recipe that passed, **verbatim**: scripts and arguments in `.git-exclude/review-request/048-e1/` (`build4.sh`, `gn-args-3.txt`,
+  `README.md`). Change only what the new branch forces, and list every such change with the reason.
+
+## Questions
+
+**1. Does `chromium/8206` build from source as `7920` did?**
+Take the branch from `ci/fetch-pdfium.sh` (now `chromium/8206`) and the revisions in **its** `DEPS` (`build_revision`, `abseil_revision`,
+`simdutf_revision`, `fast_float_revision`, `dragonbox`/`highway` if present, `gn_version`). Show the new revisions next to the old ones. Same
+arguments (V8 and XFA off, `is_clang=false`, the unbundle toolchain with `CC`/`CXX`/`AR`/`NM`/`BUILD_*`). Note any new third-party
+directory the branch needs that the runtime does not provide. If `gn` at the new revision no longer builds with the llvm22 Clang, that is
+the answer.
+
+**2. Do the engine tests pass against it?**
+`PDF_TILE_VIEWER_PDFIUM_DIR=<built dir> cargo test -p pdf_engine --test smoke --test oracle`, inside the SDK with the rust-stable extension,
+as in E1. Quote the `LD_DEBUG=files` line that loads `libpdfium.so` from the built directory, the number of tests, and that no `SKIP:` line
+appears. List `NEEDED` and `RUNPATH`; name every entry that is neither in the runtime nor in `out/Release`.
+
+**3. The whole workspace on Rust 1.98.** (`rust-toolchain.toml` pins 1.99.1; the SDK's extension has 1.98.0; ignore the pin for this run
+by using the SDK's `cargo` directly.)
+Run `cargo check --workspace --locked` and `cargo test --workspace --locked --no-run` in the SDK with the extension. The `app` crate
+needs WebKitGTK and GTK development files, which the Freedesktop SDK may not have. If it stops for that reason, **that is the answer
+for `app`**: report the missing library and then run the same two commands for `-p domain -p app_services -p pdf_engine -p packaging`
+separately. Do not install or vendor anything. Say which crates compile and test on 1.98, and quote any error that is about the
+compiler version (an unstable feature, a `rust-version`, a changed lint) rather than a missing library.
+
+**4. Where does the render difference come from?** (E1: page 1 at 1000 px differed from the prebuilt in every fixture, 0.18 to 0.56 % of pixels,
+largest channel difference 27 to 86 of 255; never looked at.)
+Compare **the same branch**: the 8206 source build against the 8206 prebuilt (`ci/.pdfium`, `bash ci/fetch-pdfium.sh`; 2.1.1 showed 7920 and
+8206 prebuilt render identically, so that is the baseline). Use the page-by-page program of `.git-exclude/review-request/release-2.1.1-pdfium/`
+(`step3-compare-program.rs`, reused; not committed) on the 13 fixtures of `crates/pdf_engine/tests/fixtures/`. Then, for the three
+fixtures with the largest differences:
+- write a difference image (differing pixels marked, the rest dimmed) and **look at it**: say in words where the differing pixels are;
+- compute the share of differing pixels that lie within 1 pixel of an edge of the prebuilt rendering (a text or line edge), and within
+  2 pixels. A difference that is almost entirely edge pixels is a rasteriser or FreeType difference; one that is not needs a named cause;
+- say whether the extracted text, the positions and the page sizes are identical (they were not part of the E1 comparison).
+Verdict in one of three words, with the evidence: **edges only** (anti-aliasing), **content** (something missing, moved or wrong), or
+**unclear**. **Stop and report at once** for "content".
+
+## Report
+
+`.git-exclude/review-request/048-e2/README.md`: answers 1–4 in order; revisions old and new; every change from the E1 recipe and its
+reason; tool versions (GCC, gn, Clang, Rust, SDK); raw logs next to it; the difference images for question 4 (three, small). Do not
+paste a manifest-like block.
+
+## After review (architect)
+
+Findings go into RFC 048 § 4.1 and § 5. The next Flathub steps (licence notices, CI builder run, screen reader in the sandbox) wait for
+the owner's manifest. Nothing is released from this handoff.
