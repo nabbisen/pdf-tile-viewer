@@ -224,3 +224,5 @@ the dev team made no tag, release, commit or run.
   Windows (VM) in English and Japanese; Linux archive worked on Arch in English and Japanese (B3 done: the CHANGELOG libxdo note now
   says "Confirmed on Arch Linux", C3 done); macOS not tested (no Mac). Still open: B6 (Orca, Settings dialog) and the Windows
   memory check; then the readiness report and the architect's cut.
+- **Closed.** 2.1.0 is released: tag `2.1.0` on `b0eaa82`, tagged and published by the architect as the owner delegated and
+  authorised. Release run 48942651100 and the automatic Store run 48943816817 succeeded. The Store upload is the owner's.
