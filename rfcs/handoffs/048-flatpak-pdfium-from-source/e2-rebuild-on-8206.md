@@ -101,3 +101,21 @@ not fetch. Same kind of obstacle as `gn` itself: a helper tool that the branch n
   argument, a failure in highway or dragonbox, a test failure. Do not change a flag to get past those.
 - A Python 3.14 against 3.11.9 difference in a build script is also an answer (quote it), not something to patch.
 - Then questions 2 and 4 as written, if a library comes out. Replace the report; keep this one as `README-build-2.md`.
+
+## Fourth build (E2d), after the third stopped on a missing git source
+
+The stop was right. `core/fxcodec/BUILD.gn` at 8206 depends on `//third_party/libjpeg_turbo:libjpeg_headers`, a **git** dependency
+(`jpeg_turbo_revision` `640f254ad0fa03f6b1f29f89b7dd9366f2f6e533`), so the CIPD rule did not apply. The architect compared the `DEPS` files and
+the `//third_party/` references of `core/fxcodec/BUILD.gn`, `BUILD.gn` and `third_party/BUILD.gn` of both branches on PDFium's repository: this
+is the **only** new reference to a source tree there. It is listed as a new need, like `dragonbox` and `highway`.
+
+- Reuse the tree and `gn`, or redo the steps of E2c. Add `third_party/libjpeg_turbo` at `640f254a…`, checked out where `DEPS` puts it.
+  Nothing else is added. All other rules and arguments of E2c stay, including the rule about CIPD tools and the rule that anything else is the answer.
+- **Before building, record** (no gate): `JPEG_LIB_VERSION` and `LIBJPEG_TURBO_VERSION_NUMBER` from that source's `jconfig.h`/`jpeglib.h`
+  and from the SDK's `/usr/include` headers and its `libjpeg.so` (the runtime has 3.2.0). PDFium will be compiled against the first and
+  linked to the second library. If the numbers differ, say so in the report and go on; do not change anything because of it.
+- If a library comes out: besides questions 2 and 4, **run the six throw-away JPEG and font PDFs of the 2.1.1 comparison**
+  (`.git-exclude/review-request/release-2.1.1-pdfium/step3-make-extra-pdfs.py` recreates them if the files are gone; same method as there),
+  including the cut-off JPEG: old prebuilt, 8206 prebuilt and the source build, records and pixels. A crash, a different error or a
+  different page count on a JPEG file is a finding to report at once.
+- Replace the report; keep this one as `README-build-3.md`.
