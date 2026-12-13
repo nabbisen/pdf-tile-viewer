@@ -110,3 +110,5 @@ read list of this session, and hashing them is reading them. You were right not 
 ## Gate line (continued)
 
 - 2026-12-13: B1 accepted. **B2a may start (no window on the owner's display), on the 2.1.1 build** (`45dfb04`). B2b: not authorised.
+- 2.2.0 start: **B2a done and accepted** (verdict "partly": the stack works with the real app; no active window in this setup, no keys).
+  B2b is not needed for what B2a answered and stays unauthorised. Nothing further for the dev team in this handoff.
