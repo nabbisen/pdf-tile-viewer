@@ -85,6 +85,7 @@ fn no_key_opens_settings_and_no_base_shortcut_fires_with_the_dialog_open() {
             | ShortcutAction::ZoomNext
             | ShortcutAction::ZoomFirst
             | ShortcutAction::ZoomLast
+            | ShortcutAction::Scroll(_)
             | ShortcutAction::Dismiss(_) => true,
         }
     }
@@ -95,6 +96,8 @@ fn no_key_opens_settings_and_no_base_shortcut_fires_with_the_dialog_open() {
         KeyDescriptor::Escape,
         KeyDescriptor::ArrowLeft,
         KeyDescriptor::ArrowRight,
+        KeyDescriptor::ArrowUp,
+        KeyDescriptor::ArrowDown,
         KeyDescriptor::PageUp,
         KeyDescriptor::PageDown,
         KeyDescriptor::Home,

@@ -22,7 +22,7 @@ fn r(top_layer: Layer, zen: bool, key: KeyDescriptor) -> Option<ShortcutAction> 
 /// Every key the matrix tests cover.
 fn keys() -> Vec<KeyDescriptor> {
     let mut keys = vec![
-        Escape, ArrowLeft, ArrowRight, PageUp, PageDown, Home, End, Other,
+        Escape, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, PageUp, PageDown, Home, End, Other,
     ];
     keys.extend("zZ+=-0aq1 ".chars().map(Character));
     keys
@@ -49,6 +49,94 @@ fn base_shortcuts_resolve_in_base_search_and_outline() {
             assert_eq!(r(layer, zen, Character('-')), Some(A::ScaleDown));
             assert_eq!(r(layer, zen, Character('0')), Some(A::ResetScale));
         }
+    }
+}
+
+/// The scrolling keys and what they do in the base-like layers (RFC 042 § 5.1).
+const SCROLL_KEYS: [(KeyDescriptor, ScrollStep); 8] = [
+    (PageDown, ScrollStep::PageDown),
+    (PageUp, ScrollStep::PageUp),
+    (Home, ScrollStep::Top),
+    (End, ScrollStep::Bottom),
+    (ArrowDown, ScrollStep::LineDown),
+    (ArrowUp, ScrollStep::LineUp),
+    (ArrowRight, ScrollStep::LineRight),
+    (ArrowLeft, ScrollStep::LineLeft),
+];
+
+#[test]
+fn scrolling_keys_resolve_in_base_search_and_outline_with_and_without_zen() {
+    for layer in [Layer::Base, Layer::Search, Layer::Outline] {
+        for zen in [false, true] {
+            for (key, step) in SCROLL_KEYS {
+                assert_eq!(
+                    r(layer, zen, key),
+                    Some(A::Scroll(step)),
+                    "{layer:?} zen={zen} {key:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn scrolling_resolves_only_in_the_base_like_layers() {
+    for layer in ALL_LAYERS {
+        for zen in [false, true] {
+            for key in keys() {
+                let scrolls = matches!(r(layer, zen, key), Some(A::Scroll(_)));
+                let expected = matches!(layer, Layer::Base | Layer::Search | Layer::Outline)
+                    && SCROLL_KEYS.iter().any(|(k, _)| *k == key);
+                assert_eq!(scrolls, expected, "{layer:?} zen={zen} {key:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_new_arrow_keys_mean_nothing_in_the_zoom_layer_and_in_dialogs() {
+    for zen in [false, true] {
+        for layer in [Layer::Zoom, Layer::Dialog] {
+            assert_eq!(r(layer, zen, ArrowUp), None, "{layer:?} zen={zen}");
+            assert_eq!(r(layer, zen, ArrowDown), None, "{layer:?} zen={zen}");
+        }
+    }
+}
+
+#[test]
+fn the_zoom_and_dialog_rows_are_unchanged() {
+    // Exactly the table of 2.1.1: every key of every context, spelled out.
+    for zen in [false, true] {
+        for key in keys() {
+            let zoom = match key {
+                Escape => Some(A::Dismiss(D::Zoom)),
+                ArrowLeft | PageUp => Some(A::ZoomPrev),
+                ArrowRight | PageDown => Some(A::ZoomNext),
+                Home => Some(A::ZoomFirst),
+                End => Some(A::ZoomLast),
+                Character('+' | '=') => Some(A::ZoomScaleUp),
+                Character('-') => Some(A::ZoomScaleDown),
+                _ => None,
+            };
+            assert_eq!(r(Layer::Zoom, zen, key), zoom, "zoom zen={zen} {key:?}");
+            let dialog = (key == Escape).then_some(A::Dismiss(D::Dialog));
+            assert_eq!(
+                r(Layer::Dialog, zen, key),
+                dialog,
+                "dialog zen={zen} {key:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn is_scroll_key_is_true_for_exactly_the_scrolling_keys() {
+    for key in keys() {
+        assert_eq!(
+            is_scroll_key(&key),
+            SCROLL_KEYS.iter().any(|(k, _)| *k == key),
+            "{key:?}"
+        );
     }
 }
 
@@ -200,6 +288,81 @@ struct Row {
 }
 
 const DOCUMENTED: &[Row] = &[
+    Row {
+        section: "Scrolling",
+        label: "`PageDown` / `PageUp`",
+        probes: &[
+            (
+                Layer::Base,
+                false,
+                PageDown,
+                A::Scroll(ScrollStep::PageDown),
+            ),
+            (Layer::Base, true, PageDown, A::Scroll(ScrollStep::PageDown)),
+            (Layer::Outline, false, PageUp, A::Scroll(ScrollStep::PageUp)),
+            (Layer::Search, false, PageUp, A::Scroll(ScrollStep::PageUp)),
+        ],
+    },
+    Row {
+        section: "Scrolling",
+        label: "`Home` / `End`",
+        probes: &[
+            (Layer::Base, false, Home, A::Scroll(ScrollStep::Top)),
+            (Layer::Base, true, End, A::Scroll(ScrollStep::Bottom)),
+            (Layer::Outline, false, Home, A::Scroll(ScrollStep::Top)),
+            (Layer::Search, false, End, A::Scroll(ScrollStep::Bottom)),
+        ],
+    },
+    Row {
+        section: "Scrolling",
+        label: "`↓` / `↑`",
+        probes: &[
+            (
+                Layer::Base,
+                false,
+                ArrowDown,
+                A::Scroll(ScrollStep::LineDown),
+            ),
+            (Layer::Base, true, ArrowUp, A::Scroll(ScrollStep::LineUp)),
+            (
+                Layer::Outline,
+                false,
+                ArrowDown,
+                A::Scroll(ScrollStep::LineDown),
+            ),
+            (Layer::Search, false, ArrowUp, A::Scroll(ScrollStep::LineUp)),
+        ],
+    },
+    Row {
+        section: "Scrolling",
+        label: "`→` / `←`",
+        probes: &[
+            (
+                Layer::Base,
+                false,
+                ArrowRight,
+                A::Scroll(ScrollStep::LineRight),
+            ),
+            (
+                Layer::Base,
+                true,
+                ArrowLeft,
+                A::Scroll(ScrollStep::LineLeft),
+            ),
+            (
+                Layer::Outline,
+                false,
+                ArrowRight,
+                A::Scroll(ScrollStep::LineRight),
+            ),
+            (
+                Layer::Search,
+                false,
+                ArrowLeft,
+                A::Scroll(ScrollStep::LineLeft),
+            ),
+        ],
+    },
     Row {
         section: "Tile grid",
         label: "`Z`",

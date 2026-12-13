@@ -9,6 +9,7 @@ pub mod geometry;
 pub mod layout;
 pub mod navigation;
 pub mod render;
+pub mod scrolling;
 pub mod search;
 pub mod settings;
 pub mod shortcuts;

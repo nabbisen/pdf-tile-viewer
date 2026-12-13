@@ -8,7 +8,7 @@
 
 use dioxus::prelude::*;
 
-use domain::shortcuts::KeyDescriptor;
+use domain::shortcuts::{KeyDescriptor, is_scroll_key};
 
 /// Pure core of [`key_descriptor`]. `command` is true when Ctrl, Alt or Meta is held: those
 /// combinations belong to the system or the web view, never to our shortcuts.
@@ -20,6 +20,8 @@ pub fn descriptor_from(key: &Key, command: bool) -> KeyDescriptor {
         Key::Escape => KeyDescriptor::Escape,
         Key::ArrowLeft => KeyDescriptor::ArrowLeft,
         Key::ArrowRight => KeyDescriptor::ArrowRight,
+        Key::ArrowUp => KeyDescriptor::ArrowUp,
+        Key::ArrowDown => KeyDescriptor::ArrowDown,
         Key::PageUp => KeyDescriptor::PageUp,
         Key::PageDown => KeyDescriptor::PageDown,
         Key::Home => KeyDescriptor::Home,
@@ -41,6 +43,27 @@ pub fn key_descriptor(event: &KeyboardData) -> KeyDescriptor {
         &event.key(),
         modifiers.ctrl() || modifiers.alt() || modifiers.meta(),
     )
+}
+
+/// The `onkeydown` of a panel that keeps the scrolling keys for itself (the outline, RFC 042 § 5.1):
+/// `PageUp`, `PageDown`, `Home`, `End` and the arrows stop here, so they do not also scroll the page
+/// grid. Everything else (`Escape`, `Z`, `+`, `Tab`…) still bubbles to the viewer, and nothing is
+/// prevented: the panel's own native keyboard behaviour stays. A test (`tests/own_scroll_keys.rs`)
+/// fails when the outline panel is built without it.
+pub fn own_scroll_keys() -> impl FnMut(Event<KeyboardData>) + 'static {
+    move |event: Event<KeyboardData>| {
+        let modifiers = event.modifiers();
+        let command = modifiers.ctrl() || modifiers.alt() || modifiers.meta();
+        if is_scrolling_key(&event.key(), command) {
+            event.stop_propagation();
+        }
+    }
+}
+
+/// Pure core of [`own_scroll_keys`]: whether this key is one of the grid's scrolling keys. With
+/// Ctrl, Alt or Meta held it is not (those are the system's, and the viewer ignores them too).
+pub fn is_scrolling_key(key: &Key, command: bool) -> bool {
+    is_scroll_key(&descriptor_from(key, command))
 }
 
 /// What an editable field does with a key (pure; see [`editable_field_keys`]).

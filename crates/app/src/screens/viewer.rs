@@ -8,7 +8,11 @@ mod toolbar;
 use shortcuts::LayerFlags;
 use toolbar::ViewerToolbar;
 
+use std::rc::Rc;
+
 use dioxus::document::eval;
+use dioxus::html::geometry::PixelsVector2D;
+use dioxus::html::{MountedData, ScrollBehavior};
 use dioxus::prelude::*;
 
 use app_services::navigation_service::NavigationService;
@@ -20,9 +24,10 @@ use domain::document::PageIndex;
 use domain::layout::{
     LayoutGeneration, PagesPerRowMode, ScaleChange, TileLayoutInput, ViewerScale, compute_layout,
 };
+use domain::scrolling::{ScrollPoint, ScrollSize, scroll_target};
 use domain::search::{PageHighlightSet, PageSearchSummary};
 use domain::settings::{AppSettingsV1, DEFAULT_SCALE, PagesPerRowPreference};
-use domain::shortcuts::{Dismissal, ShortcutAction};
+use domain::shortcuts::{Dismissal, ScrollStep, ShortcutAction};
 
 use crate::components::modal;
 use crate::components::outline_panel::{OutlinePanel, OutlinePanelState};
@@ -89,6 +94,8 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     let search_state: Signal<SearchState> = use_signal(SearchState::default);
     let outline_state: Signal<OutlinePanelState> = use_signal(|| OutlinePanelState::Idle);
     let mut zoom_page: Signal<Option<PageIndex>> = use_signal(|| None);
+    // The scrolling element of the grid (`main#viewer-scroll`), kept for the scrolling keys (RFC 042).
+    let mut scroll_element: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
     let page_descriptors = session.pages.clone();
     let rs_for_search = render_service.clone();
 
@@ -239,6 +246,13 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         ShortcutAction::Dismiss(Dismissal::Zen) => zen_mode.set(false),
         // Escape never leaves the document (RFC 033 § 12): Back is the way to the dashboard.
         ShortcutAction::Dismiss(Dismissal::NothingToDismiss) => {}
+        ShortcutAction::Scroll(step) => {
+            // Read in its own statement: no guard may be alive while the scroll task runs.
+            let element = scroll_element.peek().clone();
+            if let Some(element) = element {
+                spawn(scroll_grid(element, step));
+            }
+        }
         // zoom-layer actions belong to the zoom overlay, which never lets them reach this handler
         ShortcutAction::ZoomScaleUp
         | ShortcutAction::ZoomScaleDown
@@ -290,6 +304,9 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                     LayerFlags { zoom_open, search_open, outline_open },
                     zen,
                 ) {
+                    // The key is ours: the web view must not also act on it (it would scroll a
+                    // second time). Keys without an action are left alone.
+                    evt.prevent_default();
                     dispatch(action);
                 }
             },
@@ -344,6 +361,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                 main {
                     id: "viewer-scroll",
                     class: "tile-grid-scroll",
+                    onmounted: move |evt: Event<MountedData>| scroll_element.set(Some(evt.data())),
                     onscroll: move |evt: Event<ScrollData>| {
                         scroll_y.set(evt.scroll_top() as f32);
                         // Re-trigger render scheduling for newly visible pages.
@@ -414,6 +432,40 @@ fn displayed_columns(layout: &domain::layout::TileLayout) -> usize {
         .map(|row| row.tile_indices.len())
         .max()
         .unwrap_or(1)
+}
+
+/// Scroll the grid for a scrolling key (RFC 042 § 5.1): read the offset and the sizes, let the
+/// domain compute the target, jump there at once (no animation, so a held key stays smooth). If the
+/// web view cannot answer, nothing happens.
+async fn scroll_grid(element: Rc<MountedData>, step: ScrollStep) {
+    let (Ok(offset), Ok(content), Ok(view)) = (
+        element.get_scroll_offset().await,
+        element.get_scroll_size().await,
+        element.get_client_rect().await,
+    ) else {
+        return;
+    };
+    let target = scroll_target(
+        step,
+        ScrollPoint {
+            x: offset.x as f32,
+            y: offset.y as f32,
+        },
+        ScrollSize {
+            width: view.size.width as f32,
+            height: view.size.height as f32,
+        },
+        ScrollSize {
+            width: content.width as f32,
+            height: content.height as f32,
+        },
+    );
+    let _ = element
+        .scroll(
+            PixelsVector2D::new(f64::from(target.x), f64::from(target.y)),
+            ScrollBehavior::Instant,
+        )
+        .await;
 }
 
 fn scroll_tile_into_view(idx: PageIndex) {

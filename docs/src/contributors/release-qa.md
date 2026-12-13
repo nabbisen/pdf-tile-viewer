@@ -62,6 +62,14 @@ must not close or freeze at any step.
 - [ ] `Escape` with a document open and nothing else open (no panel, no zen mode, no overlay, no dialog) does nothing: the document stays open and unchanged. **Back** returns to the dashboard.
 - [ ] Typing `z`, `0`, `-`, `+`, `=` in the search box types the characters without zen or scale changes.
 - [ ] Same for the jump-to-page input and the columns input.
+- [ ] `PageDown` scrolls the grid down by one window height minus a tenth (the last tenth of the old view is the first tenth of the new one); `PageUp` does the reverse. Check on a 100-page and a 1000-page document.
+- [ ] `Home` goes to the very top, `End` to the very bottom of the grid.
+- [ ] `↓` / `↑` scroll by a small fixed step (80 pixels); holding the key scrolls on smoothly.
+- [ ] `→` / `←` scroll sideways only when the grid is wider than the window (e.g. a large scale); with a grid that fits they do nothing.
+- [ ] The five scrolling keys work with the toolbar focused, in zen mode, and with the search panel open and focus on its buttons (not in its field). In the search field and in the other fields they move the cursor and the grid stays still.
+- [ ] With the outline panel focused, the arrow, `Home`, `End`, `PageUp` and `PageDown` keys do not scroll the grid.
+- [ ] With the zoom overlay or a dialog open, the grid behind does not scroll.
+- [ ] `Ctrl + ↓`, `Alt + ↓` and the like do not scroll the grid (left to the system).
 
 ## 4. Pages per row, page numbers, jump
 

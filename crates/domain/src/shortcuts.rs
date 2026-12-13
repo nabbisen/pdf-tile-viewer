@@ -43,6 +43,8 @@ pub enum KeyDescriptor {
     Escape,
     ArrowLeft,
     ArrowRight,
+    ArrowUp,
+    ArrowDown,
     PageUp,
     PageDown,
     Home,
@@ -63,6 +65,28 @@ pub enum Dismissal {
     NothingToDismiss,
 }
 
+/// How a scrolling key moves the page grid (RFC 042 § 5.1). The sizes are the app's business: see
+/// [`crate::scrolling::scroll_target`], which turns a step into a position.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScrollStep {
+    /// One viewport height minus the overlap, up.
+    PageUp,
+    /// One viewport height minus the overlap, down.
+    PageDown,
+    /// To the very top.
+    Top,
+    /// To the very bottom.
+    Bottom,
+    /// One fixed step up.
+    LineUp,
+    /// One fixed step down.
+    LineDown,
+    /// One fixed step to the left.
+    LineLeft,
+    /// One fixed step to the right.
+    LineRight,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShortcutAction {
     ToggleZen,
@@ -76,6 +100,8 @@ pub enum ShortcutAction {
     ZoomFirst,
     ZoomLast,
     Dismiss(Dismissal),
+    /// Scroll the page grid (base, outline and search layers only; RFC 042 § 5.1).
+    Scroll(ScrollStep),
 }
 
 /// Resolve `key` in `ctx`.
@@ -101,6 +127,14 @@ pub fn resolve(ctx: ShortcutContext, key: &KeyDescriptor) -> Option<ShortcutActi
             Character('+' | '=') => Some(ScaleUp),
             Character('-') => Some(ScaleDown),
             Character('0') => Some(ResetScale),
+            PageDown => Some(Scroll(ScrollStep::PageDown)),
+            PageUp => Some(Scroll(ScrollStep::PageUp)),
+            Home => Some(Scroll(ScrollStep::Top)),
+            End => Some(Scroll(ScrollStep::Bottom)),
+            ArrowDown => Some(Scroll(ScrollStep::LineDown)),
+            ArrowUp => Some(Scroll(ScrollStep::LineUp)),
+            ArrowRight => Some(Scroll(ScrollStep::LineRight)),
+            ArrowLeft => Some(Scroll(ScrollStep::LineLeft)),
             Escape => Some(Dismiss(match layer {
                 Layer::Search => Dismissal::Search,
                 Layer::Outline => Dismissal::Outline,
@@ -110,6 +144,16 @@ pub fn resolve(ctx: ShortcutContext, key: &KeyDescriptor) -> Option<ShortcutActi
             _ => None,
         },
     }
+}
+
+/// Whether `key` scrolls the page grid in the base layers (RFC 042 § 5.1). A panel that has its own
+/// use for these keys (the outline) stops exactly these from reaching the viewer.
+pub fn is_scroll_key(key: &KeyDescriptor) -> bool {
+    let ctx = ShortcutContext {
+        top_layer: Layer::Base,
+        zen: false,
+    };
+    matches!(resolve(ctx, key), Some(ShortcutAction::Scroll(_)))
 }
 
 #[cfg(test)]

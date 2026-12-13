@@ -41,6 +41,55 @@ fn plain_keys_map_to_descriptors() {
 }
 
 #[test]
+fn the_vertical_arrows_map_to_descriptors() {
+    assert_eq!(
+        descriptor_from(&Key::ArrowUp, false),
+        KeyDescriptor::ArrowUp
+    );
+    assert_eq!(
+        descriptor_from(&Key::ArrowDown, false),
+        KeyDescriptor::ArrowDown
+    );
+}
+
+#[test]
+fn arrows_and_paging_keys_with_ctrl_alt_or_meta_are_other() {
+    for key in [
+        Key::ArrowUp,
+        Key::ArrowDown,
+        Key::ArrowLeft,
+        Key::ArrowRight,
+        Key::PageUp,
+        Key::PageDown,
+        Key::Home,
+        Key::End,
+    ] {
+        assert_eq!(descriptor_from(&key, true), KeyDescriptor::Other, "{key:?}");
+        assert!(!is_scrolling_key(&key, true), "{key:?} with a modifier");
+        assert!(is_scrolling_key(&key, false), "{key:?}");
+    }
+}
+
+#[test]
+fn the_outline_panel_keeps_only_the_scrolling_keys() {
+    for key in [
+        Key::Escape,
+        Key::Tab,
+        Key::Enter,
+        Key::Backspace,
+        ch("z"),
+        ch("+"),
+        ch("0"),
+        ch(" "),
+    ] {
+        assert!(
+            !is_scrolling_key(&key, false),
+            "{key:?} must bubble to the viewer"
+        );
+    }
+}
+
+#[test]
 fn keys_with_ctrl_alt_or_meta_are_not_ours() {
     for key in [Key::Escape, Key::Home, ch("z"), ch("+"), ch("0")] {
         assert_eq!(descriptor_from(&key, true), KeyDescriptor::Other, "{key:?}");

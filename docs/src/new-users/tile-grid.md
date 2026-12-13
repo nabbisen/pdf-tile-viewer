@@ -4,6 +4,9 @@ When a PDF is open, all pages are rendered as a tile grid inside a scrollable
 container. You can see the whole document at once and navigate without reading
 linearly.
 
+Scroll with the mouse wheel or the touchpad, or with the keyboard: `PageDown` / `PageUp`, `Home` / `End` and the
+arrow keys (see [Keyboard Shortcuts](../intermediate/shortcuts.md)).
+
 ## Scaling
 
 | Method | Action |

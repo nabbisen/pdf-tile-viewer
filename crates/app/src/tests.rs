@@ -4,5 +4,6 @@
 mod accessibility_guards;
 mod editable_fields;
 mod i18n;
+mod own_scroll_keys;
 mod save_errors;
 pub(crate) mod source_scan;

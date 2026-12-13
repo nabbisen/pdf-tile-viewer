@@ -7,6 +7,17 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **The page grid scrolls with the keyboard.** `PageDown` and `PageUp` scroll by one window height (a tenth of it stays in view),
+  `Home` and `End` go to the top and the bottom, the arrow keys scroll by a small step (and sideways, when the grid is wider than the
+  window). Until now the grid could only be scrolled with a mouse or a touchpad. The keys do nothing while you type in a field, and
+  the zoom view and the dialogs keep the keys they had; the outline panel keeps its own arrow keys.
+
+---
+
 ## [2.1.1] - 2026-12-12
 
 ### Security

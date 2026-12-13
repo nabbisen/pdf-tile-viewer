@@ -8,6 +8,7 @@ use domain::document::PageIndex;
 use domain::navigation::{DocumentOutline, NavigationTarget, OutlineNode, OutlineTitle};
 
 use crate::i18n::{Locale, MessageKey, t};
+use crate::keys::own_scroll_keys;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum OutlinePanelState {
@@ -30,6 +31,8 @@ pub fn OutlinePanel(
     rsx! {
         aside {
             class: "outline-panel",
+            // The panel keeps the scrolling keys: they must not also scroll the page grid (RFC 042).
+            onkeydown: own_scroll_keys(),
             "aria-label": t(locale(), MessageKey::OutlinePanelLabel),
             div { class: "outline-header",
                 h2 { {t(locale(), MessageKey::OutlinePanelLabel)} }

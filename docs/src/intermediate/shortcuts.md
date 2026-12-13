@@ -16,6 +16,22 @@ open, only that layer reacts to keys; nothing reaches the tile grid underneath.
 | `0` | Reset the scale to the default (1.0) |
 | `Ctrl + Scroll` | Scale tile grid up / down |
 
+## Scrolling
+
+These keys scroll the tile grid, with the viewer, the toolbar or a panel focused (the search and outline
+panels are described below). They work in zen mode too.
+
+| Key | Action |
+|-----|--------|
+| `PageDown` / `PageUp` | Scroll down / up by one window height, minus a tenth that stays in view |
+| `Home` / `End` | Scroll to the very top / bottom |
+| `↓` / `↑` | Scroll down / up by 80 pixels |
+| `→` / `←` | Scroll right / left by 80 pixels (only when the grid is wider than the window) |
+
+The keys with `Ctrl`, `Alt` or `Cmd` held are left to the system. In the outline panel the arrow, `Home`, `End`,
+`PageUp` and `PageDown` keys stay with the panel and do not scroll the grid. In the search panel, outside the
+search field, they scroll the grid.
+
 ## Zoom overlay
 
 | Key | Action |
