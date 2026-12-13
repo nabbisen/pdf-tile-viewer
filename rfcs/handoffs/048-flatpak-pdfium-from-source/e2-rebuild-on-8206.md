@@ -119,3 +119,14 @@ is the **only** new reference to a source tree there. It is listed as a new need
   including the cut-off JPEG: old prebuilt, 8206 prebuilt and the source build, records and pixels. A crash, a different error or a
   different page count on a JPEG file is a finding to report at once.
 - Replace the report; keep this one as `README-build-3.md`.
+
+## Close (owner, 2026-12-13: stop the Flatpak build test for now)
+
+E2d is **not** resumed. The one remaining task for the dev team, with no build and no download:
+
+1. Remove exactly `.git-exclude/tmp/pdfium-e2/` and nothing else. Check that `.git-exclude/tmp/` has the six entries of
+   `.git-exclude/review-request/048-e2/tmp-before-4.txt`.
+2. Write `.git-exclude/review-request/048-e2/README.md` (a few lines): the folder is removed, the six entries are back, nothing installed,
+   committed or pushed. Keep the earlier reports and logs as they are.
+
+The findings so far are in RFC 048 § 4.2. The test is repeated when the owner has a manifest.

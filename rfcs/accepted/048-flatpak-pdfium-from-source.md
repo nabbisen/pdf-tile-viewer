@@ -34,6 +34,24 @@ Rendering, recorded and not gated (§ 4): page 1 at 1000 px differs from the pre
 
 Code compiled into the library from PDFium's `third_party/`: abseil (Apache-2.0), agg23, fast_float headers (MIT), and single headers of freetype (FTL), lcms and OpenJPEG. agg23's licence is in its `copying` file. The bundled `lcms2.h` is the runtime's version (2.19). The two defines it adds, `CMS_DONT_USE_FAST_FLOOR` and `CMS_NO_REGISTER_KEYWORD`, change no type and no function signature.
 
+## 4.2 E2: the same recipe on `chromium/8206` (2026-12-12/13), stopped by the owner
+
+Four build attempts, none reached ninja. Each stop was a need of the new branch that the 7920 recipe did not have (reports
+`.git-exclude/review-request/048-e2/README-build-1.md` to `-3.md`):
+
+1. `gn` (`gn_version` 2612) fetches a hermetic Clang through CIPD unless `CXX` is set: set `CXX=clang++` for the `gn` step instead of unsetting it.
+2. The branch's `.gn` names `//third_party/cpython3/host/bin/python3` (a CIPD package) as `script_executable` (7920: `python3`): pass `gn gen
+   --script-executable=/usr/bin/python3`. Worked.
+3. New source trees: `dragonbox`, `highway` (PDFium's own copies) and `libjpeg_turbo` (headers only, compiled against while linking the
+   runtime's libjpeg). A comparison of both branches' `DEPS` and the `//third_party/` references of the three relevant `BUILD.gn` files
+   found no other new source-tree reference; the build itself was not proven past `gn gen`.
+4. Rust 1.98 (SDK extension): `domain`, `app_services`, `pdf_engine`, `packaging` check and build their tests, with no error about the compiler
+   version. `app` was not checked: the Freedesktop SDK has no WebKitGTK (JavaScriptCore); that belongs to the runtime the manifest chooses.
+
+**Not answered:** the engine tests on the source build, the rendering difference to the prebuilt (E1: 0.18 to 0.56 % of pixels), and
+whether the header/library mismatch for JPEG matters. **Consequence:** a Flatpak recipe is reviewed at each engine bump, not only edited.
+The fourth attempt was paused at the owner's declining of a command and stopped by the owner's decision; repeat when a manifest exists.
+
 ## 5. Open, decided later
 
 Licence notices of the Flatpak (PDFium's `third_party` licences come from the source tree, E1 lists them); desktop file, metainfo, icon and application ID; the target release. A release-QA line: when the PDFium pin moves, the Flatpak's branch and `DEPS` revisions move with it.
