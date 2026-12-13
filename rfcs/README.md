@@ -49,6 +49,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 
 | ID | Title | Status |
 |----|-------|--------|
+| 042 | [The Page Grid Works by Keyboard](accepted/042-grid-keyboard-navigation.md) | Accepted 2026-12-14 — 2.2.0 item A1 |
 | 048 | [Flatpak: PDFium Built from Source](accepted/048-flatpak-pdfium-from-source.md) | Accepted 2026-12-10 — E1 passed 2026-12-11; release open |
 
 ## Proposed Follow-Ups
@@ -60,7 +61,6 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 029 | [Zoom Overlay Scale Preservation](proposed/029-zoom-overlay-scale-preservation.md) | Proposed — post-2.0 candidate |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
 | 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.3.0 (owner, 2026-12-12; needs RFC 031 and 044) |
-| 042 | [The Page Grid Works by Keyboard](proposed/042-grid-keyboard-navigation.md) | Proposed 2026-12-14 — 2.2.0 item A1; decisions § 9 |
 
 ---
 
@@ -83,6 +83,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 048 | [Flatpak E2: rebuild on 8206, Rust 1.98, render difference](handoffs/048-flatpak-pdfium-from-source/e2-rebuild-on-8206.md) |
 | — | [2.2.0 first task: silent Orca test](handoffs/release-2.2.0/orca-silent-test.md) |
 | — | [2.2.0 enablers 1: Orca tool, scoped press, JPEG test files](handoffs/release-2.2.0/enablers-1.md) |
+| 042 | [RFC 042 slice 1: scrolling keys + key-injection spike](handoffs/release-2.2.0/042-slice-1-scrolling.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |

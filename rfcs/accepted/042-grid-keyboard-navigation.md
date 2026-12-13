@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.2.0 candidate RFCs
 language: English
 date: 2026-12-14
-status: Proposed — architect draft for the owner's decisions (§ 9)
+status: Accepted 2026-12-14 (owner: "Accepted as recommended.") — 2.2.0 item A1; slice 1 handed out
 baseline: PDF Tile Viewer 2.1.1
 priority: 2.2.0 committed item A1
 depends_on: RFC 033, RFC 037, RFC 044
@@ -127,6 +127,10 @@ Minor release (new documented behaviour).
    sooner, but it is new documented behaviour, so it would still be a minor release by our rule: not recommended.)
 2. **Roving single tab stop** (5.2) rather than every tile being a tab stop (1000 pages would be 1000 `Tab` presses)? Recommended: yes.
 3. **Own scrolling** in the resolver (5.1), accepting that the step sizes are ours? Recommended: yes.
+
+## 9a. Answers (owner, 2026-12-14, in chat: "Accepted as recommended.")
+
+1. Two slices in one release: **yes**. 2. One roving tab stop: **yes**. 3. Own scrolling in the resolver: **yes**.
 
 ## 10. Acceptance
 
