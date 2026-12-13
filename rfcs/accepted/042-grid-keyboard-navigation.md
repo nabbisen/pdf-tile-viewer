@@ -55,7 +55,7 @@ New base-layer actions in the **one resolver** (`domain::shortcuts`), in the sam
 | `←` / `→` | scroll sideways by 80 px (only has an effect when the grid is wider than the window) |
 
 The app scrolls `#viewer-scroll` through Dioxus' mounted-element API (`scroll_to`), not by `eval`. The key is **consumed**
-(`prevent_default`) only when it did something. Nothing changes when a text field has focus, in the zoom layer (where the same keys
+(`prevent_default`) whenever the resolver returns an action for it (so the web view never scrolls a second time), also at the ends of the grid. Nothing changes when a text field has focus, in the zoom layer (where the same keys
 already change the page) or under a dialog. In the zoom view nothing changes.
 *Why our own scrolling and not "make the scroller focusable and let the web view do it":* focus on the toolbar, the viewer root or after a
 panel closes would still scroll nothing, and the three web views (WebKitGTK, WebView2, WKWebView) differ in keyboard scrolling. One
