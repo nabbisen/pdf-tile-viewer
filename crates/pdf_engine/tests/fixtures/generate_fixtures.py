@@ -34,6 +34,17 @@ Fixtures:
                           reported size and geometry for this page are recorded in the smoke
                           test `user_unit_page_opens_renders_and_never_misplaces_overlays`.
 
+  jpeg-rgb.pdf, jpeg-progressive.pdf, jpeg-cmyk.pdf, jpeg-truncated.pdf
+                          2.2.0 enablers: one 200x150 pt page each with one
+                          40x30 pixel JPEG image (DCTDecode) drawn at 160x120 pt,
+                          so the engine tests reach PDFium's JPEG decoder (the
+                          2.1.1 update fixed a decoder flaw and no earlier
+                          fixture contained a JPEG). Baseline RGB, progressive
+                          RGB, CMYK (Adobe marker, inverted /Decode as PIL
+                          writes it), and the baseline RGB image cut off at 60%
+                          of its bytes (a damaged file). The JPEG data are the
+                          literals below, made once with PIL (see there).
+
 Expected display-space geometry (RFC 034 section 5.3: origin top-left, y down,
 points; user-space point (ux, uy) in page box (x0 y0 x1 y1)):
   r0   (ux-x0, y1-uy)    r90  (uy-y0, ux-x0)
@@ -339,6 +350,100 @@ def standard_page(rotate: int, target: int = 0) -> dict:
     }
 
 
+# ---- JPEG fixtures (2.2.0 enablers 1, Part C) --------------------------------------------------------------------
+# The three JPEG streams below are SYNTHETIC: a 40x30 pixel gradient (red rises left to right, green rises top to bottom, blue falls left
+# to right), no photograph, no third-party material. They were made ONCE, on 2026-12-14 on the maintainer's machine, with Pillow 13.0.0
+# (libjpeg-turbo 3.2.0, Python 3), by this program run in an empty folder; the hexadecimal text is the file's bytes:
+#
+#     import io
+#     from PIL import Image
+#     W, H = 40, 30
+#     im = Image.new("RGB", (W, H))
+#     im.putdata([(x * 255 // (W - 1), y * 255 // (H - 1), 255 - x * 255 // (W - 1)) for y in range(H) for x in range(W)])
+#     def jpeg(img, **kw):
+#         b = io.BytesIO(); img.save(b, "JPEG", quality=75, **kw); return b.getvalue()
+#     rgb         = jpeg(im, optimize=True)                      # 424 bytes
+#     progressive = jpeg(im, progressive=True, optimize=True)    # 657 bytes
+#     cmyk        = jpeg(im.convert("CMYK"), optimize=True)      # 353 bytes  (PIL writes Adobe CMYK inverted: hence /Decode [1 0 ...] below)
+#
+# This script does NOT need Pillow: the bytes are the literals. The truncated file is computed here from the RGB bytes.
+JPEG_RGB = bytes.fromhex(
+    "ffd8ffe000104a46494600010100000100010000ffdb00430008060607060508"
+    "0707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720"
+    "222c231c1c2837292c30313434341f27393d38323c2e333432ffdb0043010909"
+    "090c0b0c180d0d1832211c213232323232323232323232323232323232323232"
+    "323232323232323232323232323232323232323232323232323232323232ffc0"
+    "001108001e002803012200021101031101ffc400190000030101010000000000"
+    "000000000000000405060207ffc4001a10000202030000000000000000000000"
+    "0000030561020462ffc400170101010101000000000000000000000000060705"
+    "08ffc4001c1100020202030000000000000000000000000401210531031222ff"
+    "da000c03010002110311003f00f325c7d0d2e3e8beb8fa1a5c7d141c939b3350"
+    "7f5667d71f434b8fa340b8fa195c7d00724e6c6c83fab202e3e80d4ae3e8012c"
+    "39ec5fc0ff008d9dae3f9195c7f25e5e9e3434bd3c68a5e49b9b399d07a6882b"
+    "8fe46971fc9757a78d0d2f4b1a00e49b9b1b20f4d10571fc81a85e9e3400961b"
+    "9ee2ee07a7a1ffd9"
+)
+JPEG_PROGRESSIVE = bytes.fromhex(
+    "ffd8ffe000104a46494600010100000100010000ffdb00430008060607060508"
+    "0707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720"
+    "222c231c1c2837292c30313434341f27393d38323c2e333432ffdb0043010909"
+    "090c0b0c180d0d1832211c213232323232323232323232323232323232323232"
+    "323232323232323232323232323232323232323232323232323232323232ffc2"
+    "001108001e002803012200021101031101ffc400190000030101010000000000"
+    "000000000000030405000206ffc4001701010101010000000000000000000000"
+    "0005060407ffda000c03010002100310000001f305a05a0cd3cb40803686a984"
+    "5fa23e5a6e66815f280da1aa6117ffc400171000030100000000000000000000"
+    "00000000010302ffda00080101000105025314c5314c5314c5314c5314c5314c"
+    "5314c531605816058160ffc40017110101010100000000000000000000000003"
+    "000221ffda0008010301013f010781ec3f20781ec3f2ffc40017110101010100"
+    "000000000000000000000003000421ffda0008010201013f01d2d69691bb695b"
+    "4ac8bdbfffc40014100100000000000000000000000000000040ffda00080101"
+    "00063f0227ffc40017100101010100000000000000000000000000016130ffda"
+    "0008010100013f21e40000183060c1820820820fffda000c0301000200030000"
+    "0010c863ddc41fffc40018110003010100000000000000000000000000012131"
+    "51ffda0008010301013f10ce99d3bc741d071fffc40018110003010100000000"
+    "00000000000000000001213110ffda0008010201013f10d0d385b46d1a7fffc4"
+    "00161001010100000000000000000000000000610020ffda0008010100013f10"
+    "08208208208208340000102042817fffd9"
+)
+JPEG_CMYK = bytes.fromhex(
+    "ffd8ffee000e41646f626500640000000000ffdb004300080606070605080707"
+    "070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c"
+    "231c1c2837292c30313434341f27393d38323c2e333432ffc0001408001e0028"
+    "044311004d11005911004b1100ffc40017000101010100000000000000000000"
+    "000000060708ffc4001b10010003010101010000000000000000000005154262"
+    "410361ffda000e0443004d0059004b00003f00c562f2c769396d329a6feb58bf"
+    "0a4e51529e8b48bc949ca2e5342d22f252728b94d0b58bc949ca2a53438b62f2"
+    "d1e9397694a685ac5f852728a94f45a45e4a4e51729a169179293945ca685ac5"
+    "e4a4e51529a1c5b17968d49c3b4a5342d62fc2938454a7a2d22f252708b94d0b"
+    "48bc949c22e5342d62f252708a94d0e2d8bcb43aaf9fe3b4a5342d62fc2abe7f"
+    "88a94f45a45e4aaf9fe22e5342d22f2557cff11729a16b1792abe7f88a94d0ff"
+    "d9"
+)
+
+
+def build_jpeg_pdf(data: bytes, colorspace: str, decode: str = "") -> bytes:
+    """One page (200x150 pt) that draws one 40x30 pixel DCTDecode image at 160x120 pt, 20 pt from the left and 15 pt from the bottom.
+    Objects: 1 Catalog, 2 Pages, 3 Page, 4 content stream, 5 image."""
+    content = b"q 160 0 0 120 20 15 cm /Im0 Do Q"
+    image = (
+        f"<< /Type /XObject /Subtype /Image /Width 40 /Height 30 /ColorSpace /{colorspace} {decode}"
+        f"/BitsPerComponent 8 /Filter /DCTDecode /Length {len(data)} >>\nstream\n"
+    ).encode() + data + b"\nendstream"
+    return assemble_objects(
+        [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            (
+                b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 150] "
+                b"/Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>"
+            ),
+            b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+            image,
+        ]
+    )
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -392,6 +497,18 @@ def main() -> None:
         )
     )
 
+    (OUT_DIR / "jpeg-rgb.pdf").write_bytes(build_jpeg_pdf(JPEG_RGB, "DeviceRGB"))
+    (OUT_DIR / "jpeg-progressive.pdf").write_bytes(
+        build_jpeg_pdf(JPEG_PROGRESSIVE, "DeviceRGB")
+    )
+    (OUT_DIR / "jpeg-cmyk.pdf").write_bytes(
+        build_jpeg_pdf(JPEG_CMYK, "DeviceCMYK", "/Decode [1 0 1 0 1 0 1 0] ")
+    )
+    # the same image cut off at 60% of its bytes: before its end, no EOI marker
+    (OUT_DIR / "jpeg-truncated.pdf").write_bytes(
+        build_jpeg_pdf(JPEG_RGB[: len(JPEG_RGB) * 6 // 10], "DeviceRGB")
+    )
+
     for name in (
         "single-page-basic.pdf",
         "multi-page-search.pdf",
@@ -405,6 +522,10 @@ def main() -> None:
         "crop-offset.pdf",
         "mixed-rotation.pdf",
         "user-unit.pdf",
+        "jpeg-rgb.pdf",
+        "jpeg-progressive.pdf",
+        "jpeg-cmyk.pdf",
+        "jpeg-truncated.pdf",
     ):
         print(f"wrote {OUT_DIR / name}")
 

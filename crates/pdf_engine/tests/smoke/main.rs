@@ -94,6 +94,7 @@ macro_rules! require_engine {
 mod document;
 mod encryption;
 mod geometry;
+mod jpeg;
 mod lifecycle;
 mod navigation;
 mod render;

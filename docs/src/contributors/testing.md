@@ -35,6 +35,9 @@ the repository root). `password-protected.pdf` is the one externally generated f
 (recipe in the generator's docstring). The geometry fixtures (`rotate-0/90/180/270.pdf`,
 `crop-offset.pdf`, `mixed-rotation.pdf`, RFC 034) document their expected display-space
 rectangles in the generator's docstring; the smoke tests compare against those numbers.
+The JPEG fixtures (`jpeg-rgb.pdf`, `jpeg-progressive.pdf`, `jpeg-cmyk.pdf`, `jpeg-truncated.pdf`) each draw one
+small synthetic JPEG image so that the tests reach PDFium's JPEG decoder; the image bytes are literals in the generator
+(the commands that made them are in a comment there), so regenerating needs no image library.
 
 ## Engine smoke tests (PDFium required)
 
@@ -54,6 +57,7 @@ The PDFium smoke tests exercise the full engine worker in a real process:
 | `open_reports_correct_geometry_and_page_count` | US Letter dimensions accurate |
 | `geometry::*` (6 tests) | RFC 034: descriptor display sizes, link rects, destinations (converted with the destination page's geometry), text-layer and search rects for every rotation, crop offset, bitmap aspect ratio — ±0.5 pt |
 | `render_page_one_produces_valid_png` | PNG signature + correct pixel width |
+| `jpeg::*` (4 tests) | JPEG images in a PDF (baseline RGB, progressive, CMYK, truncated): the page opens, renders at the expected size, the picture is present (not a uniform page), and the damaged file renders without error and without hanging (30 s limit). The tests show that the decoder path runs; they assert nothing about a vulnerability |
 | `render_with_stale_generation_is_rejected` | Appendix A §8 generation guard |
 | `search_finds_expected_pages_without_mutating_file` | Non-mutating search; file unchanged |
 | `close_document_invalidates_session` | Render after close returns error |
