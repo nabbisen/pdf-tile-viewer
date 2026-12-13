@@ -82,3 +82,31 @@ earlier entries, nothing installed, nothing committed or pushed.
 ## Gate line
 
 - 2026-12-13: Part A and B1 may start (no window). B2: not yet; the owner says "go" for one short window session, naming the commit.
+
+## B2 revised (architect, 2026-12-13, after the B1 report): the real app first on Broadway, no window on the owner's display
+
+B1 showed that a window can exist **only inside Broadway** (`broadwayd`, `GDK_BACKEND=broadway`), invisible to the owner. The app is GTK3 +
+WebKitGTK through wry, so it may start there too. That makes B2 two steps, and only the second needs the owner:
+
+- **B2a (no go needed: nothing appears on the owner's display).** Same private stack as B1 (private buses, silent speech file, Orca with
+  the stand-in service, `DISPLAY` and `WAYLAND_DISPLAY` unset for everything), the **real app** (build of the commit named in the gate
+  line, `fixtures.sh add-build`) started on Broadway with the private bus address and isolated XDG directories. Input is by AT-SPI only
+  (`grab_focus`, `do_action`, as `gs_press` does); no key is sent (Broadway has no input source here). Moments: open Settings from the
+  dashboard (press), let the dialog's own focus placement speak, move focus to each radio and the checkbox, press **Reset all settings…**
+  (the app moves focus to Cancel by itself), then close with the dialog's Close/Cancel controls. `Escape` is out of scope on Broadway.
+  After each step: the tree snapshot and the lines Orca's log shows, side by side.
+  If WebKit needs a switch to render without a GPU (the documented `WEBKIT_DISABLE_*` variables), say which and why, from its docs; if the
+  app does not start on Broadway, report the first error and **stop: do not start it on the owner's display**.
+- **B2b (only with the owner's "go", real window):** only if B2a is impossible. Orca as a Wayland client of the owner's compositor, as
+  your B1 report describes. Not authorised by this section.
+
+Same stop rules as B1: proof of silence in every run (zero attributed sink inputs; the owner's state equal before and after), no loops,
+the first anomaly is the diagnosis.
+
+**Correction of mine:** B1 asked for checksums of the owner's Orca and speech-dispatcher configuration files. Those are under the denied
+read list of this session, and hashing them is reading them. You were right not to; the proof by the absence of change in
+`~/.local/share`, `~/.cache` and the private `XDG_CONFIG_HOME` stands, and that item is struck from the handoff.
+
+## Gate line (continued)
+
+- 2026-12-13: B1 accepted. **B2a may start (no window on the owner's display), on the 2.1.1 build** (`45dfb04`). B2b: not authorised.
