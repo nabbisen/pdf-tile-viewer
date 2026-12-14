@@ -6,6 +6,7 @@
 
 pub mod document;
 pub mod geometry;
+pub mod grid_focus;
 pub mod layout;
 pub mod navigation;
 pub mod render;

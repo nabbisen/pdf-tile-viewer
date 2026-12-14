@@ -21,6 +21,7 @@ use app_services::render_service::RenderService;
 use app_services::session_service::SessionService;
 use app_services::settings_service::SettingsStore;
 use domain::document::PageIndex;
+use domain::grid_focus::{GridKey, anchor_page, first_visible_row, grid_move, tab_stop_page};
 use domain::layout::{
     LayoutGeneration, PagesPerRowMode, ScaleChange, TileLayoutInput, ViewerScale, compute_layout,
 };
@@ -96,6 +97,11 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     let mut zoom_page: Signal<Option<PageIndex>> = use_signal(|| None);
     // The scrolling element of the grid (`main#viewer-scroll`), kept for the scrolling keys (RFC 042).
     let mut scroll_element: Signal<Option<Rc<MountedData>>> = use_signal(|| None);
+    // Page focus (RFC 042 § 5.2): the tile that last had focus (the roving tab stop), and the first
+    // row in view. The row is a coarse value on purpose: it changes once per row of tiles, not on
+    // every scroll event, so the grid is not rebuilt while the page scrolls.
+    let mut focused_page: Signal<Option<PageIndex>> = use_signal(|| None);
+    let mut scroll_row: Signal<usize> = use_signal(|| 0);
     let page_descriptors = session.pages.clone();
     let rs_for_search = render_service.clone();
 
@@ -134,6 +140,12 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
             },
             LayoutGeneration(0),
         )
+    });
+
+    // A tile that has focus stays in view when the layout changes: scale, columns, window (RFC 042 § 5.2).
+    use_effect(move || {
+        let _ = layout.read();
+        modal::keep_focused_tile_in_view();
     });
 
     // ── Viewport-aware render scheduling (M9 RFC 007 §8) ──────────────────
@@ -261,6 +273,22 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         | ShortcutAction::ZoomFirst
         | ShortcutAction::ZoomLast => {}
     };
+    let on_tile_focus = Callback::new(move |page: PageIndex| {
+        if *focused_page.peek() != Some(page) {
+            focused_page.set(Some(page));
+        }
+    });
+    let on_tile_key = Callback::new(move |(page, key): (PageIndex, GridKey)| {
+        if key == GridKey::Activate {
+            zoom_page.set(Some(page));
+            return;
+        }
+        // Read in their own statements: no guard may be alive across the await.
+        let element = scroll_element.peek().clone();
+        let layout_now = layout.peek().clone();
+        let fallback = (*scroll_y.peek(), *viewport_height.peek());
+        spawn(move_page_focus(element, layout_now, page, key, fallback));
+    });
     let on_jump = Callback::new(move |idx: usize| scroll_tile_into_view(PageIndex(idx)));
     let on_outline_navigate = Callback::new(move |idx: PageIndex| scroll_tile_into_view(idx));
     let reveal_path = doc_path.clone();
@@ -281,6 +309,16 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         _ => Vec::new(),
     };
     let in_zen = *zen_mode.read();
+    // The one tab stop of the grid. The scroll row is read only while no tile has had focus.
+    let tab_stop = {
+        let focused = *focused_page.read();
+        let row = if focused.is_none() {
+            *scroll_row.read()
+        } else {
+            0
+        };
+        tab_stop_page(&layout.read(), focused, row)
+    };
 
     rsx! {
         div {
@@ -364,6 +402,11 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                     onmounted: move |evt: Event<MountedData>| scroll_element.set(Some(evt.data())),
                     onscroll: move |evt: Event<ScrollData>| {
                         scroll_y.set(evt.scroll_top() as f32);
+                        // Coarse: only a change of the first visible row is a change of the tab stop.
+                        let row = first_visible_row(&layout.peek().rows, evt.scroll_top() as f32);
+                        if *scroll_row.peek() != row {
+                            scroll_row.set(row);
+                        }
                         // Re-trigger render scheduling for newly visible pages.
                         // We check viewport height from the scroll event too.
                         let h = evt.client_height() as f32;
@@ -383,6 +426,9 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                         })),
                         // TileGrid no longer owns the scroll container — the viewer does.
                         scroll_container_id: "viewer-scroll-inner".to_string(),
+                        tab_stop,
+                        on_tile_focus,
+                        on_tile_key,
                     }
                 }
             }
@@ -466,6 +512,32 @@ async fn scroll_grid(element: Rc<MountedData>, step: ScrollStep) {
             ScrollBehavior::Instant,
         )
         .await;
+}
+
+/// Move the focus for a grid key pressed on tile `page` (RFC 042 § 5.2). The offset and the viewport
+/// height are read from the scroller itself (the signals lag one scroll event behind); if the web
+/// view cannot answer, the signals' last values are used. The move starts from the first tile in
+/// view when `page` is entirely out of view (the visible-anchor rule).
+async fn move_page_focus(
+    element: Option<Rc<MountedData>>,
+    layout: domain::layout::TileLayout,
+    page: PageIndex,
+    key: GridKey,
+    fallback: (f32, f32),
+) {
+    let (mut scroll_top, mut viewport_h) = fallback;
+    if let Some(element) = element {
+        if let Ok(offset) = element.get_scroll_offset().await {
+            scroll_top = offset.y as f32;
+        }
+        if let Ok(view) = element.get_client_rect().await {
+            viewport_h = view.size.height as f32;
+        }
+    }
+    let from = anchor_page(&layout, page, scroll_top, viewport_h);
+    if let Some(to) = grid_move(&layout.rows, key, from, viewport_h) {
+        modal::focus_tile(to.0);
+    }
 }
 
 fn scroll_tile_into_view(idx: PageIndex) {

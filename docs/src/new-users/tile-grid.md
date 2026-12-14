@@ -5,7 +5,8 @@ container. You can see the whole document at once and navigate without reading
 linearly.
 
 Scroll with the mouse wheel or the touchpad, or with the keyboard: `PageDown` / `PageUp`, `Home` / `End` and the
-arrow keys (see [Keyboard Shortcuts](../intermediate/shortcuts.md)).
+arrow keys (see [Keyboard Shortcuts](../intermediate/shortcuts.md)). With `Tab` you can also move the focus onto a page and
+open it with `Enter`, without a mouse.
 
 ## Scaling
 

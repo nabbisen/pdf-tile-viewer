@@ -177,6 +177,26 @@ pub fn focus_by_id(id: &str) {
     run(&focus_script(id));
 }
 
+/// Focus the page tile `page_index` and bring it into view (RFC 042 § 5.2): no scrolling by the focus
+/// itself (`preventScroll`), then the least scroll that shows the tile (`block: 'nearest'`), without
+/// animation so that a held key stays smooth. The tiles are all in the DOM, so no retry is needed.
+pub fn focus_tile(page_index: usize) {
+    let _ = eval(&format!(
+        "const e = document.getElementById('tile-{page_index}'); \
+         if (e) {{ e.focus({{ preventScroll: true }}); \
+         e.scrollIntoView({{ block: 'nearest', inline: 'nearest', behavior: 'instant' }}); }}"
+    ));
+}
+
+/// After the layout changed (scale, columns, window): a tile that has focus stays in view.
+pub fn keep_focused_tile_in_view() {
+    let _ = eval(
+        "const a = document.activeElement; \
+         if (a && a.classList && a.classList.contains('page-tile')) \
+         a.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });",
+    );
+}
+
 /// Move focus to the next (or previous) control inside the modal `root_id`, wrapping around.
 pub fn trap_tab(root_id: &str, backward: bool) {
     run(&trap_script(root_id, backward));

@@ -98,7 +98,6 @@ fn keys_with_ctrl_alt_or_meta_are_not_ours() {
 
 #[test]
 fn other_keys_and_multi_character_input_are_other() {
-    assert_eq!(descriptor_from(&Key::Enter, false), KeyDescriptor::Other);
     assert_eq!(descriptor_from(&Key::Tab, false), KeyDescriptor::Other);
     assert_eq!(descriptor_from(&Key::F5, false), KeyDescriptor::Other);
     assert_eq!(descriptor_from(&ch("ab"), false), KeyDescriptor::Other);
@@ -132,4 +131,56 @@ fn editable_fields_forward_only_escape_and_enter() {
 #[test]
 fn tab_is_left_to_bubble_for_the_modal_focus_trap() {
     assert_eq!(editable_key(&Key::Tab), EditableKey::PassThrough);
+}
+
+#[test]
+fn a_focused_tile_consumes_exactly_the_grid_keys() {
+    use domain::grid_focus::GridKey as G;
+    for (key, expected) in [
+        (Key::ArrowLeft, G::Left),
+        (Key::ArrowRight, G::Right),
+        (Key::ArrowUp, G::Up),
+        (Key::ArrowDown, G::Down),
+        (Key::PageUp, G::PageUp),
+        (Key::PageDown, G::PageDown),
+        (Key::Home, G::Home),
+        (Key::End, G::End),
+        (Key::Enter, G::Activate),
+        (ch(" "), G::Activate),
+    ] {
+        assert_eq!(tile_key(&key, false), Some(expected), "{key:?}");
+        assert_eq!(
+            tile_key(&key, true),
+            None,
+            "{key:?} with Ctrl/Alt/Meta is not ours"
+        );
+    }
+}
+
+#[test]
+fn every_other_key_bubbles_from_a_tile_to_the_viewer() {
+    // Z, +, -, 0 and Escape are the viewer's; Tab is focus movement; letters are nobody's.
+    for key in [
+        Key::Escape,
+        Key::Tab,
+        Key::Backspace,
+        Key::Delete,
+        Key::Shift,
+        ch("z"),
+        ch("Z"),
+        ch("+"),
+        ch("="),
+        ch("-"),
+        ch("0"),
+        ch("a"),
+        ch("ab"),
+    ] {
+        assert_eq!(tile_key(&key, false), None, "{key:?} must bubble");
+    }
+}
+
+#[test]
+fn enter_is_a_descriptor_but_no_viewer_shortcut() {
+    assert_eq!(descriptor_from(&Key::Enter, false), KeyDescriptor::Enter);
+    assert_eq!(descriptor_from(&Key::Enter, true), KeyDescriptor::Other);
 }

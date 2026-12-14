@@ -49,6 +49,8 @@ pub enum KeyDescriptor {
     PageDown,
     Home,
     End,
+    /// `Enter` (a tile opens the zoom view with it, RFC 042 § 5.2); no layer resolver action uses it.
+    Enter,
     Other,
 }
 

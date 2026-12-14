@@ -160,6 +160,12 @@ pub enum MessageKey {
     ZoomOut,
     PageZoomView,
     PageImageAltPrefix, // image alt text; distinct from the visible page indicator.
+    /// The "of" of a tile's name: "Page 12 of 100" (RFC 042 § 5.2).
+    PageTileOf,
+    /// Between the parts of a tile's name: "Page 12 of 100, 3 matches".
+    PageTileSeparator,
+    /// The accessible name of the group that holds the page tiles.
+    PageGridGroupLabel,
     ZoomPageIndicator,
     ZoomScaleLabel,
     ZoomTextSelectionUnavailable,
@@ -283,6 +289,9 @@ impl MessageKey {
         MessageKey::ZoomOut,
         MessageKey::PageZoomView,
         MessageKey::PageImageAltPrefix,
+        MessageKey::PageTileOf,
+        MessageKey::PageTileSeparator,
+        MessageKey::PageGridGroupLabel,
         MessageKey::ZoomPageIndicator,
         MessageKey::ZoomScaleLabel,
         MessageKey::ZoomTextSelectionUnavailable,

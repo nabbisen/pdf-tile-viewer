@@ -5,14 +5,21 @@
 //! - Exact highlight rectangles from `SearchHighlightSet` are rendered as
 //!   semi-transparent yellow overlays absolutely positioned over the tile image.
 //!   Coordinates are transformed from PDF-space via `page_rect_to_image_rect`.
+//!
+//! Keyboard (RFC 042 § 5.2): the grid is a labelled group of buttons with ONE tab stop (roving
+//! `tabindex`). A focused tile consumes exactly the keys of `domain::grid_focus::grid_key` and
+//! reports them to the viewer, which knows the layout and the scroll position; every other key
+//! bubbles to the viewer as before.
 
 use dioxus::prelude::*;
 
 use domain::document::{PageDescriptor, PageIndex};
+use domain::grid_focus::GridKey;
 use domain::layout::{RectPx, TileLayout, page_rect_to_image_rect};
 use domain::search::{PageHighlightSet, PageSearchSummary};
 
 use crate::i18n::{Locale, MessageKey, plural, t};
+use crate::keys::grid_key_of;
 use crate::state::{TileImageState, TileImages};
 
 #[component]
@@ -29,13 +36,23 @@ pub fn TileGrid(
     page_descriptors: Vec<PageDescriptor>,
     on_tile_click: Option<Callback<PageIndex>>,
     scroll_container_id: String,
+    /// The one tile that is a tab stop (`tabindex="0"`); every other tile is `-1`.
+    tab_stop: Option<PageIndex>,
+    /// A tile received focus (Tab, a key, or a click): it becomes the current tile.
+    on_tile_focus: Callback<PageIndex>,
+    /// A grid key was pressed on a focused tile.
+    on_tile_key: Callback<(PageIndex, GridKey)>,
 ) -> Element {
     let locale: Memo<Locale> = use_context();
     let images = tile_images.read();
+    let page_total = layout.tiles.len();
+    let group_label = t(locale(), MessageKey::PageGridGroupLabel);
 
     rsx! {
         div {
                 class: "tile-grid-canvas",
+                role: "group",
+                "aria-label": "{group_label}",
                 style: "position: relative; \
                         width: {layout.content_width_px}px; \
                         height: {layout.content_height_px}px;",
@@ -55,6 +72,7 @@ pub fn TileGrid(
                             t(locale(), MessageKey::PageImageAltPrefix)
                         );
                         let click_cb = on_tile_click;
+                        let (focus_cb, key_cb) = (on_tile_focus, on_tile_key);
 
                         // Search match badge and highlights
                         let match_count = search_summaries
@@ -65,6 +83,9 @@ pub fn TileGrid(
                             .iter()
                             .find(|p| p.page_index == idx)
                             .cloned();
+
+                        let tile_name = tile_label(locale(), idx, page_total, match_count);
+                        let tab_index = tab_index_of(idx, tab_stop);
 
                         // Highlight rects in image-space pixels (RFC 011 §6).
                         let highlight_rects = tile_highlight_rects(
@@ -85,12 +106,25 @@ pub fn TileGrid(
                                 } else {
                                     "page-tile"
                                 },
+                                role: "button",
+                                tabindex: "{tab_index}",
+                                "aria-label": "{tile_name}",
                                 style: "position: absolute; \
                                         left: {x}px; top: {y}px; \
                                         width: {w}px; height: {h}px;",
                                 onclick: move |_| {
                                     if let Some(cb) = &click_cb {
                                         cb.call(idx);
+                                    }
+                                },
+                                onfocus: move |_| focus_cb.call(idx),
+                                onkeydown: move |event: Event<KeyboardData>| {
+                                    // Only the grid's own keys are consumed (the web view must not scroll
+                                    // as well); anything else bubbles to the viewer's shortcuts.
+                                    if let Some(key) = grid_key_of(&event.data()) {
+                                        event.stop_propagation();
+                                        event.prevent_default();
+                                        key_cb.call((idx, key));
                                     }
                                 },
 
@@ -173,6 +207,40 @@ pub fn TileGrid(
             }
         }
     }
+}
+
+/// The accessible name of a tile (RFC 042 § 5.2): "Page 12 of 100", with a search active and
+/// matches on the page "Page 12 of 100, 3 matches". The words come from the catalog (en and ja).
+fn tile_label(
+    locale: Locale,
+    page: PageIndex,
+    page_total: usize,
+    match_count: Option<usize>,
+) -> String {
+    let mut label = format!(
+        "{} {} {} {page_total}",
+        t(locale, MessageKey::PageImageAltPrefix),
+        page.display_number(),
+        t(locale, MessageKey::PageTileOf),
+    );
+    if let Some(count) = match_count {
+        label.push_str(t(locale, MessageKey::PageTileSeparator));
+        label.push_str(&format!(
+            "{count} {}",
+            plural(
+                locale,
+                count,
+                t(locale, MessageKey::SearchMatchBadgeOne),
+                t(locale, MessageKey::SearchMatchBadgeSuffix),
+            )
+        ));
+    }
+    label
+}
+
+/// The `tabindex` of a tile: `0` for the one tab stop, `-1` for the others (roving tabindex).
+fn tab_index_of(page: PageIndex, tab_stop: Option<PageIndex>) -> &'static str {
+    if tab_stop == Some(page) { "0" } else { "-1" }
 }
 
 fn tile_highlight_rects(

@@ -7,3 +7,4 @@ mod i18n;
 mod own_scroll_keys;
 mod save_errors;
 pub(crate) mod source_scan;
+mod tile_keys;

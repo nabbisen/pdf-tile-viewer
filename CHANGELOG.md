@@ -16,6 +16,11 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   window). Until now the grid could only be scrolled with a mouse or a touchpad. The keys do nothing while you type in a field, and
   the zoom view and the dialogs keep the keys they had; the outline panel keeps its own arrow keys.
 
+- **Every page of the grid can be reached and opened with the keyboard.** `Tab` puts the focus on one page (one stop for the whole
+  grid, so a long document does not take a thousand presses); the arrow keys, `PageUp` / `PageDown` and `Home` / `End` move from page
+  to page and the view follows; `Enter` or `Space` opens the page in the zoom view, and closing it returns you to that page. A screen
+  reader says "Page 12 of 100", and, after a search, how many matches the page holds.
+
 ---
 
 ## [2.1.1] - 2026-12-12

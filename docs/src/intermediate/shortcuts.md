@@ -16,6 +16,25 @@ open, only that layer reacts to keys; nothing reaches the tile grid underneath.
 | `0` | Reset the scale to the default (1.0) |
 | `Ctrl + Scroll` | Scale tile grid up / down |
 
+## Page grid
+
+Each page of the grid is a button, and the grid has **one** tab stop: `Tab` from the toolbar puts the focus on the page you
+used last (or the first page in view), and `Tab` again leaves the grid. With a page focused, these keys move the focus from
+page to page (the grid scrolls to keep it in view); they replace the scrolling keys of the next section for as long as a page has the focus.
+
+| Key | Action |
+|-----|--------|
+| `Tab` | Into the grid (one stop), and out of it |
+| `←` / `→` | Previous / next page |
+| `↑` / `↓` | The page one row up / down, in the same column (the last tile of a shorter last row) |
+| `PageUp` / `PageDown` | The page about one window height up / down, in the same column |
+| `Home` / `End` | First / last page |
+| `Enter` / `Space` | Open the page in the zoom view |
+
+The keys stop at the first and last page; nothing wraps around. If you scroll with the mouse wheel away from the focused page, the
+next arrow key moves from the first page in view, so the view does not jump back. Closing the zoom view returns the focus to the
+page it was opened from. `Z`, `+`, `-`, `0` and `Escape` work as before.
+
 ## Scrolling
 
 These keys scroll the tile grid, with the viewer, the toolbar or a panel focused (the search and outline
@@ -44,7 +63,7 @@ search field, they scroll the grid.
 | `-` | Decrease overlay zoom scale |
 
 `Tab` and `Shift + Tab` move between the overlay's controls and stay inside the
-overlay. Closing it returns the focus to the viewer.
+overlay. Closing it returns the focus to the page it was opened from (or to the viewer if that page is gone).
 
 ## Escape closes one layer
 

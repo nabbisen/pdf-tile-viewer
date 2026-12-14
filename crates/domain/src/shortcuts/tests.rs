@@ -22,7 +22,8 @@ fn r(top_layer: Layer, zen: bool, key: KeyDescriptor) -> Option<ShortcutAction> 
 /// Every key the matrix tests cover.
 fn keys() -> Vec<KeyDescriptor> {
     let mut keys = vec![
-        Escape, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, PageUp, PageDown, Home, End, Other,
+        Escape, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, PageUp, PageDown, Home, End, Enter,
+        Other,
     ];
     keys.extend("zZ+=-0aq1 ".chars().map(Character));
     keys
@@ -269,6 +270,7 @@ fn unrelated_keys_resolve_to_nothing_everywhere() {
                 Character('q'),
                 Character('1'),
                 Character(' '),
+                Enter,
                 Other,
             ] {
                 assert_eq!(r(layer, zen, key), None, "{layer:?} zen={zen} {key:?}");
@@ -490,6 +492,9 @@ fn every_documented_shortcut_row_is_mirrored_and_every_mirrored_row_is_documente
     for (section, label) in &documented {
         if section == "Text fields" {
             continue; // fields are not resolver contexts; covered by the editable-field helper tests
+        }
+        if section == "Page grid" {
+            continue; // a focused tile is not a resolver layer; its keys are mirrored in `grid_focus` (`the_page_grid_table_is_mirrored`)
         }
         assert!(
             DOCUMENTED

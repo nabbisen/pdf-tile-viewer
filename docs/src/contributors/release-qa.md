@@ -70,6 +70,13 @@ must not close or freeze at any step.
 - [ ] With the outline panel focused, the arrow, `Home`, `End`, `PageUp` and `PageDown` keys do not scroll the grid.
 - [ ] With the zoom overlay or a dialog open, the grid behind does not scroll.
 - [ ] `Ctrl + ↓`, `Alt + ↓` and the like do not scroll the grid (left to the system).
+- [ ] **Page focus, keyboard only** (no mouse): `Tab` from the toolbar puts the focus on one page (the first in view, or the last one used), with a visible ring; a second `Tab` leaves the grid (never into a second page).
+- [ ] With a page focused: `→` / `←` move to the next / previous page; `↓` / `↑` to the page one row down / up in the same column (the last tile of a shorter last row); `PageDown` / `PageUp` about one window height; `Home` / `End` to the first / last page. The view follows, nothing wraps around at the ends, and the web view does not also scroll.
+- [ ] `Enter` and `Space` open the zoom view for the focused page (`Space` does not scroll the grid); `Escape` closes it and the focus is back on that page.
+- [ ] With a page focused: `Z`, `+`, `-`, `0` work as before and the page keeps the focus; `Escape` with nothing open does nothing.
+- [ ] After scrolling with the mouse wheel away from the focused page, the next arrow key moves from a page in view (the view does not jump back).
+- [ ] With a search active, a page with matches is named with its count by the screen reader ("Page 12 of 100, 3 matches"); the grid is announced as a group named "Pages".
+- [ ] In the search field `←`, `→`, `Home`, `End` move the cursor; no page changes focus and the grid stays still.
 
 ## 4. Pages per row, page numbers, jump
 

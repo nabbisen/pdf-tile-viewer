@@ -370,8 +370,12 @@ button.outline-title:hover { color: var(--accent); }
 
 /* Keyboard focus ring (RFC 013 §9) */
 .viewer:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
-button:focus-visible, input:focus-visible {
+button:focus-visible, input:focus-visible, .page-tile:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
+}
+/* A page tile is a button without a button's own chrome; the ring must stay visible in forced-colours modes. */
+@media (forced-colors: active) {
+  .page-tile:focus-visible { outline: 2px solid Highlight; }
 }
 
 /* ── Search panel ─────────────────────────────────────────── */

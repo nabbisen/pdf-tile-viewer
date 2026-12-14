@@ -8,6 +8,7 @@
 
 use dioxus::prelude::*;
 
+use domain::grid_focus::{GridKey, grid_key};
 use domain::shortcuts::{KeyDescriptor, is_scroll_key};
 
 /// Pure core of [`key_descriptor`]. `command` is true when Ctrl, Alt or Meta is held: those
@@ -26,6 +27,7 @@ pub fn descriptor_from(key: &Key, command: bool) -> KeyDescriptor {
         Key::PageDown => KeyDescriptor::PageDown,
         Key::Home => KeyDescriptor::Home,
         Key::End => KeyDescriptor::End,
+        Key::Enter => KeyDescriptor::Enter,
         Key::Character(text) => {
             let mut chars = text.chars();
             match (chars.next(), chars.next()) {
@@ -43,6 +45,21 @@ pub fn key_descriptor(event: &KeyboardData) -> KeyDescriptor {
         &event.key(),
         modifiers.ctrl() || modifiers.alt() || modifiers.meta(),
     )
+}
+
+/// The grid key behind a key event on a focused tile, if it is one (RFC 042 § 5.2). `None` means the
+/// key bubbles to the viewer untouched.
+pub fn grid_key_of(event: &KeyboardData) -> Option<GridKey> {
+    let modifiers = event.modifiers();
+    tile_key(
+        &event.key(),
+        modifiers.ctrl() || modifiers.alt() || modifiers.meta(),
+    )
+}
+
+/// Pure core of [`grid_key_of`]: the decision from a key and the "Ctrl, Alt or Meta held" flag.
+pub fn tile_key(key: &Key, command: bool) -> Option<GridKey> {
+    grid_key(&descriptor_from(key, command))
 }
 
 /// The `onkeydown` of a panel that keeps the scrolling keys for itself (the outline, RFC 042 § 5.1):
