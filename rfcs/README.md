@@ -86,6 +86,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 042 | [RFC 042 slice 1: scrolling keys + key-injection spike](handoffs/release-2.2.0/042-slice-1-scrolling.md) |
 | 042 | [RFC 042 slice 1: verification on the real web view (Broadway)](handoffs/release-2.2.0/042-slice-1-verify.md) |
 | 042 | [RFC 042 slice 2: tile focus (+ stand merge, + verification)](handoffs/release-2.2.0/042-slice-2-tile-focus.md) |
+| 042 | [RFC 042 slice 2b: focus fixes (scale key, zen, Tab exit, lost character)](handoffs/release-2.2.0/042-slice-2b-focus-fixes.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
