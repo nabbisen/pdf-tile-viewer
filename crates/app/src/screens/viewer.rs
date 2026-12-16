@@ -231,13 +231,14 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     };
     // Leaving Zen focuses the toolbar's Zen button; entering Zen focuses the viewer container
     // (the toolbar button disappears with the toolbar, which would drop focus to the page body).
+    // A page tile that has focus keeps it in both directions: the grid stays (RFC 042 § 5.2).
     let mut was_zen = use_signal(|| false);
     use_effect(move || {
         let zen_now = *zen_mode.read();
         let before = *was_zen.peek();
         if zen_now != before {
             was_zen.set(zen_now);
-            modal::focus_by_id(if zen_now {
+            modal::focus_by_id_unless_tile(if zen_now {
                 "viewer-root"
             } else {
                 "viewer-zen-button"

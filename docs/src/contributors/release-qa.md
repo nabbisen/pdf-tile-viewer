@@ -104,7 +104,7 @@ must not close or freeze at any step.
 - [ ] Opening a document focuses the viewer: `Z` works without clicking first.
 - [ ] Opening the search panel puts the cursor in its field; `Escape` there closes the panel and focuses the 🔍 button.
 - [ ] Opening the outline focuses its first entry; closing it focuses the **Outline** button.
-- [ ] Entering zen mode keeps shortcuts working; `Escape` (or `×`) leaves it and focuses the zen button.
+- [ ] Entering zen mode keeps shortcuts working; `Escape` (or `×`) leaves it and focuses the zen button — unless a page tile has the focus: then entering and leaving zen mode leave the focus on that page.
 - [ ] The zoom overlay focuses its **Close** button; `Tab` / `Shift + Tab` stay inside it; the page behind it is inert (no focus, no clicks); closing it returns the focus to the viewer.
 - [ ] The external-link dialog and the password prompt behave the same; closing the dialog returns the focus to the link that opened it.
 - [ ] In the overlay, press **Next** (or `→`) until the last page: `Escape` still closes the overlay.

@@ -80,6 +80,9 @@ leaves the document. The layers, from the top:
 
 In zen mode the search and outline panels are not shown, so `Escape` leaves zen
 mode first. With nothing open, `Escape` does nothing: the document stays as it is.
+When a page of the grid has the focus, entering and leaving zen mode leaves the focus
+on that page; otherwise zen mode takes the focus (and gives it back to the **Zen**
+button when you leave).
 The **Back** button (top left of the viewer) is the way to return to the start
 screen. (Up to version 2.0.x, `Escape` with nothing open also returned to the
 start screen; since 2.1.0 it no longer does.)

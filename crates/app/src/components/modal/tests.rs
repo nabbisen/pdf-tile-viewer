@@ -26,7 +26,8 @@ fn helper_defines_the_contract_functions() {
 fn all_scripts() -> Vec<(&'static str, String)> {
     vec![
         ("helper", HELPER.to_string()),
-        ("focus", focus_script("some-id")),
+        ("focus", focus_script("some-id", false)),
+        ("focus keeping a tile", focus_script("some-id", true)),
         ("trap forward", trap_script("root", false)),
         ("trap backward", trap_script("root", true)),
         ("open", open_script("root", "first")),
@@ -39,6 +40,7 @@ fn placeholders_are_all_replaced() {
     for (name, script) in all_scripts() {
         for placeholder in [
             "__ID__",
+            "__KEEP_TILE__",
             "__ROOT__",
             "__FIRST__",
             "__FALLBACK__",
@@ -253,4 +255,78 @@ fn a_radio_group_is_one_tab_stop() {
         ids("settings_dialog_shape"),
         ["ja", "title", "show", "reset", "close"]
     );
+}
+
+// ---- Zen keeps the grid: the focus script run against fake elements under `node` ------------------------
+//
+// The decision "a page tile has focus, so leave it" is made in the page, by the script. It is run here
+// with a fake `document` whose `activeElement` is a tile, another element, or nothing.
+
+/// A fake page: `getElementById` knows `target`; `focus()` makes an element the active one.
+const FOCUS_PRELUDE_JS: &str = r#"
+const window = {};
+const requestAnimationFrame = (f) => setTimeout(f, 0);
+const mk = (id, classes) => ({ id, classList: { contains: (c) => classes.includes(c) }, focus() { document.activeElement = this; } });
+const target = mk('viewer-root', []);
+const document = { documentElement: {}, addEventListener() {}, body: mk('body', []), activeElement: null,
+                   getElementById: (id) => (id === 'viewer-root' ? target : null) };
+"#;
+
+/// Runs `script` (a focus script) with `active` as the active element and prints who has focus afterwards.
+fn focus_outcome(script: &str, active: &str) -> Option<String> {
+    use std::io::Write;
+    let program = format!(
+        "{FOCUS_PRELUDE_JS}\n{HELPER}\ndocument.activeElement = {active};\n{script}\n\
+         setTimeout(() => console.log(JSON.stringify(document.activeElement && document.activeElement.id)), 50);"
+    );
+    let mut child = std::process::Command::new("node")
+        .arg("-")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn node");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(program.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "node failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    serde_json::from_str::<Option<String>>(text.trim()).expect("node printed JSON")
+}
+
+#[test]
+fn a_focused_page_tile_keeps_focus_when_the_caller_asks_for_it_and_nothing_else_does() {
+    if !node_available() {
+        assert!(
+            std::env::var_os("PTV_REQUIRE_NODE").is_none(),
+            "PTV_REQUIRE_NODE is set but `node` is not on the PATH"
+        );
+        eprintln!(
+            "skipped: `node` is not on the PATH (set PTV_REQUIRE_NODE=1 to make this a failure)"
+        );
+        return;
+    }
+    let keep = focus_script("viewer-root", true);
+    let plain = focus_script("viewer-root", false);
+    let tile = "mk('tile-5', ['page-tile'])";
+    let button = "mk('viewer-zen-button', ['toolbar-button'])";
+    // Zen keeps the grid: a focused tile stays focused.
+    assert_eq!(focus_outcome(&keep, tile).as_deref(), Some("tile-5"));
+    // Any other focused element, or none, moves to the target as before (RFC 033 § 5.5).
+    assert_eq!(focus_outcome(&keep, button).as_deref(), Some("viewer-root"));
+    assert_eq!(focus_outcome(&keep, "null").as_deref(), Some("viewer-root"));
+    assert_eq!(
+        focus_outcome(&keep, "document.body").as_deref(),
+        Some("viewer-root")
+    );
+    // The plain script never looks at tiles: every other caller is unchanged.
+    assert_eq!(focus_outcome(&plain, tile).as_deref(), Some("viewer-root"));
 }

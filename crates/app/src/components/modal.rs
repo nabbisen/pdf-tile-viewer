@@ -72,6 +72,10 @@ fn js_str(value: &str) -> String {
 const FOCUS_SCRIPT: &str = r#"
 const m = window.__ptvModal;
 m.later(() => {
+  // A page tile that has focus keeps it (RFC 042 § 5.2: Zen mode keeps the grid): the caller asked
+  // for that by passing `true`; every other focused element, or none, is moved as before.
+  const a = document.activeElement;
+  if (__KEEP_TILE__ && a && a.classList && a.classList.contains('page-tile')) return true;
   const e = document.getElementById(__ID__);
   if (!e) return false;
   e.focus();
@@ -141,8 +145,13 @@ m.later(() => {
 });
 "#;
 
-fn focus_script(id: &str) -> String {
-    FOCUS_SCRIPT.replace("__ID__", &js_str(id))
+fn focus_script(id: &str, keep_focused_tile: bool) -> String {
+    FOCUS_SCRIPT
+        .replace(
+            "__KEEP_TILE__",
+            if keep_focused_tile { "true" } else { "false" },
+        )
+        .replace("__ID__", &js_str(id))
 }
 
 fn trap_script(root_id: &str, backward: bool) -> String {
@@ -174,7 +183,13 @@ fn run(call: &str) {
 
 /// Focus the element with `id`, retrying for a few frames until it exists.
 pub fn focus_by_id(id: &str) {
-    run(&focus_script(id));
+    run(&focus_script(id, false));
+}
+
+/// Like [`focus_by_id`], except that a page tile that has focus keeps it (entering and leaving Zen
+/// mode, RFC 042 § 5.2): the move to `id` happens only when no tile is the focused element.
+pub fn focus_by_id_unless_tile(id: &str) {
+    run(&focus_script(id, true));
 }
 
 /// Focus the page tile `page_index` and bring it into view (RFC 042 § 5.2): no scrolling by the focus

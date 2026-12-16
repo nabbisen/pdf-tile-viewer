@@ -121,3 +121,33 @@ fn the_scanner_accepts_a_complete_tile() {
                 onkeydown: move |e| { if let Some(k) = grid_key_of(&e.data()) { e.stop_propagation(); go(k); } },";
     assert!(tile_problems(good).is_empty());
 }
+
+/// Zen mode keeps the grid (RFC 042 § 5.2): the effect that moves the focus when Zen is entered or left
+/// must be the one that leaves a focused tile alone. A plain `focus_by_id` there would take the focus
+/// away from the tile again.
+#[test]
+fn the_zen_focus_move_leaves_a_focused_tile_alone() {
+    let mut zen_calls = Vec::new();
+    for (path, source) in app_sources() {
+        for (n, line) in source.lines().enumerate() {
+            if line.trim() == "\"viewer-zen-button\"" {
+                // the id is an argument of the call a few lines above it (`if zen_now { .. } else { .. }`)
+                let before: Vec<&str> = source.lines().skip(n.saturating_sub(5)).take(6).collect();
+                zen_calls.push((path.clone(), n + 1, before.join("\n")));
+            }
+        }
+    }
+    assert!(
+        !zen_calls.is_empty(),
+        "the Zen focus effect was not found: update this guard"
+    );
+    for (path, line, text) in zen_calls {
+        if text.contains("focus_by_id") {
+            assert!(
+                text.contains("focus_by_id_unless_tile"),
+                "{}:{line}: the Zen focus move must be `focus_by_id_unless_tile`, not `focus_by_id`",
+                path.display()
+            );
+        }
+    }
+}
