@@ -3,8 +3,15 @@
 //!
 //! ```text
 //! cargo run --release -p pdf_engine --example engine_baseline [FILE-FILTER]
+//! cargo run --release -p pdf_engine --example engine_baseline --file PATH [--file PATH ...] [--query WORD ...]
 //! ```
 //!
+//! With `--file` (RFC 049 task 2) the corpus is not used: each named PDF is measured **in place** (nothing is
+//! copied) and the output holds **only numbers**: the page count, the render time of the first, middle and last page
+//! at the three buckets, and for every `--query` the whole-document search time, the match count, the number of
+//! pages with a match and the time per page. **It never prints a file name, a path or any text of a file** (the
+//! files are called `file 1`, `file 2` …, the queries `query 1` …; a guard test checks the source). A series whose
+//! single run takes more than about 2 s is repeated fewer times (3 at least); every line says its `n`.
 //! * PDFium: `PDF_TILE_VIEWER_PDFIUM_DIR`, else `ci/.pdfium` (as the smoke tests).
 //! * Corpus: `PTV_BASELINE_CORPUS`, else `.git-exclude/fixtures/corpus/wp0` (`text-100`, `text-1000`,
 //!   `image-100`; made by `gen_pdfs.py` there). The only argument is a substring a file name must contain.
@@ -18,7 +25,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use domain::document::{DocumentSession, PageIndex};
+use domain::document::{DocumentError, DocumentSession, PageIndex};
 use domain::layout::{
     LayoutGeneration, PagesPerRowMode, TileLayout, TileLayoutInput, ViewerScale, ViewportRect,
     compute_layout, query_visibility,
@@ -45,7 +52,7 @@ const WINDOW_H_PX: f32 = 800.0;
 const SCALES: [f32; 3] = [1.0, ViewerScale::MIN, ViewerScale::MAX];
 
 fn main() {
-    let filter = std::env::args().nth(1);
+    let (filter, files, words) = parse_args();
     let root = workspace_root();
     let pdfium = std::env::var_os("PDF_TILE_VIEWER_PDFIUM_DIR")
         .map(PathBuf::from)
@@ -53,7 +60,7 @@ fn main() {
     let corpus = std::env::var_os("PTV_BASELINE_CORPUS")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join(".git-exclude/fixtures/corpus/wp0"));
-    if !corpus.is_dir() {
+    if files.is_empty() && !corpus.is_dir() {
         eprintln!(
             "corpus folder not found: {} (set PTV_BASELINE_CORPUS)",
             corpus.display()
@@ -80,6 +87,13 @@ fn main() {
         load()
     );
     println!("name, n, median_ms, min_ms, max_ms, max/median");
+
+    if !files.is_empty() {
+        custom_files(&engine, &files, &words);
+        engine.shutdown();
+        thread.join();
+        return;
+    }
 
     let wanted = |name: &str| filter.as_deref().is_none_or(|f| name.contains(f));
     let mut docs: Vec<(&str, DocumentSession)> = Vec::new();
@@ -185,9 +199,44 @@ fn main() {
 /// Runs `f` once uncounted, then `REPEATS` times, prints the line with the load before and after.
 fn series(name: &str, mut f: impl FnMut() -> Duration) {
     let before = load();
-    let _ = f();
-    let samples: Vec<f64> = (0..REPEATS).map(|_| ms(f())).collect();
+    let warm = f();
+    let samples: Vec<f64> = (0..repeats_for(warm)).map(|_| ms(f())).collect();
     print_line(name, &samples, &before);
+}
+
+/// Set by `--file`: slow runs are repeated fewer times so a long real document does not take minutes.
+static ADAPTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Repeats after a warm-up that took `warm`: always [`REPEATS`] for the corpus; with `--file` about 30 s
+/// worth of runs, at least 3.
+fn repeats_for(warm: Duration) -> usize {
+    if !ADAPTIVE.load(std::sync::atomic::Ordering::Relaxed) || warm.as_secs_f64() <= 2.0 {
+        return REPEATS;
+    }
+    ((30.0 / warm.as_secs_f64()) as usize).clamp(3, REPEATS)
+}
+
+fn parse_args() -> (Option<String>, Vec<PathBuf>, Vec<String>) {
+    let usage = || -> ! {
+        eprintln!(
+            "usage: engine_baseline [FILE-FILTER] | --file PATH [--file PATH ...] [--query WORD ...]"
+        );
+        std::process::exit(2);
+    };
+    let (mut filter, mut files, mut words) = (None, Vec::new(), Vec::new());
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--file" => files.push(PathBuf::from(args.next().unwrap_or_else(|| usage()))),
+            "--query" => words.push(args.next().unwrap_or_else(|| usage())),
+            flag if flag.starts_with("--") => usage(),
+            _ => filter = Some(arg),
+        }
+    }
+    if files.is_empty() && !words.is_empty() {
+        usage();
+    }
+    (filter, files, words)
 }
 
 fn print_line(name: &str, samples: &[f64], load_before: &str) {
@@ -583,6 +632,94 @@ fn behind_search_series(
         &before,
     );
 }
+
+// BEGIN CUSTOM-FILES (privacy guard, `tests/engine_baseline_mirror.rs`: nothing between these markers may
+// print or format a file name, a path, an error text or a text of a file)
+
+/// `--file` mode: the numbers of the files the person names, and nothing else about them.
+fn custom_files(engine: &EngineHandle, files: &[PathBuf], words: &[String]) {
+    ADAPTIVE.store(true, std::sync::atomic::Ordering::Relaxed);
+    for (index, file) in files.iter().enumerate() {
+        let n = index + 1;
+        let session = match block_on(engine.open_document(file.clone())) {
+            Ok(Ok(session)) => session,
+            Ok(Err(DocumentError::PasswordRequired)) => {
+                println!("FILE {n}: needs a password (not supported by this harness)");
+                continue;
+            }
+            _ => {
+                println!("FILE {n}: could not be opened");
+                continue;
+            }
+        };
+        let pages = session.pages.len();
+        println!("FILE {n}: pages={pages}");
+        if pages == 0 {
+            continue;
+        }
+        for scale in SCALES {
+            let bucket = ScaleBucket::from_scale(scale);
+            for (label, page) in [("first", 0), ("middle", pages / 2), ("last", pages - 1)] {
+                series(
+                    &format!("render file {n} b{} {label} (p{})", bucket.0, page + 1),
+                    || one_render(engine, &session, page, bucket),
+                );
+            }
+        }
+        for (q, word) in words.iter().enumerate() {
+            custom_search(engine, &session, n, q + 1, word, pages);
+        }
+    }
+}
+
+fn custom_search(
+    engine: &EngineHandle,
+    session: &DocumentSession,
+    n: usize,
+    q: usize,
+    word: &str,
+    pages: usize,
+) {
+    let query = SearchQuery::plain(word);
+    if !query.is_runnable() {
+        println!("SEARCH file {n} query {q}: too short (the engine needs at least 2 characters)");
+        return;
+    }
+    let run = || {
+        let started = Instant::now();
+        let reply = block_on(engine.search_document_with_highlights(SearchRequest {
+            document_id: session.id,
+            generation: session.generation,
+            query: query.clone(),
+        }));
+        (started.elapsed(), reply)
+    };
+    let before = load();
+    let (warm, first) = run();
+    let Ok(Ok((results, _))) = first else {
+        println!("SEARCH file {n} query {q}: the search failed");
+        return;
+    };
+    println!(
+        "SEARCH file {n} query {q}: matches={} pages_with_a_match={} pages={pages}",
+        results.total_matches,
+        results.pages.len()
+    );
+    let samples: Vec<f64> = (0..repeats_for(warm)).map(|_| ms(run().0)).collect();
+    print_line(
+        &format!("search file {n} query {q}: whole document"),
+        &samples,
+        &before,
+    );
+    let per_page: Vec<f64> = samples.iter().map(|s| s / pages as f64).collect();
+    print_line(
+        &format!("search file {n} query {q}: per page (total/{pages})"),
+        &per_page,
+        &before,
+    );
+}
+
+// END CUSTOM-FILES
 
 fn workspace_root() -> PathBuf {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));

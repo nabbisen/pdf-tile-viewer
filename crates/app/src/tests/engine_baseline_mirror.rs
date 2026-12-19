@@ -75,3 +75,106 @@ fn the_example_mirrors_the_default_window_and_the_default_label() {
     );
     assert_eq!(const_value(&example, "TILE_LABEL_HEIGHT_PX"), "0.0");
 }
+
+/// The part of the example that handles the files a person names (`--file`): between its two markers.
+fn custom_section(example: &str) -> &str {
+    let start = example.find("// BEGIN CUSTOM-FILES").expect("begin marker");
+    let end = example.find("// END CUSTOM-FILES").expect("end marker");
+    &example[start..end]
+}
+
+/// For every `println!(…)` / `format!(…)` in `section`: its string literal and its other arguments.
+fn print_calls(section: &str) -> Vec<(String, String)> {
+    let bytes = section.as_bytes();
+    let mut calls = Vec::new();
+    for macro_start in ["println!(", "format!("] {
+        let mut from = 0;
+        while let Some(found) = section[from..].find(macro_start) {
+            let open = from + found + macro_start.len();
+            from = open;
+            let (mut depth, mut i, mut in_str) = (1usize, open, false);
+            let (mut literal, mut args) = (String::new(), String::new());
+            while i < bytes.len() && depth > 0 {
+                let c = bytes[i] as char;
+                if in_str {
+                    if c == '\\' {
+                        literal.push(c);
+                        i += 1;
+                        literal.push(bytes[i] as char);
+                    } else if c == '"' {
+                        in_str = false;
+                    } else {
+                        literal.push(c);
+                    }
+                } else {
+                    match c {
+                        '"' => in_str = true,
+                        '(' => depth += 1,
+                        ')' => depth -= 1,
+                        _ => {}
+                    }
+                    if depth > 0 && !in_str && c != '"' {
+                        args.push(c);
+                    }
+                }
+                i += 1;
+            }
+            calls.push((literal, args));
+        }
+    }
+    calls
+}
+
+#[test]
+fn the_file_mode_of_the_example_prints_no_name_path_or_text_of_a_file() {
+    let example = example();
+    let section = custom_section(&example);
+    // Nothing that could name or quote a file, or print an error text (an error may contain a path).
+    for forbidden in [
+        "display(",
+        "file_name",
+        "to_string_lossy",
+        "eprintln!",
+        "dbg!",
+        "{:?}",
+        "{e",
+        "{err",
+        "{file",
+        "{word",
+        "{path",
+        "{other",
+        "{query",
+        "{text",
+        ".text",
+    ] {
+        assert!(
+            !section.contains(forbidden),
+            "the file mode contains `{forbidden}`"
+        );
+    }
+    // Every placeholder is a number the harness made, and the other arguments never name the file or the query.
+    let calls = print_calls(section);
+    assert!(
+        calls.len() >= 8,
+        "the file mode has few print calls: {}",
+        calls.len()
+    );
+    for (literal, args) in calls {
+        let mut rest = literal.as_str();
+        while let Some(open) = rest.find('{') {
+            let close = rest[open..].find('}').expect("closed placeholder") + open;
+            let name = &rest[open + 1..close];
+            assert!(
+                matches!(name, "" | "n" | "q" | "pages" | "label"),
+                "placeholder `{{{name}}}` in `{literal}`"
+            );
+            rest = &rest[close + 1..];
+        }
+        for ident in ["file", "files", "word", "words", "path", "query"] {
+            let found = args
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|token| token == ident);
+            assert!(!found, "argument `{ident}` in the print call `{literal}`");
+        }
+    }
+}
