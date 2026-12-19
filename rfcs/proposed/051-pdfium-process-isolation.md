@@ -1,0 +1,126 @@
+---
+project: PDF Tile Viewer
+document_family: 2.2.0 candidate RFCs
+language: English
+date: 2026-12-20
+status: Proposed — design and spike plan for the owner's decisions (§ 9); no code is built by this RFC
+baseline: PDF Tile Viewer 2.1.1 plus RFC 042, 050 and 049 (unreleased)
+priority: 2.2.0 committed item A4 (design only); the decision to build is for 2.3.0
+depends_on: RFC 016, RFC 036, RFC 049
+---
+
+# RFC 051 — A damaged PDF must not take the app down or reach your files: PDFium in its own restricted process
+
+## 1. Summary
+
+PDFium reads files we do not control, inside the app's own process, with all the rights of the person who runs it. This RFC answers three questions in writing, for Linux, Windows and macOS, **before** anything is built:
+(1) can PDFium run in a separate process so that a hang or crash does not take the app with it; (2) can that process be denied files, network and programs, and how do we know; (3) what does it cost, and what stays unprotected.
+**Nothing here is claimed that has not been tried.** Section 5.5 separates what the platforms document from what the spike must prove, and § 7 pre-registers the proof. After the spike the owner decides whether to build it for 2.3.0.
+
+## 2. What is true today (checked in the code and the changelog)
+
+- PDFium is bound in the app process (`pdf_engine::loader::bind_from_dir`, `pdfium-render` 0.9) and runs on **one engine thread**. Every document, page, search and link extraction goes through it.
+- **A page that hangs hangs the app for good**: there is no timeout and a single PDFium call cannot be interrupted from outside. **A crash in PDFium ends the whole app.** RFC 049 (cancel between units) cannot change either; it only works between calls.
+- **A memory-corruption bug in PDFium runs with the rights of the user**: every file the user can read or write, the network, the settings, programs. RFC 016 § 4 lists "full sandboxing" as a non-goal and § 14 names "separate PDFium worker process" and "optional sandboxing" as future work. The 2.1.1 changelog says it plainly: "The app does not sandbox PDFium." PDFium has had memory-safety CVEs every release cycle (2.1.1 carried four).
+- The app opens the file **by path** inside the engine (`open_document_with_password(&path, …)`). `pdfium-render` 0.9.1 can also open a document from any `Read + Seek` (`Pdfium::load_pdf_from_reader`, checked in the crate source), which matters for § 5.3.
+- Shipped forms (from `release.yml` and the docs): Linux `tar.gz`; Windows `zip` and the Microsoft Store MSIX (built unsigned; the Store re-signs); macOS `tar.gz` for arm64 and x64, **unsigned**, not notarized. Flathub is the owner's.
+
+## 3. Threat model (what is protected from what)
+
+| outcome | what protects it | what this RFC adds |
+|---|---|---|
+| **A. A bad file hangs PDFium** | nothing today | a second process the app can kill and restart (a *process* is enough) |
+| **B. A bad file crashes PDFium** | nothing today | the app survives; the document is reopened; the page that crashed it is marked failed (a *process* is enough) |
+| **C. A bad file exhausts memory** | the render cache budget limits only what we keep | a limit on the child's memory (OS job/limit; a process plus an OS setting) |
+| **D. A bad file runs code in PDFium** | nothing today: the code has the user's rights | the code runs in a process **denied** files, network, programs and other processes' memory, **if the OS restrictions in § 5.5 hold**. A process alone does **not** do this. |
+| **E. The attacker, now inside the child, attacks the app** | — | the only road is the message channel: it must be small, strict and bounded (§ 5.4). The parent never parses PDF data. |
+| **F. The attacker uses a kernel bug through the calls the child is still allowed** | the OS | not removed, only narrowed: the allowed list is the attack surface (§ 5.5) |
+
+**Stays unprotected whatever we do here:** a bug in the parent (the web view, Dioxus, our own code); the document's own content (it can say anything; links are checked by the parent's URI policy as today); a malicious PDFium *binary* (RFC 036 pins its checksum); the user's own choices; side channels. The RFC must never claim more than the table.
+
+## 4. Goals and non-goals
+
+**Goals.** G1: a hang or crash of PDFium never freezes or ends the app, and **Stop and closing a document always work**: after a short grace the child is killed and restarted (the grace has a measured basis, § 8). G2: where the OS allows it, the child cannot read other files, write any file, use the network, or start programs; **where it cannot, the app says so truthfully** (§ 5.7). G3: no new setting, no new dialog; the person sees at most a calm message on the one tile or document concerned. G4: the messages are the plain data of RFC 049. G5: the cost is measured, not guessed (§ 8).
+**Non-goals.** Protecting the parent; DRM; scanning for malware; replacing the Flatpak or Store sandboxes (we work inside them); a configurable sandbox; Windows-on-ARM specifics (the spike reports what it meets).
+
+## 5. Design
+
+### 5.1 Two processes
+The **parent** is the app as today minus PDFium: window, web view, settings, the render cache, the scheduler of RFC 049. The **engine child** binds PDFium, opens documents, renders, searches, extracts text, outline and links, and does nothing else. **The parent does not load PDFium and never parses a PDF**; it also stops needing the PDFium library to start (its absence becomes an engine error, not an app that cannot start).
+*One executable or two?* A **separate small helper executable** (`pdf_engine` + `domain` only, no GUI libraries) is the recommendation in principle: less code and fewer libraries inside the restricted process, and its own manifest or entitlements where an OS wants them. The price is that every package (Linux and macOS archives, Windows zip, MSIX) must carry and, where signed, sign a second program. The alternative, the same executable re-launched with a mode flag, is simpler to ship but loads the whole GUI stack into the restricted process. **Decided after the spike** with measured sizes and with what each OS actually accepts (§ 7).
+
+### 5.2 Lifecycle
+The parent starts the child on the first document open (not at app start: a dashboard-only session pays nothing). The child dies when the parent dies (Linux: parent-death signal; Windows: job object with kill-on-close; macOS: end of the pipe, to be proven) so a crashed app leaves no engine behind. One child per app; one document open at a time is today's model.
+
+### 5.3 The file is handed over, not named
+A restricted child cannot be allowed to open arbitrary paths, so the parent opens the file **read-only** and gives the child **the open handle** (inherited descriptor on Unix; duplicated handle on Windows). The child reads it through `load_pdf_from_reader`. The path never reaches the child (also good for privacy, RFC 016 § 7). A password-protected document's password is sent over the channel and lives in the child; stated, not hidden. The parent keeps its own handle so that a restart can reopen the same document.
+
+### 5.4 The channel (what the parent must assume)
+Plain-data messages of RFC 049 (ids, enums, numbers, rectangles, text), over a pipe or socket pair, **length-prefixed, versioned, with a maximum size per message kind computed from the request** (a tile of w×h pixels may not return more than w×h×4 bytes; a search reply is bounded by the page count). Anything outside the schema, an oversize length or invalid UTF-8 is a protocol violation: the parent **kills the child** and treats it as a crash. No general-purpose object serialiser with open-ended types; a small fixed format, fuzzed in tests. Strings from the child (page text, outline titles, link targets) are **untrusted data**: they are displayed as text and link targets still pass the parent's `uri_policy` at click time.
+**Pixels.** Today the engine encodes a PNG and the web view decodes it. A compromised child could send bytes meant to attack the image decoder of the web view. The recommendation is that the child returns **raw pixels** (size checked) and the **parent encodes the PNG** (a safe direction); the extra CPU in the parent is measured in the spike (§ 8) and the choice is made on that number.
+
+### 5.5 What each OS offers — and what is proven
+Everything in the "documented" column was found in the vendor's or Chromium's documentation on 2026-12-20 (§ 11); **nothing in this table has been tried in this project**. "Spike must prove" is the pre-registered claim.
+
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| **Files denied** | Landlock (unprivileged; kernel documentation says a runtime ABI probe is the way to use it) plus `no_new_privs`; seccomp-bpf for what Landlock does not cover (Chromium's Linux sandbox uses seccomp-bpf in layers) | AppContainer: a process created with a `SECURITY_CAPABILITIES` attribute (Windows 8.1 and later) is denied objects whose access lists do not name it | a Seatbelt profile applied with `sandbox_init` (public but **deprecated**; the profile language is **undocumented**; Apple support says it does not support custom sandboxes) |
+| **Network denied** | Landlock TCP rules exist from ABI 4 (documented); seccomp can refuse `socket` for the families we do not need | AppContainer without the network capabilities | Seatbelt profile |
+| **No new programs** | seccomp: refuse `execve` | `PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY`; job object active-process limit of 1 | Seatbelt profile |
+| **No access to other processes** | seccomp (`ptrace`, `process_vm_*`); `/proc` of the parent unreachable under Landlock | AppContainer; job object | Seatbelt profile; (the same-user rule `task_for_pid` needs a check) |
+| **Memory limit, kill on parent death** | `RLIMIT_AS` or cgroup; parent-death signal | job object (memory limit; kill-on-close) | `setrlimit` (weak); pipe end |
+| **Known problem to test** | **Inside Flatpak**: nested user namespaces are blocked there (so `bwrap`-style sandboxing is not an option); a forum answer says nested seccomp and Landlock raise no problem, **not authoritative**. Also distributions that restrict user namespaces. Landlock needs the LSM enabled in the running kernel. | **A child of a packaged (MSIX) app**: does AppContainer launch work, and can the helper and PDFium library be read by the container? System fonts through GDI inside AppContainer. | The deprecated API may change; **the project's macOS builds are unsigned**, and App Sandbox entitlements (the supported route for a helper) need signing: whether that works unsigned or ad hoc is unknown. The owner has no macOS machine in the loop: **CI is the only place to try it.** |
+| **Degrades when missing** | older kernel or LSM off → no file or network denial: process containment only | older Windows or launch refused → process containment only | profile refused → process containment only |
+
+*What no table row can show:* the **allowed** list. PDFium needs to read fonts, allocate memory, run threads and write to the channel; each allowed call is attack surface for outcome F. The spike lists them (the probe records what had to be allowed for PDFium to work) and the build RFC owns the list.
+
+### 5.6 Failure behaviour (the user's side)
+- **Hang.** PDFium cannot be interrupted, so the child is killed. *When* is a policy with a basis, not a guess: the grace after **Stop or closing a document** (the person asked; the child gets a short moment to finish the unit, then dies) and a longer **watchdog** for work nobody asked to stop. Both numbers are derived from the measured unit times on real documents (RFC 049 baseline, § 8) with the reasoning written next to them; neither is set in this RFC.
+- **Crash or kill.** The parent starts a new child, reopens the document from its own handle, and the scheduler re-requests what the screen needs. **The request that was running when the child died is not repeated blindly**: the same (document, page, operation) is retried **never more than once**, then the page's tile shows the existing "could not be displayed" state and a failed search says so. A document that kills the child while opening is an open error, not a loop. A cap on restarts per document stops a ping-pong.
+- **Message.** One calm, specific line on the thing concerned (the tile; the search status; the open error), never a dialog, never a count of restarts. The wording, in English and Japanese, is the build RFC's.
+
+### 5.7 Honesty about what holds (the rule that matters most)
+At start the child **tries to do what it is forbidden to do** (open a canary file outside its allowance, make a network connection, start a program) and reports which attempts were refused. The app shows **exactly that** in Diagnostics ("PDF engine: separate process; files denied; network denied; programs denied" or "…; file and network restrictions are not available on this system"). **Documentation and release notes claim only what the self-test shows on that platform.** If the restrictions cannot be applied, the app **keeps opening PDFs** (a viewer that refuses to work on an older system is worse) and says so truthfully; it never reports "protected" it has not verified. (Decision 2, § 9.)
+
+### 5.8 Where RFC 049 fits
+The parent owns the queue, the priorities and the search job; the child is a thin "run this one unit" executor. A search job of RFC 049 is a series of small requests (a few pages each) that the child answers one by one, which is exactly what crosses a process boundary well, and a cancel that must be immediate is a kill. RFC 049's search half is therefore **designed as units on a boundary** whether or not 051 is built.
+
+## 6. Alternatives considered
+- **Threads and timeouts in-process.** A hung PDFium call cannot be interrupted; killing a thread is unsafe. Rejected.
+- **Process without restrictions.** Contains hangs and crashes (A, B, C) at a lower cost, and is a valid **first stage**; it does **nothing** for D. If the spike shows an OS cannot deliver D, that OS ships this stage, labelled as such (§ 5.7).
+- **`bwrap`/user namespaces as the Linux sandbox.** Blocked inside Flatpak and restricted on some distributions; not relied on.
+- **Rewriting the engine in a memory-safe language.** Not a near-term option (the "native renderer" theme).
+- **Relying on the Flatpak or Store sandbox alone.** They protect the app from the system, not the app's files from PDFium: the app legitimately holds the user's open documents and settings. Layered inside them is better, not instead.
+
+## 7. The spike (time-boxed by number of tasks, not by dates)
+
+At most **four** dev-team tasks, each measure-only, each answering a pre-registered question; **stop on the first task that shows a platform cannot do it** and report that platform as "process containment only". No new dependency is added without `cargo deny` passing and the owner informed; nothing is installed.
+- **S1 Linux probe** (no PDFium): a probe program applies the restrictions, then **attempts a fixed list of forbidden and allowed actions** and prints a matrix of allowed/denied against the **expected matrix written in the handoff before the run**. Runs on the owner's machine (developer tools; no root, no install) and on the CI Linux runner. Records kernel, Landlock ABI, LSM list.
+- **S2 Windows and macOS probes** on the CI runners (the only hardware in the loop for macOS), the same matrix rows. For Windows: plain process, AppContainer, AppContainer inside an installed MSIX if the Store-package smoke job allows it.
+- **S3 PDFium inside the restrictions** (a helper that loads PDFium, gets the file handle, renders and searches): does PDFium **work** under the restrictions on each OS (fonts!), what had to be allowed, and **the cost against the in-process baseline** of RFC 049 (§ 8).
+- **S4 Failure behaviour**: kill the child during a render, a search and an open; hang it; time to detect, kill and have the app drawing again; no zombie; the child dies with the parent; the parent rejects oversize and malformed messages (protocol tests).
+**Flatpak** cannot be tried by the dev team (no installs); the owner can, with the owner's manifest, when the owner chooses. Until then Flatpak is **"unproven"** in every table.
+
+## 8. What the spike must measure (no thresholds are set here)
+Child start time (cold, with the PDFium load); document-open latency against in-process; per-page overhead of the channel at the three scale buckets of the RFC 049 baseline, with PNG made in the child and made in the parent; memory of a second process; size of the helper and of each package; time to kill and recover; the longest unit times on **real documents** (the owner's run of the RFC 049 harness) as the basis for the grace and the watchdog. The build RFC states every threshold **with its measured basis next to it**.
+
+## 9. Decisions for the owner
+
+1. **Approve the spike as § 7 (four measure-only tasks; the cut rule; Linux on your machine, Windows and macOS on CI; Flatpak left to you).** Recommended: yes.
+2. **The honesty rule of § 5.7:** where restrictions cannot be applied the app keeps working and says so truthfully in Diagnostics; documentation claims only what the self-test shows. (The alternative, refusing to open PDFs without the restrictions, is rejected above.) Recommended: yes.
+3. **"Stop always works" as a goal (G1):** after a short, measured grace the engine is killed and restarted rather than waited for. Recommended: yes.
+4. **Two stages are acceptable:** process containment first everywhere (A, B, C), the OS restrictions (D) per platform as the spike proves them, never promised before. Recommended: yes.
+The decision whether to **build** it, and in which stages, comes after the spike, with its numbers.
+
+## 10. Acceptance of this phase
+- [ ] The probe matrices exist for Linux, Windows and macOS, each with its pre-registered expectation and the result beside it.
+- [ ] Every row of § 5.5 is marked *proven*, *not available* or *unproven* with the evidence, and Flatpak is *unproven* unless the owner has run it.
+- [ ] The cost table of § 8 exists with real numbers.
+- [ ] A recommendation to build (which stages, which helper form) or not, in this RFC, for the owner.
+
+## 11. Sources (found 2026-12-20; the summaries were read, not every page in full)
+- Linux Landlock, kernel documentation: https://docs.kernel.org/6.11/userspace-api/landlock.html (network rules from ABI 4; probe the ABI at run time). *The kernel version for each ABI is from memory and is not claimed here: the probe reports it.*
+- Chromium Linux sandbox (layered seccomp-bpf): https://chromium.googlesource.com/chromium/src/+/refs/heads/main/sandbox/linux/README.md
+- Flatpak security model and nested namespaces: https://blogs.gnome.org/alexl/?p=682 and https://discussion.fedoraproject.org/t/are-nested-namespaces-a-security-concern/147945 (the nested-Landlock statement there is a user's, not authoritative).
+- Windows `UpdateProcThreadAttribute` (security capabilities, child-process policy, mitigation flags): https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-updateprocthreadattribute ; `SECURITY_CAPABILITIES`: https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-security_capabilities ; AppContainer: https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer
+- macOS Seatbelt in Chromium: https://chromium.googlesource.com/chromium/src/+/HEAD/sandbox/mac/seatbelt_sandbox_design.md ; Apple developer forum threads on `sandbox_init` and child-process sandboxes: https://developer.apple.com/forums/thread/747880 and https://developer.apple.com/forums/thread/678819
