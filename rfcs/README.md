@@ -62,6 +62,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 029 | [Zoom Overlay Scale Preservation](proposed/029-zoom-overlay-scale-preservation.md) | Proposed — post-2.0 candidate |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
 | 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.3.0 (owner, 2026-12-12; needs RFC 031 and 044) |
+| 049 | [The App Never Looks Stuck: One Engine Request Model](proposed/049-engine-request-model.md) | Proposed 2026-12-19 — 2.2.0 item A3; decisions § 9 |
 
 ---
 
