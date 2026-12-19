@@ -176,3 +176,136 @@ fn next_without_results_says_there_is_nothing_to_move_through() {
         Some("No matches found.")
     );
 }
+
+// ---- the status paragraph is a new node per announcement (RFC 050 § 5.3) ---------------------------------
+//
+// The web view tells assistive technology when a node appears, not when the text of an existing node is
+// replaced. The status line's paragraph is keyed by a counter; these tests render `StatusLine` and look at
+// the edits the renderer makes.
+
+use dioxus::core::Mutation;
+use std::cell::{Cell, RefCell};
+
+thread_local! {
+    static SEQ: Cell<u64> = const { Cell::new(1) };
+    static TEXT: RefCell<Option<String>> = const { RefCell::new(None) };
+    static NO_RESULTS: Cell<bool> = const { Cell::new(false) };
+}
+
+#[component]
+fn StatusHarness() -> Element {
+    let seq = SEQ.with(Cell::get);
+    let text = TEXT.with(|t| t.borrow().clone());
+    let no_results = NO_RESULTS.with(Cell::get);
+    rsx! { StatusLine { text, no_results, seq } }
+}
+
+/// A rendered status line, and what the renderer does when it is rendered again.
+struct Rendered {
+    dom: VirtualDom,
+}
+
+impl Rendered {
+    fn new(seq: u64, text: &str) -> Self {
+        SEQ.with(|s| s.set(seq));
+        TEXT.with(|t| *t.borrow_mut() = Some(text.to_string()));
+        let mut dom = VirtualDom::new(StatusHarness);
+        let _ = dom.rebuild_to_vec();
+        Self { dom }
+    }
+
+    /// Renders again with `seq` and `text`; the edits that followed.
+    fn render(&mut self, seq: u64, text: &str) -> Vec<Mutation> {
+        self.render_styled(seq, text, false)
+    }
+
+    /// The same, with the paragraph's `no_results` styling chosen.
+    fn render_styled(&mut self, seq: u64, text: &str, no_results: bool) -> Vec<Mutation> {
+        NO_RESULTS.with(|n| n.set(no_results));
+        SEQ.with(|s| s.set(seq));
+        TEXT.with(|t| *t.borrow_mut() = Some(text.to_string()));
+        self.dom.mark_dirty(ScopeId::APP);
+        self.dom.render_immediate_to_vec().edits
+    }
+}
+
+fn creates_a_node(edits: &[Mutation]) -> bool {
+    edits.iter().any(|edit| {
+        matches!(
+            edit,
+            Mutation::LoadTemplate { .. } | Mutation::ReplaceWith { .. }
+        )
+    })
+}
+
+fn replaces_text(edits: &[Mutation]) -> bool {
+    edits
+        .iter()
+        .any(|edit| matches!(edit, Mutation::SetText { .. }))
+}
+
+#[test]
+fn two_moves_with_identical_text_give_a_new_paragraph_each() {
+    let mut line = Rendered::new(1, "Match 1 of 1 \u{2014} page 7");
+    let edits = line.render(2, "Match 1 of 1 \u{2014} page 7");
+    assert!(
+        creates_a_node(&edits),
+        "a new paragraph is created: {edits:?}"
+    );
+    assert!(
+        !replaces_text(&edits),
+        "the text of the old node must not just be replaced: {edits:?}"
+    );
+    let again = line.render(3, "Match 1 of 1 \u{2014} page 7");
+    assert!(
+        creates_a_node(&again) && !replaces_text(&again),
+        "{again:?}"
+    );
+}
+
+#[test]
+fn a_render_without_a_move_keeps_the_paragraph_and_says_nothing_again() {
+    let mut line = Rendered::new(4, "Match 2 of 5 \u{2014} page 7");
+    let edits = line.render(4, "Match 2 of 5 \u{2014} page 7");
+    assert!(
+        !creates_a_node(&edits) && !replaces_text(&edits),
+        "same counter, same text: nothing changes in the page: {edits:?}"
+    );
+    // A re-render that changes something else about the paragraph (its styling) keeps the node too:
+    // only a move (a new counter) makes a new one.
+    let styled = line.render_styled(4, "Match 2 of 5 \u{2014} page 7", true);
+    assert!(
+        !creates_a_node(&styled) && !replaces_text(&styled),
+        "the same paragraph, restyled: {styled:?}"
+    );
+}
+
+#[test]
+fn text_that_changes_without_an_announcement_stays_in_the_same_node() {
+    // "Searching…" is written without a new counter: it replaces the text quietly (as before).
+    let mut line = Rendered::new(5, "Match 2 of 5 \u{2014} page 7");
+    let edits = line.render(5, "Searching\u{2026}");
+    assert!(
+        replaces_text(&edits) && !creates_a_node(&edits),
+        "{edits:?}"
+    );
+}
+
+#[test]
+fn each_announcement_counts_one_more() {
+    let mut dom = VirtualDom::new(|| rsx! {});
+    let _ = dom.rebuild_to_vec();
+    let counted = dom.in_scope(ScopeId::APP, || {
+        let seq = Signal::new(7u64);
+        announce(seq);
+        announce(seq);
+        *seq.peek()
+    });
+    assert_eq!(counted, 9);
+    let wrapped = dom.in_scope(ScopeId::APP, || {
+        let seq = Signal::new(u64::MAX);
+        announce(seq);
+        *seq.peek()
+    });
+    assert_eq!(wrapped, 0, "the counter wraps instead of panicking");
+}

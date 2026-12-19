@@ -409,12 +409,7 @@ fn a_match_over_two_lines_is_one_bounding_rectangle() {
 // ── the submit guard (RFC 050 § 5.5) ─────────────────────────────────────────
 
 #[test]
-fn enter_submits_only_when_no_composition_is_running_or_has_just_ended() {
-    assert!(should_submit(false, false));
-    assert!(!should_submit(true, false), "composing");
-    assert!(
-        !should_submit(false, true),
-        "the composition ended in this turn"
-    );
-    assert!(!should_submit(true, true));
+fn enter_submits_only_when_no_input_method_owns_the_key() {
+    assert!(should_submit(false));
+    assert!(!should_submit(true), "composing");
 }

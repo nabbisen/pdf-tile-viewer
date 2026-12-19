@@ -14,7 +14,7 @@ use pdf_engine::worker::EngineHandle;
 
 use crate::i18n::failure;
 use crate::i18n::{Locale, MessageKey, fill, plural, t};
-use crate::keys::{search_field_keys, use_composition};
+use crate::keys::{install_search_field_guard, search_field_keys};
 use crate::state::{SearchMove, SearchState};
 
 #[component]
@@ -25,6 +25,8 @@ pub fn SearchPanel(
     search_state: Signal<SearchState>,
     /// Take the view to a match: after a search has finished, and for next / previous.
     on_move: Callback<SearchMove>,
+    /// Counts the changes of the status line that are to be heard (RFC 050 § 5.3): see [`announce`].
+    status_seq: Signal<u64>,
     on_close: Callback<()>,
 ) -> Element {
     let locale: Memo<Locale> = use_context();
@@ -36,7 +38,6 @@ pub fn SearchPanel(
             _ => String::new(),
         }
     });
-    let composition = use_composition();
     // Next / previous pressed with nothing to step through: the status line says so (RFC 050 § 5.2).
     let mut step_hint = use_signal(|| false);
     let is_running = use_memo(move || matches!(*search_state.read(), SearchState::Searching));
@@ -52,7 +53,7 @@ pub fn SearchPanel(
         let query = SearchQuery::plain(text);
         if !query.is_runnable() {
             // A visible hint instead of doing nothing (RFC 037 § 5.6.6).
-            search_state.set(SearchState::QueryTooShort);
+            announce_state(search_state, status_seq, SearchState::QueryTooShort);
             return;
         }
         let request = SearchRequest {
@@ -67,22 +68,38 @@ pub fn SearchPanel(
             match engine.search_document_with_highlights(request).await {
                 Ok(Ok((results, highlights))) => {
                     if results.pages.is_empty() {
-                        ss.set(SearchState::NoResults {
-                            query: results.query,
-                        });
+                        announce_state(
+                            ss,
+                            status_seq,
+                            SearchState::NoResults {
+                                query: results.query,
+                            },
+                        );
                     } else {
-                        ss.set(SearchState::Results {
-                            results,
-                            highlights,
-                            current: None,
-                            wrapped: None,
-                        });
+                        announce_state(
+                            ss,
+                            status_seq,
+                            SearchState::Results {
+                                results,
+                                highlights,
+                                current: None,
+                                wrapped: None,
+                            },
+                        );
                         // The first match that is not entirely above the view (RFC 050 § 5.4).
                         on_move.call(SearchMove::FromView);
                     }
                 }
-                Ok(Err(e)) => ss.set(SearchState::Failed(failure::search_failed(&e))),
-                Err(_) => ss.set(SearchState::Failed(MessageKey::EngineUnavailableTitle)),
+                Ok(Err(e)) => announce_state(
+                    ss,
+                    status_seq,
+                    SearchState::Failed(failure::search_failed(&e)),
+                ),
+                Err(_) => announce_state(
+                    ss,
+                    status_seq,
+                    SearchState::Failed(MessageKey::EngineUnavailableTitle),
+                ),
             }
         });
     });
@@ -93,6 +110,7 @@ pub fn SearchPanel(
             on_move.call(SearchMove::Step(direction));
         } else {
             step_hint.set(true);
+            announce(status_seq);
         }
     });
     // `Enter` in the field: an unchanged query with results means next (`Shift+Enter`: previous);
@@ -119,7 +137,7 @@ pub fn SearchPanel(
     });
 
     let mut do_clear = move || {
-        search_state.set(SearchState::Idle);
+        announce_state(search_state, status_seq, SearchState::Idle);
         input_text.set(String::new());
         step_hint.set(false);
     };
@@ -156,15 +174,16 @@ pub fn SearchPanel(
                     value: "{input_text.read()}",
                     readonly: *is_running.read(),
                     oninput: move |e| input_text.set(e.value()),
-                    oncompositionstart: move |_| composition.started(),
-                    oncompositionend: move |_| composition.ended(),
-                    // Opening the panel puts the cursor in the field (RFC 033 § 5.5).
+                    // Opening the panel puts the cursor in the field (RFC 033 § 5.5), and installs the
+                    // guard against an input method's keys on it (RFC 050 § 5.5): the field is created
+                    // again whenever the panel is opened.
                     onmounted: move |evt: Event<MountedData>| {
+                        install_search_field_guard();
                         spawn(async move {
                             let _ = evt.set_focus(true).await;
                         });
                     },
-                    onkeydown: search_field_keys(on_close, on_submit, composition),
+                    onkeydown: search_field_keys(on_close, on_submit),
                 }
                 button {
                     class: "primary search-btn",
@@ -200,12 +219,13 @@ pub fn SearchPanel(
                 }
             }
 
-            div { class: "search-status", role: "status", "aria-live": "polite",
-                if let Some(ref msg) = summary {
-                    p { class: if matches!(*search_state.read(), SearchState::NoResults { .. } | SearchState::QueryTooShort) { "search-summary no-results" } else { "search-summary" },
-                        "{msg}"
-                    }
-                }
+            StatusLine {
+                text: summary,
+                no_results: matches!(
+                    *search_state.read(),
+                    SearchState::NoResults { .. } | SearchState::QueryTooShort
+                ),
+                seq: *status_seq.read(),
             }
             div { class: "search-alert", role: "alert",
                 if let Some(text) = failure_text {
@@ -216,6 +236,41 @@ pub fn SearchPanel(
                 p { class: "search-pages muted",
                     {t(locale(), MessageKey::SearchPagesPrefix)}
                     " {pages}"
+                }
+            }
+        }
+    }
+}
+
+/// Something happened that the status line is to tell again (a search ended, a move, `Clear`, a
+/// next / previous with nothing to step through). The paragraph of the status line is keyed by this
+/// counter, so each announcement is a **new node** (RFC 050 § 5.3).
+pub fn announce(mut seq: Signal<u64>) {
+    let next = seq.peek().wrapping_add(1);
+    seq.set(next);
+}
+
+/// Sets the search state and announces it: the one way the panel writes a state that the status line
+/// is to tell (the in-progress `Searching` is the only state written without it).
+fn announce_state(mut state: Signal<SearchState>, seq: Signal<u64>, new: SearchState) {
+    state.set(new);
+    announce(seq);
+}
+
+/// The status line: a live region that exists before its content changes, holding one paragraph.
+/// The web view emits an accessibility event when a node **appears** and none when the text of an
+/// existing node is replaced (measured, RFC 050 follow-up report, Part 3), so the paragraph is keyed
+/// by `seq` and is re-created for every announcement, also when the text is the same as before. A
+/// re-render with the same `seq` keeps the node (nothing is announced twice).
+#[component]
+pub fn StatusLine(text: Option<String>, no_results: bool, seq: u64) -> Element {
+    rsx! {
+        div { class: "search-status", role: "status", "aria-live": "polite",
+            if let Some(msg) = text {
+                p {
+                    key: "{seq}",
+                    class: if no_results { "search-summary no-results" } else { "search-summary" },
+                    "{msg}"
                 }
             }
         }

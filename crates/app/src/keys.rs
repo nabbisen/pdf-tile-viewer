@@ -139,57 +139,14 @@ pub fn editable_field_keys(
     }
 }
 
-/// Where an input method stands, for the search field (RFC 050 § 5.5): `composing` between
-/// `compositionstart` and `compositionend`, and `just_ended` from a `compositionend` until the next
-/// turn of the event loop. WebKit sends `compositionend` **before** the `keydown` of the `Enter` that
-/// confirms a conversion, with `is_composing` already false; the second flag is what still tells
-/// that `Enter` apart from a deliberate one. Not proved on a real input method (RFC 050 § 5.5).
-#[derive(Clone, Copy)]
-pub struct Composition {
-    composing: Signal<bool>,
-    just_ended: Signal<bool>,
-}
-
-/// The input-method state of a field; call it from a component body (it creates the two signals).
-pub fn use_composition() -> Composition {
-    Composition {
-        composing: use_signal(|| false),
-        just_ended: use_signal(|| false),
-    }
-}
-
-impl Composition {
-    pub fn started(mut self) {
-        self.composing.set(true);
-    }
-
-    /// The composition ended: `Enter` in this turn must not submit. The flag is cleared by a task
-    /// that runs on a later turn of the event loop (no timer: the order of events is the fact).
-    pub fn ended(mut self) {
-        self.composing.set(false);
-        self.just_ended.set(true);
-        let mut just_ended = self.just_ended;
-        spawn(async move {
-            just_ended.set(false);
-        });
-    }
-
-    fn composing(&self) -> bool {
-        *self.composing.peek()
-    }
-
-    fn just_ended(&self) -> bool {
-        *self.just_ended.peek()
-    }
-}
-
 /// What the search field does with a key (pure; see [`search_field_keys`]).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SearchFieldKey {
     /// Run the field's submit (`Enter`; `backward` for `Shift+Enter`); do not propagate.
     Submit { backward: bool },
-    /// `Enter` while an input method is composing, or in the turn it ended: it belongs to the input
-    /// method. Nothing runs; do not propagate; do not prevent the default.
+    /// `Enter`, `Escape` or `F3` while an input method owns the key (`is_composing`): the key belongs
+    /// to the input method (it confirms or cancels the conversion). Nothing runs; do not propagate;
+    /// do not prevent the default.
     Ignore,
     /// `F3` / `Shift+F3`: left to bubble to the viewer, which finds the next / previous match.
     FindStep,
@@ -197,45 +154,65 @@ pub enum SearchFieldKey {
     Field(EditableKey),
 }
 
-/// Pure core of [`search_field_keys`]. `command` is true when Ctrl, Alt or Meta is held.
+/// Pure core of [`search_field_keys`]. `command` is true when Ctrl, Alt or Meta is held;
+/// `is_composing` is the key event's own flag (RFC 050 § 5.5). The other signature of an input
+/// method's key (`keyCode` 229) never gets here: [`SEARCH_FIELD_GUARD_SCRIPT`] stops it first.
 pub fn search_field_key(
     key: &Key,
     shift: bool,
     command: bool,
     is_composing: bool,
-    composition_just_ended: bool,
 ) -> SearchFieldKey {
     match key {
-        Key::Enter if should_submit(is_composing, composition_just_ended) => {
-            SearchFieldKey::Submit { backward: shift }
-        }
+        Key::Enter if should_submit(is_composing) => SearchFieldKey::Submit { backward: shift },
         Key::Enter => SearchFieldKey::Ignore,
+        Key::Escape | Key::F3 if is_composing => SearchFieldKey::Ignore,
         Key::F3 if !command => SearchFieldKey::FindStep,
         other => SearchFieldKey::Field(editable_key(other)),
     }
 }
 
+/// Run by the search field's `onmounted` (the field is created again whenever the panel is opened;
+/// the script marks every field it has handled, so running it twice adds nothing). A `keydown` that
+/// an input method has handled has `keyCode` 229 (WebKit gives the confirming `Enter` that code, and
+/// delivers it **after** `compositionend`, with `isComposing` already false). A capture-phase
+/// listener on the field stops such an event before Dioxus' root listener sees it, so neither
+/// `Enter` nor `Escape` nor `F3` reaches the app while an input method owns the key. No state is
+/// kept between events (the flag design of the first version was measured not to hold: the two events
+/// arrive further apart than the flag lived).
+pub const SEARCH_FIELD_GUARD_SCRIPT: &str = r#"
+for (const field of document.querySelectorAll('.search-input')) {
+  if (field.dataset.ptvImeGuard === '1') continue;
+  field.dataset.ptvImeGuard = '1';
+  field.addEventListener('keydown', (event) => {
+    if (event.keyCode === 229) event.stopPropagation();
+  }, true);
+}
+"#;
+
+/// Installs [`SEARCH_FIELD_GUARD_SCRIPT`] on the search field(s) now in the page.
+pub fn install_search_field_guard() {
+    let _ = dioxus::document::eval(SEARCH_FIELD_GUARD_SCRIPT);
+}
+
 /// The `onkeydown` of the search field (RFC 050 § 5.2, § 5.5). Like [`editable_field_keys`] for every
 /// key (typed characters, `Escape`, `Tab` and the rest behave exactly as in any field), except:
 /// `Enter` goes through `should_submit` (an input method's `Enter` never submits) and reports
-/// whether Shift was held; `F3` bubbles to the viewer, which steps through the matches. A test
-/// (`tests/editable_fields.rs`) accepts this helper in place of `editable_field_keys` for an input.
+/// whether Shift was held; `F3` bubbles to the viewer, which steps through the matches; `Enter`,
+/// `Escape` and `F3` with `is_composing()` true do nothing. A test (`tests/editable_fields.rs`)
+/// accepts this helper in place of `editable_field_keys` for an input.
 pub fn search_field_keys(
     on_escape: Callback<()>,
     on_submit: Callback<bool>,
-    composition: Composition,
 ) -> impl FnMut(Event<KeyboardData>) + 'static {
     move |event: Event<KeyboardData>| {
         let modifiers = event.modifiers();
         let command = modifiers.ctrl() || modifiers.alt() || modifiers.meta();
-        // `is_composing` is the standard signal; the two flags cover the events' order in WebKit.
-        let composing = event.is_composing() || composition.composing();
         match search_field_key(
             &event.key(),
             modifiers.shift(),
             command,
-            composing,
-            composition.just_ended(),
+            event.is_composing(),
         ) {
             SearchFieldKey::Submit { backward } => {
                 event.stop_propagation();

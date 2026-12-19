@@ -1,6 +1,6 @@
 //! Guard (RFC 033 § 5.3): every `input` / `textarea` element of the app is built with
 //! `editable_field_keys` (or `search_field_keys`, the search field's variant, which is
-//! `editable_field_keys` for every key but `Enter` and `F3`), so keys typed into it can never reach
+//! `editable_field_keys` for every key but `Enter`, `F3` and the keys of an input method), so keys typed into it can never reach
 //! the viewer's shortcut handler. A new editable control without a helper fails this test.
 
 use super::source_scan::{app_sources, element_blocks};
@@ -72,7 +72,7 @@ fn the_scanner_flags_an_input_without_the_helper() {
 fn the_scanner_accepts_an_input_with_the_helper_and_ignores_other_words() {
     let good = "rsx! {\n    input {\n        onkeydown: editable_field_keys(esc, None),\n        value: \"{x}\",\n    }\n}\n";
     assert!(elements_without_helper(good).is_empty());
-    let search = "rsx! { input { onkeydown: search_field_keys(esc, submit, composition) } }";
+    let search = "rsx! { input { onkeydown: search_field_keys(esc, submit) } }";
     assert!(elements_without_helper(search).is_empty());
     let other = "let search_input { } // input { is a comment\nlet x = 1;";
     assert!(elements_without_helper(other).is_empty());

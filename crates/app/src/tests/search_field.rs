@@ -1,6 +1,8 @@
-//! Guards (RFC 050 § 5.5, § 5.6): the search field and the Search button are never `disabled` (a
-//! disabled element drops the keyboard focus in the web view, so `Enter, Enter` could not work), and
-//! the field's `Enter` goes through `should_submit` so that an input method's `Enter` never submits.
+//! Guards (RFC 050 § 5.3, § 5.5, § 5.6): the search field and the Search button are never `disabled` (a
+//! disabled element drops the keyboard focus in the web view, so `Enter, Enter` could not work), the
+//! field's `Enter` goes through `should_submit` and its mount installs the guard against an input
+//! method's keys, nothing of the first (flag) design of that guard is left, and every status that is to
+//! be heard is written through the announcing helper.
 
 use super::source_scan::{app_sources, element_blocks};
 
@@ -93,6 +95,85 @@ fn the_search_fields_enter_goes_through_should_submit() {
     assert!(
         wrapper.contains("is_composing()"),
         "the key event's is_composing flag must be read"
+    );
+}
+
+#[test]
+fn the_fields_mount_installs_the_guard_against_an_input_methods_keys() {
+    let panel = source_of("search_panel.rs");
+    let inputs = element_blocks(&panel, "input");
+    assert_eq!(inputs.len(), 1);
+    assert!(
+        inputs[0].text.contains("install_search_field_guard("),
+        "the field's onmounted must run the capture-phase guard (the field is created again whenever the panel opens)"
+    );
+}
+
+#[test]
+fn nothing_of_the_flag_design_is_left() {
+    // The first design kept a "composition just ended" flag between events and cleared it from a spawned
+    // task; it was measured not to hold (RFC 050 § 5.5). The names are assembled so that this file does
+    // not match itself.
+    let needles = [
+        ["just", "_ended"].concat(),
+        ["use_", "composition"].concat(),
+        ["Compos", "ition {"].concat(),
+        ["oncomposition", "start"].concat(),
+        ["oncomposition", "end"].concat(),
+        ["composition_", "just_ended"].concat(),
+    ];
+    for (path, source) in app_sources() {
+        for needle in &needles {
+            assert!(
+                !source.contains(needle.as_str()),
+                "{} still mentions `{needle}`",
+                path.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn every_status_that_is_to_be_heard_is_written_through_the_announcing_helper() {
+    // Only `Searching` (in progress, quiet) may be set directly; the other states go through
+    // `announce_state`, which counts the announcement that keys the status paragraph (RFC 050 § 5.3).
+    let panel = source_of("search_panel.rs");
+    for (n, line) in panel.lines().enumerate() {
+        let line = line.trim();
+        if line.starts_with("//") || line.starts_with("///") {
+            continue;
+        }
+        assert!(
+            !line.contains(".set(SearchState::") || line.contains("SearchState::Searching"),
+            "search_panel.rs line {}: a state written without announce_state: {line}",
+            n + 1
+        );
+    }
+    assert!(
+        panel.matches("announce_state(").count() >= 6,
+        "the panel's writers use announce_state"
+    );
+}
+
+#[test]
+fn a_move_and_a_step_with_nothing_to_step_through_are_announced() {
+    // The viewer writes the position of a move into the state; the status paragraph is keyed by the
+    // counter, so the move must count one more (RFC 050 § 5.3). Same for the hint "nothing to step
+    // through" in the panel.
+    let viewer = source_of("viewer.rs");
+    let mover = function_text(&viewer, "move_to_match").expect("move_to_match");
+    assert!(
+        mover.contains("announce(status_seq)"),
+        "move_to_match must announce the move"
+    );
+    let panel = source_of("search_panel.rs");
+    let at = panel.find("step_hint.set(true);").expect("the hint is set");
+    assert!(
+        panel[at..]
+            .lines()
+            .nth(1)
+            .is_some_and(|l| l.contains("announce(status_seq)")),
+        "the hint must be announced each time it is set"
     );
 }
 

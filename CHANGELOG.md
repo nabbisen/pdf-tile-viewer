@@ -26,8 +26,10 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   says "Match 3 of 12 — page 5" (and a screen reader reads it); at the last match the search continues from the first and says
   so. The current match is drawn with a stronger fill and an outline, in the grid and in the zoom view, so it can be told apart
   without relying on colour. The view scrolls only when the match is not already in view. The search field and the **Search**
-  button now keep the keyboard focus while a search runs (they used to lose it), so `Enter`, `Enter` works. Pressing `Enter` while
-  an input method is converting text is not treated as a search; this has not yet been tried with a real Japanese input method.
+  button now keep the keyboard focus while a search runs (they used to lose it), so `Enter`, `Enter` works. While an input method is converting text,
+  the search field leaves its `Enter` (which confirms the conversion) and its `Escape` (which cancels it) to the input method
+  instead of searching or closing the panel; this has not yet been tried with a real input method. Each move is announced as a new
+  message, so a screen reader can say the same text twice.
 
 ### Changed
 

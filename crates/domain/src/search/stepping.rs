@@ -198,12 +198,13 @@ pub fn match_rect(highlights: &PageHighlightSet, index: usize) -> Option<PageRec
     bounding_rect(&rects)
 }
 
-/// Whether `Enter` in the search field may start (or advance) a search (RFC 050 § 5.5). Not while an
-/// input method is composing (`is_composing`, the standard flag of the key event), and not for an
-/// `Enter` that arrives in the same turn as the `compositionend` that confirmed the conversion
-/// (WebKit sends `compositionend` before the `keydown`, with `is_composing` already false).
-pub fn should_submit(is_composing: bool, composition_just_ended: bool) -> bool {
-    !is_composing && !composition_just_ended
+/// Whether `Enter` in the search field may start (or advance) a search (RFC 050 § 5.5): not while an
+/// input method owns the key. The key event's own `is_composing` flag is the signal; the other
+/// signature of a key the input method has handled (`keyCode` 229, which WebKit puts on the
+/// confirming `Enter`) is removed before the app sees the event (a capture-phase listener installed
+/// on the field), so no state is kept between events.
+pub fn should_submit(is_composing: bool) -> bool {
+    !is_composing
 }
 
 #[cfg(test)]

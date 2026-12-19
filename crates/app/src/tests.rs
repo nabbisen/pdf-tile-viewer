@@ -4,6 +4,7 @@
 mod accessibility_guards;
 mod editable_fields;
 mod i18n;
+pub(crate) mod node;
 mod own_scroll_keys;
 mod save_errors;
 mod search_field;

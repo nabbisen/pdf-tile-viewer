@@ -33,7 +33,7 @@ use domain::shortcuts::{Dismissal, ScrollStep, ShortcutAction};
 
 use crate::components::modal;
 use crate::components::outline_panel::{OutlinePanel, OutlinePanelState};
-use crate::components::search_panel::SearchPanel;
+use crate::components::search_panel::{SearchPanel, announce};
 use crate::components::settings_dialog::SettingsResetEpoch;
 use crate::components::tile_grid::TileGrid;
 use crate::components::viewer_controls::ViewerControls;
@@ -94,6 +94,8 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     let mut render_gen: Signal<u64> = use_signal(|| 0u64);
     let mut reveal_error: Signal<Option<MessageKey>> = use_signal(|| None);
     let search_state: Signal<SearchState> = use_signal(SearchState::default);
+    // Counts the changes of the search status line that are to be heard (RFC 050 § 5.3).
+    let status_seq: Signal<u64> = use_signal(|| 0);
     let outline_state: Signal<OutlinePanelState> = use_signal(|| OutlinePanelState::Idle);
     let mut zoom_page: Signal<Option<PageIndex>> = use_signal(|| None);
     // The scrolling element of the grid (`main#viewer-scroll`), kept for the scrolling keys (RFC 042).
@@ -256,6 +258,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         spawn(move_to_match(
             element,
             search_state,
+            status_seq,
             layout_now,
             descriptors_for_moves.clone(),
             request,
@@ -414,6 +417,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                     session_id: view.session.id,
                     generation: view.session.generation,
                     search_state,
+                    status_seq,
                     on_move: request_move,
                     on_close: Callback::new(move |_| close_search()),
                 }
@@ -588,6 +592,7 @@ async fn move_page_focus(
 async fn move_to_match(
     element: Option<Rc<MountedData>>,
     mut search_state: Signal<SearchState>,
+    status_seq: Signal<u64>,
     layout: domain::layout::TileLayout,
     descriptors: Vec<domain::document::PageDescriptor>,
     request: SearchMove,
@@ -653,6 +658,8 @@ async fn move_to_match(
         *current = Some(plan.target);
         *wrapped = plan.wrapped;
     }
+    // Each move is announced anew, also when its text equals the last one (one match, wrapping).
+    announce(status_seq);
     if let Some(element) = element
         && plan.scroll_to != offset
     {
