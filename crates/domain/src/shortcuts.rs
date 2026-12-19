@@ -51,6 +51,11 @@ pub enum KeyDescriptor {
     End,
     /// `Enter` (a tile opens the zoom view with it, RFC 042 § 5.2); no layer resolver action uses it.
     Enter,
+    /// `F3`, with or without Shift (find next / previous, RFC 050 § 5.2). The only key whose descriptor
+    /// carries Shift: every other key means the same with Shift held.
+    F3 {
+        shift: bool,
+    },
     Other,
 }
 
@@ -104,6 +109,10 @@ pub enum ShortcutAction {
     Dismiss(Dismissal),
     /// Scroll the page grid (base, outline and search layers only; RFC 042 § 5.1).
     Scroll(ScrollStep),
+    /// Go to the next / previous search match (`F3` / `Shift+F3`; base, outline and search layers,
+    /// not in zen mode: the status line that shows the position is not there; RFC 050 § 5.2, § 5.7).
+    SearchNext,
+    SearchPrevious,
 }
 
 /// Resolve `key` in `ctx`.
@@ -129,6 +138,7 @@ pub fn resolve(ctx: ShortcutContext, key: &KeyDescriptor) -> Option<ShortcutActi
             Character('+' | '=') => Some(ScaleUp),
             Character('-') => Some(ScaleDown),
             Character('0') => Some(ResetScale),
+            F3 { shift } if !ctx.zen => Some(if *shift { SearchPrevious } else { SearchNext }),
             PageDown => Some(Scroll(ScrollStep::PageDown)),
             PageUp => Some(Scroll(ScrollStep::PageUp)),
             Home => Some(Scroll(ScrollStep::Top)),

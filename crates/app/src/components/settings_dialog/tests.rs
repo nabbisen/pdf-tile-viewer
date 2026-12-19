@@ -86,6 +86,8 @@ fn no_key_opens_settings_and_no_base_shortcut_fires_with_the_dialog_open() {
             | ShortcutAction::ZoomFirst
             | ShortcutAction::ZoomLast
             | ShortcutAction::Scroll(_)
+            | ShortcutAction::SearchNext
+            | ShortcutAction::SearchPrevious
             | ShortcutAction::Dismiss(_) => true,
         }
     }
@@ -102,6 +104,8 @@ fn no_key_opens_settings_and_no_base_shortcut_fires_with_the_dialog_open() {
         KeyDescriptor::PageDown,
         KeyDescriptor::Home,
         KeyDescriptor::End,
+        KeyDescriptor::F3 { shift: false },
+        KeyDescriptor::F3 { shift: true },
         KeyDescriptor::Other,
     ]);
     for layer in [

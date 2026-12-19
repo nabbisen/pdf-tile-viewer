@@ -117,5 +117,11 @@ pub struct SearchHighlightSet {
     pub pages: Vec<PageHighlightSet>,
 }
 
+mod stepping;
+pub use stepping::{
+    Direction, MatchRef, Wrapped, first_match, last_match, match_before_start, match_position,
+    match_rect, match_start, match_step, match_total, should_submit,
+};
+
 #[cfg(test)]
 mod tests;

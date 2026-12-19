@@ -116,3 +116,31 @@ fn image_rect_to_tile_rect_adds_tile_offset() {
     assert_eq!(vp.width, 50.0);
     assert_eq!(vp.height, 20.0);
 }
+
+#[test]
+fn page_rect_to_grid_rect_is_the_image_rect_moved_by_the_tile_origin() {
+    use crate::layout::page_rect_to_grid_rect;
+    let page = portrait_page();
+    let tile = PageTileLayout {
+        page_index: crate::document::PageIndex(0),
+        row_index: 0,
+        x_px: 16.0,
+        y_px: 1000.0,
+        width_px: 306.0,
+        height_px: 416.0,
+        image_rect_px: RectPx {
+            x: 16.0,
+            y: 1000.0,
+            width: 306.0,
+            height: 396.0,
+        },
+        label_rect_px: None,
+    };
+    let r = rect(61.2, 79.2, 122.4, 7.92); // at 0.5 scale: 30.6, 39.6, 61.2, 3.96 in the image
+    let image = page_rect_to_image_rect(&page, r, 306, 396);
+    assert_eq!(
+        page_rect_to_grid_rect(&page, r, &tile),
+        image_rect_to_tile_rect(image, &tile)
+    );
+    assert!((page_rect_to_grid_rect(&page, r, &tile).y - 1039.6).abs() < 0.01);
+}

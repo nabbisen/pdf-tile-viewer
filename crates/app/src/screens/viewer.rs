@@ -266,6 +266,8 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                 spawn(scroll_grid(element, step));
             }
         }
+        // Wired with the rest of RFC 050 (part B): the resolver already knows the keys.
+        ShortcutAction::SearchNext | ShortcutAction::SearchPrevious => {}
         // zoom-layer actions belong to the zoom overlay, which never lets them reach this handler
         ShortcutAction::ZoomScaleUp
         | ShortcutAction::ZoomScaleDown

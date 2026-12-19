@@ -28,5 +28,24 @@ impl PageRect {
     }
 }
 
+/// The smallest rectangle that holds all of `rects`; `None` for no rectangle.
+pub fn bounding_rect(rects: &[PageRect]) -> Option<PageRect> {
+    let first = rects.first()?;
+    let (mut left, mut top, mut right, mut bottom) =
+        (first.x, first.y, first.right(), first.bottom());
+    for rect in &rects[1..] {
+        left = left.min(rect.x);
+        top = top.min(rect.y);
+        right = right.max(rect.right());
+        bottom = bottom.max(rect.bottom());
+    }
+    Some(PageRect {
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top,
+    })
+}
+
 #[cfg(test)]
 mod tests;

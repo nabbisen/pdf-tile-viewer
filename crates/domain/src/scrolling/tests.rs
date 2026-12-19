@@ -206,3 +206,139 @@ fn no_input_gives_a_result_outside_the_scrollable_range() {
     }
     assert_eq!(checked, 8 * 8 * 8 * 8 * 8 * 10 * 10);
 }
+
+// ── a search match (RFC 050 § 5.4) ───────────────────────────────────────────
+
+use crate::layout::RectPx;
+
+fn px(x: f32, y: f32, width: f32, height: f32) -> RectPx {
+    RectPx {
+        x,
+        y,
+        width,
+        height,
+    }
+}
+
+const ORIGIN: ScrollPoint = ScrollPoint { x: 0.0, y: 0.0 };
+
+fn to_match(rect: RectPx, tile: ScrollPoint, from: ScrollPoint) -> ScrollPoint {
+    match_scroll_target(rect, tile, from, VIEW, tall())
+}
+
+#[test]
+fn a_match_that_is_fully_in_view_does_not_scroll() {
+    let from = at(0.0, 3000.0);
+    // tile at y 2900, match 150 px into it: 3050 .. 3070, inside 3000 .. 3800
+    assert_eq!(
+        to_match(px(10.0, 150.0, 60.0, 20.0), at(0.0, 2900.0), from),
+        from
+    );
+    // exactly touching the top edge, or the bottom edge, still counts as inside
+    assert_eq!(
+        to_match(px(0.0, 0.0, 50.0, 20.0), at(0.0, 3000.0), from),
+        from
+    );
+    assert_eq!(
+        to_match(px(0.0, 780.0, 50.0, 20.0), at(0.0, 3000.0), from),
+        from
+    );
+    // and a rectangle exactly as tall as the view, filling it
+    assert_eq!(
+        to_match(px(0.0, 0.0, 100.0, 800.0), at(0.0, 3000.0), from),
+        from
+    );
+}
+
+#[test]
+fn a_match_below_the_view_is_centred() {
+    // match 5000 .. 5020: its centre 5010 goes to the middle of the 800 px view: offset 4610
+    let got = to_match(px(0.0, 100.0, 50.0, 20.0), at(0.0, 4900.0), at(0.0, 0.0));
+    assert_eq!(got, at(0.0, 4610.0));
+}
+
+#[test]
+fn a_match_above_the_view_is_centred() {
+    let got = to_match(px(0.0, 100.0, 50.0, 20.0), at(0.0, 1000.0), at(0.0, 5000.0));
+    assert_eq!(got, at(0.0, 710.0));
+}
+
+#[test]
+fn a_match_partly_in_view_is_still_brought_fully_in() {
+    // 2990 .. 3010 is cut by the top edge of the view (offset 3000)
+    let got = to_match(px(0.0, 90.0, 50.0, 20.0), at(0.0, 2900.0), at(0.0, 3000.0));
+    assert_eq!(got, at(0.0, 2600.0));
+}
+
+#[test]
+fn a_rectangle_as_tall_as_the_view_or_taller_is_aligned_to_its_top() {
+    // a whole tile as the rectangle (a match without highlight rectangles), 1000 px tall; it is
+    // inside the view horizontally (16 .. 816 of 1000), so the horizontal offset stays
+    assert_eq!(
+        to_match(px(0.0, 0.0, 800.0, 1000.0), at(16.0, 2000.0), at(0.0, 0.0)),
+        at(0.0, 2000.0)
+    );
+    // exactly the view's height, not in view: also aligned to its top
+    assert_eq!(
+        to_match(px(0.0, 0.0, 400.0, 800.0), at(0.0, 3000.0), at(0.0, 0.0)),
+        at(0.0, 3000.0)
+    );
+}
+
+#[test]
+fn the_target_is_clamped_at_both_ends_of_the_content() {
+    // near the top: centring would be negative
+    assert_eq!(
+        to_match(px(0.0, 100.0, 50.0, 20.0), ORIGIN, at(0.0, 5000.0)),
+        at(0.0, 0.0)
+    );
+    // near the bottom: centring would pass the end (content 10 000, max offset 9200)
+    assert_eq!(
+        to_match(px(0.0, 9900.0, 50.0, 20.0), ORIGIN, at(0.0, 0.0)),
+        at(0.0, 9200.0)
+    );
+}
+
+#[test]
+fn a_match_outside_horizontally_gets_the_nearest_horizontal_offset_only() {
+    let wide = content(3000.0, 10_000.0);
+    let go = |rect, from| match_scroll_target(rect, ORIGIN, from, VIEW, wide);
+    // vertically in view, horizontally in view: nothing moves
+    assert_eq!(go(px(100.0, 100.0, 50.0, 20.0), at(0.0, 0.0)), at(0.0, 0.0));
+    // right of the view (1000 wide): the right edge goes to the right edge of the view
+    assert_eq!(
+        go(px(1500.0, 100.0, 100.0, 20.0), at(0.0, 0.0)),
+        at(600.0, 0.0)
+    );
+    // left of the view: the left edge goes to the left edge
+    assert_eq!(
+        go(px(100.0, 100.0, 50.0, 20.0), at(800.0, 0.0)),
+        at(100.0, 0.0)
+    );
+    // wider than the view: its left edge
+    assert_eq!(
+        go(px(1200.0, 100.0, 1500.0, 20.0), at(0.0, 0.0)),
+        at(1200.0, 0.0)
+    );
+}
+
+#[test]
+fn content_that_is_not_larger_than_the_view_stays_at_zero() {
+    let small = content(900.0, 700.0);
+    assert_eq!(
+        match_scroll_target(
+            px(0.0, 600.0, 50.0, 20.0),
+            ORIGIN,
+            at(0.0, 0.0),
+            VIEW,
+            small
+        ),
+        at(0.0, 0.0)
+    );
+}
+
+#[test]
+fn a_target_that_is_not_a_number_becomes_zero() {
+    let got = to_match(px(f32::NAN, f32::NAN, 5.0, 5.0), ORIGIN, at(0.0, 400.0));
+    assert_eq!(got, at(0.0, 0.0));
+}

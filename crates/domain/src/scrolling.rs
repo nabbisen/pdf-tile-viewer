@@ -4,6 +4,7 @@
 //! and scrolls there. All sizes are in CSS pixels. The result is always inside the scrollable
 //! range, so a key at the end of the grid does nothing instead of overshooting.
 
+use crate::layout::RectPx;
 use crate::shortcuts::ScrollStep;
 
 /// A fixed step of the arrow keys, in pixels. Not a row: a row of tall tiles would make the view jump.
@@ -50,6 +51,47 @@ pub fn scroll_target(
     };
     ScrollPoint {
         x: clamp(offset.x + dx, max_x),
+        y: clamp(y, max_y),
+    }
+}
+
+/// The offset that shows a search match (RFC 050 § 5.4). `match_rect` is the match in the pixels of
+/// its tile's image, `tile_origin` the position of that image in the grid (so a match without a
+/// rectangle passes its whole tile as the rectangle). Vertically: **no change** when the rectangle is
+/// fully inside the view; otherwise it is centred, and a rectangle as tall as the view or taller
+/// is aligned to its top. Horizontally: only when the rectangle is not fully inside, the nearest
+/// offset that shows it (its left edge when it is wider than the view). Each axis is clamped to
+/// `[0, content − viewport]` like [`scroll_target`].
+pub fn match_scroll_target(
+    match_rect: RectPx,
+    tile_origin: ScrollPoint,
+    offset: ScrollPoint,
+    viewport: ScrollSize,
+    content: ScrollSize,
+) -> ScrollPoint {
+    let left = tile_origin.x + match_rect.x;
+    let top = tile_origin.y + match_rect.y;
+    let right = left + match_rect.width;
+    let bottom = top + match_rect.height;
+    let max_y = (content.height - viewport.height).max(0.0);
+    let max_x = (content.width - viewport.width).max(0.0);
+
+    let y = if top >= offset.y && bottom <= offset.y + viewport.height {
+        offset.y
+    } else if match_rect.height >= viewport.height {
+        top
+    } else {
+        top + (match_rect.height - viewport.height) / 2.0
+    };
+    let x = if left >= offset.x && right <= offset.x + viewport.width {
+        offset.x
+    } else if left < offset.x || match_rect.width >= viewport.width {
+        left
+    } else {
+        right - viewport.width
+    };
+    ScrollPoint {
+        x: clamp(x, max_x),
         y: clamp(y, max_y),
     }
 }

@@ -22,7 +22,18 @@ fn r(top_layer: Layer, zen: bool, key: KeyDescriptor) -> Option<ShortcutAction> 
 /// Every key the matrix tests cover.
 fn keys() -> Vec<KeyDescriptor> {
     let mut keys = vec![
-        Escape, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, PageUp, PageDown, Home, End, Enter,
+        Escape,
+        ArrowLeft,
+        ArrowRight,
+        ArrowUp,
+        ArrowDown,
+        PageUp,
+        PageDown,
+        Home,
+        End,
+        Enter,
+        F3 { shift: false },
+        F3 { shift: true },
         Other,
     ];
     keys.extend("zZ+=-0aq1 ".chars().map(Character));
@@ -143,7 +154,14 @@ fn is_scroll_key_is_true_for_exactly_the_scrolling_keys() {
 
 #[test]
 fn no_base_shortcut_resolves_while_a_dialog_or_zoom_is_on_top() {
-    let base = [A::ToggleZen, A::ScaleUp, A::ScaleDown, A::ResetScale];
+    let base = [
+        A::ToggleZen,
+        A::ScaleUp,
+        A::ScaleDown,
+        A::ResetScale,
+        A::SearchNext,
+        A::SearchPrevious,
+    ];
     for layer in [Layer::Zoom, Layer::Dialog] {
         for zen in [false, true] {
             for key in keys() {
@@ -277,6 +295,72 @@ fn unrelated_keys_resolve_to_nothing_everywhere() {
             }
         }
     }
+}
+
+// ── Search next / previous (RFC 050 § 5.2, § 5.7) ────────────────────────────
+
+#[test]
+fn f3_steps_the_search_in_the_base_outline_and_search_layers() {
+    for layer in [Layer::Base, Layer::Outline, Layer::Search] {
+        assert_eq!(
+            r(layer, false, F3 { shift: false }),
+            Some(A::SearchNext),
+            "{layer:?}"
+        );
+        assert_eq!(
+            r(layer, false, F3 { shift: true }),
+            Some(A::SearchPrevious),
+            "{layer:?}"
+        );
+    }
+}
+
+#[test]
+fn f3_means_nothing_in_zen_mode() {
+    // the panel and its status line do not exist in zen mode, so a move would have no sign
+    for layer in ALL_LAYERS {
+        for shift in [false, true] {
+            assert_eq!(
+                r(layer, true, F3 { shift }),
+                None,
+                "{layer:?} shift={shift}"
+            );
+        }
+    }
+}
+
+#[test]
+fn f3_means_nothing_in_the_zoom_layer_and_in_dialogs() {
+    for zen in [false, true] {
+        for layer in [Layer::Zoom, Layer::Dialog] {
+            for shift in [false, true] {
+                assert_eq!(
+                    r(layer, zen, F3 { shift }),
+                    None,
+                    "{layer:?} zen={zen} shift={shift}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_search_actions_come_from_f3_only() {
+    for layer in ALL_LAYERS {
+        for zen in [false, true] {
+            for key in keys() {
+                if matches!(r(layer, zen, key), Some(A::SearchNext | A::SearchPrevious)) {
+                    assert!(matches!(key, F3 { .. }), "{layer:?} zen={zen} {key:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn f3_is_not_a_scrolling_key() {
+    assert!(!is_scroll_key(&F3 { shift: false }));
+    assert!(!is_scroll_key(&F3 { shift: true }));
 }
 
 // ── Resolver ↔ documentation (docs/src/intermediate/shortcuts.md) ────────────

@@ -285,6 +285,24 @@ pub fn page_rect_to_image_rect(
     }
 }
 
+/// A display-space rect of a match as it lies in the tile grid, for a tile whose image is rendered at the
+/// tile's own size (RFC 050): [`page_rect_to_image_rect`] at the tile's rounded size, then
+/// [`image_rect_to_tile_rect`]. The tile grid places its highlight overlays with the first of the two
+/// at the same size, so what is scrolled to is what is drawn.
+pub fn page_rect_to_grid_rect(
+    page: &PageDescriptor,
+    rect: PageRect,
+    tile: &PageTileLayout,
+) -> RectPx {
+    let image = page_rect_to_image_rect(
+        page,
+        rect,
+        tile.image_rect_px.width.round() as u32,
+        tile.image_rect_px.height.round() as u32,
+    );
+    image_rect_to_tile_rect(image, tile)
+}
+
 /// Translate an image-space rect to viewport (tile-grid) coordinates
 /// by adding the tile's image origin offset (RFC 011 §7).
 pub fn image_rect_to_tile_rect(image_rect: RectPx, tile: &PageTileLayout) -> RectPx {
