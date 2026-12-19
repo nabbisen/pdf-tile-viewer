@@ -95,6 +95,11 @@ Request envelope, classes, progress and the pure scheduler (queues, supersession
 3. **Stand (Broadway, keys by `bw-keys.py`, measured as in RFC 042/050):** on `text-1000.pdf`: time from `End` to the last tile's image, **before and after**; start a search, press Stop: status and recovery time; start a search and scroll: tiles render while the progress counts; the progress text changes, no announcement per tick (AT-SPI events as in RFC 050).
 4. **Owner:** a long, image-heavy real document: does scrolling stay lively during a search; does Stop feel immediate.
 
+## 7a. What the baseline measured (2026-12-19, task 1; review `.git-exclude/reviewed/049-baseline-review-2026-12-19.md`)
+
+Synthetic corpus, release build, 32-core machine in use, 15 repeats, spread max/median ≤ 1.5. **Facts:** one page render 7 ms at scale 1.0, 0.6 ms at 0.2, 120 ms at 5.0 (text); a search of 1000 text pages 326 ms (0.33 ms per page); one scheduling pass requests N = 2 / 72 / 1 tiles at scale 1.0 / 0.2 / 5.0 (1200×800); a visible render behind such a queue waits 15 / 45 / 122 ms; **any command behind a running search waits the rest of the search (224–349 ms for 1000 pages)**; on the stand `End` to the last tile's image takes 185 ms (search closed) and 444 ms (search running).
+**What this does not show, and the next measurement must:** (1) how many render commands reach the engine per scroll gesture and how many are duplicates (the viewer re-requests tiles that are still `Rendering`); (2) where the app's own search time goes (about twice the engine's); (3) the cost on real documents (the corpus is synthetic). **What this settles:** the engine stands still during a search; the engine queue is not what limits `End` at the default scale (about 15 ms of 185). No threshold is written yet (§ 8).
+
 ## 8. Open points (all to be closed by the baseline, § 7.0)
 
 Unit size for search (one page or several); whether `Near` needs more than one level; the progress rate; whether the 600 px prefetch margin is still the right size once stale work is dropped (RFC 040's retention is unchanged). No value is proposed here.
