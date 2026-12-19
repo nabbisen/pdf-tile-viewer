@@ -1,0 +1,15 @@
+# RFC 049 — task 5: commit the scroll-generation fix
+
+Governing: `.git-exclude/reviewed/049-scroll-generation-review-2026-12-20.md` (Decision 1 (a), accepted 2026-12-20) and the report `.git-exclude/review-request/049-scroll-generation/README.md`. The experiment is done and its numbers are accepted; this task is the clean commit, **no instrumentation anywhere in it**.
+Rules as before: `export TMPDIR=<scratch>/t` first in every command; scratch is a new `.git-exclude/tmp/049c/` (removed at the end; the folder returns to its six entries); **no `/tmp`**; main only; no install; no tag or release action; no Broadway run is needed.
+
+## The change
+1. In `crates/app/src/screens/viewer.rs`, remove from the `onscroll` handler of `main#viewer-scroll` the two lines `let next = *render_gen.peek() + 1; render_gen.set(next);` and the comment that justifies them ("Re-trigger render scheduling…"). Replace it with a comment that says **what `render_gen` means and why a scroll does not change it**: it is the layout/scale/document generation (RFC 007: stale renders are invalidated on scale, layout and document changes; RFC 035 § 5.4); the scheduling effect already depends on `scroll_y` and `viewport_height`, so a scroll re-runs it without a bump; a bump per scroll event made the scheduler drop about half of the finished renders during a scroll (measured, task 3/4). Keep every other bump (`invalidate`, document change, anything else that bumps it for those reasons). Change nothing else (not `viewport_height`, not `scroll_row`, not the scheduler, not the retention rule).
+2. **A test that fails if a scroll event changes the generation.** If the handler can be exercised from a node-level test (as the crate's other tests drive events through a `VirtualDom`), do that; if not, a source guard in the style this crate already uses (the one you add must name what it protects and fail for exactly that reason). Say which you chose and why. **Show it failing once** by reinstating the two lines, with the sha256-compared restore, as in earlier tasks.
+3. Add a one-line note where a reader of `schedule_visible_renders` will see it (next to the stale check) that "current" means the layout/scale/document generation and a scroll is not one.
+
+## Checks and push
+`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `PTV_REQUIRE_NODE=1 cargo test --workspace`, the `ci/*-self-test.sh`; one commit; `git push origin main`; **wait for CI green**. No changelog entry now (the 2.2.0 changelog is written at release).
+
+## Report
+`.git-exclude/review-request/049-scroll-generation-commit/README.md`: the diff as committed (and a statement that it removes exactly the two lines the experiment's `after` build removed: show the `diff` against `049-scroll-generation/method`'s after-patch); which test form and why; the mutation row (fails once, restored by sha256); the commit id and CI run id; the closing state (scratch gone, `.git-exclude/tmp` = six entries, nothing installed). End with one line: what you could not check and why.
