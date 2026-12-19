@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.2.0 candidate RFCs
 language: English
 date: 2026-12-19
-status: Proposed — architect draft for the owner's decisions (§ 9)
+status: Accepted 2026-12-19 (owner: "Accepted as recommended", then re-read against the design philosophy: three refinements, § 9a) — 2.2.0 item A2
 baseline: PDF Tile Viewer 2.1.1 plus RFC 042 (unreleased)
 priority: 2.2.0 committed item A2
 depends_on: RFC 010, RFC 011, RFC 033, RFC 037, RFC 042
@@ -78,6 +78,11 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
   ours (Meta keys stay the system's, RFC 033).
 - The resolver gets `ShortcutAction::SearchNext`/`SearchPrevious` and `KeyDescriptor::F3` with the Shift flag (the descriptor carries
   Shift only for these keys); in the zoom and dialog layers they resolve to nothing, as the scroll keys do.
+- **The Search button always runs a new search** (§ 5.4); it never means "next". `Shift+Enter` with a **changed** query also just runs the search (Shift only
+  means "backward" when there is a finished search to step through). Two ways to submit, each with one meaning, stated in the user guide.
+- **`F3` with the panel closed** (results exist, the person closed the panel with `Escape`): it **re-opens the panel** (focus goes to the field, as when the
+  panel is opened by its button) and then steps, so the status line, which is where the position is shown and spoken, is always perceivable. In **zen mode** the
+  panel does not exist (RFC 033); `F3` does nothing there, as every other panel shortcut. Documented. (Refinement 2, § 9a.)
 - Field and buttons stay **focusable while a search runs** (§ 5.6).
 
 ### 5.3 What the person sees and hears
@@ -94,9 +99,12 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 
 ### 5.4 Where a move goes
 
-- **A new search** (button or `Enter` with a changed query) selects the **first match on or after the first page in view** (`first_visible_page`, RFC 042),
-  and if there is none, the first match of the document (wrap, with the end message). Reason: a person reading page 500 of 1000 wants the next
-  match, not page 3. Previous without a current match: the last match **before** the first page in view, else the last of the document.
+- **A new search** (button or `Enter` with a changed query) selects the **first match, in document order, that is not entirely above the top of the view**
+  (its rectangle's bottom edge is at or below the view's top edge; a match without a rectangle uses its tile's rectangle), and if every match is above the view,
+  the first match of the document (wrap, with the end message). Reason: a person reading page 500 of 1000 wants the next match they have not scrolled past, not page 3.
+  *Why not "the first page in view":* `first_visible_page` counts a row of which one pixel is visible; a person reading page 11 would be sent **back** to a match on page 10.
+  A match-level rule has no such sliver. (Refinement 1, § 9a.)
+  **Previous without a current match:** the match just before the one a new search would select (wrap to the last match, with the end message, if that is the first).
 - **The scroll** (pure function in `domain`, like `scroll_target`): the match's rectangle, in grid coordinates (tile position + the highlight rectangle
   in image space, both already known), is brought into view: if it is already fully visible, **no scroll**; otherwise it is centred vertically,
   clamped to the ends. If the match has no rectangle (§ 2), the **tile** is brought into view (`nearest`). Instant, never animated (long jumps; reduced
@@ -128,7 +136,7 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 
 - Closing the panel (`Escape`, ×) **keeps** the results and the current match (as today the markers stay); re-opening shows the same status. `Clear` resets everything.
 - **A new document or a re-open** (new generation) resets the state; `F3` with no results does nothing and says nothing.
-- **Zen mode:** the panel is not shown, so `F3` still works if results exist (the status line is not visible; the highlight and scroll are). Documented.
+- **Zen mode:** the panel is not shown and `F3` does nothing (5.2); leaving zen brings the panel and the current match back as they were.
 - **One match:** next and previous stay on it; the end message is shown (the same as a wrap).
 - **Match count 0 / query too short:** buttons `aria-disabled`; `F3` does nothing.
 - **Scale or layout change** (RFC 042's keep-in-view effect already runs): the current match is kept in view with the same rule, **only if the person moved it last**
@@ -146,6 +154,8 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 
 ## 7. Verification (cheapest level first)
 
+0. **Premise check first (before any code):** on the current build, type a word, press `Enter`, wait for the result, read the AT-SPI focus. If the field has kept focus,
+   § 2's "disabled drops focus" is wrong and § 5.6 shrinks to "do not `disable`, as a matter of robustness"; if the focus is gone, § 5.6 stays. Report the measured fact either way.
 1. **Unit tests, no GUI:** `match_step` (one page / many; first, last, wrap, backward wrap; a page with matches but no highlight; empty; invalid current);
    `match_position` (numbers across pages); `first_match_from` (before the first, in the middle, past the last); the scroll-target function (visible: no scroll; above;
    below; taller than the viewport; at the ends); `should_submit` (the four combinations); the resolver rows for `F3`/`Shift+F3` in every layer × zen; the
@@ -156,7 +166,8 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
    the field keeps focus during a search (the disabled-drops-focus claim of § 2: **measure it on the old build first**); no scroll when the match is visible; a page with
    no highlight rectangles (a fixture with an odd page box).
 4. **Orca silent tool:** the speech log after each move (the status text once per move, nothing else).
-5. **The owner:** Japanese conversion (5.5) on the real input method, Windows and Linux; a held `Enter`; `F3` on Windows.
+5. **The owner:** Japanese conversion (5.5) on the real input method, Windows and Linux; a held `Enter`; `F3` and `Shift+F3` on Windows (WebView2 has browser accelerator keys: `F3`
+   must do only what we do; the key is consumed by the resolver like every other shortcut, which is the expectation to be confirmed, not assumed).
 6. Release checklist lines for each key and for the IME check.
 
 ## 8. Open points
@@ -171,10 +182,25 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 2. **A new search goes to the first match on or after the page in view**, not to page 1, and not only to the markers as today. Recommended: yes.
 3. **Keys:** `Enter`/`Shift+Enter` in the field, `F3`/`Shift+F3` elsewhere, buttons; no single-letter key. Recommended: yes.
 
+## 9a. Answers (owner, 2026-12-19, in chat: "Accepted as recommended. Verify carefully each of them matches my fundamental philosophy.")
+
+1. Wrap with a spoken and written notice: **yes**. 2. First jump from the view: **yes**. 3. `Enter`/`Shift+Enter`, `F3`/`Shift+F3`, buttons, no letter keys: **yes**.
+
+**Result of the philosophy review (architect, same day)** — each decision kept, three refinements to the text under them, none changes what was accepted:
+- *Refinement 1 (decision 2):* "on or after the page in view" would send a reader back one page when one pixel of the previous row shows. The rule is now match-level: the first match
+  **not entirely above the top of the view** (5.4). Same intent, no surprise.
+- *Refinement 2 (decision 3 and "shown and spoken"):* the position is shown in the panel's status line; with the panel closed, `F3` would move the grid with no visible or
+  spoken sign. So `F3` re-opens the panel first (5.2); in zen it does nothing, like other panel shortcuts.
+- *Refinement 3 (decision 3):* two submit paths needed one meaning each: the Search button always searches anew; `Enter` is "next" only for an unchanged query with results (5.2).
+- *Checked and kept:* wrapping with a notice (a silent wrap or a dead end are both confusing); no letter keys (screen readers take them in browse mode); `F3` not usable on Mac
+  laptops without `Fn`, which the buttons and `Enter` cover; no new input reaches the engine, no new file or network access (safe); a submit during a search is ignored, not queued (robust);
+  no invented numbers: the only style value, the outline width, is marked a first value (8); the IME guard is stated as unproven until the owner's check (honest).
+
 ## 10. Acceptance
 
 - [ ] From a finished search, every match is reachable forward and backward by keyboard alone and by the buttons; the position "N of M" is shown and spoken.
 - [ ] The current match is visible without relying on colour, and the grid scrolls only when it must.
+- [ ] A new search never moves the view backwards past the reader's position (the match-level start rule); with the panel closed, `F3` re-opens it.
 - [ ] The field and the Search button keep focus while a search runs; `Enter, Enter` works.
 - [ ] A match without a highlight is counted and reachable by its page.
 - [ ] No search is started by confirming a Japanese conversion (owner's real input method, Windows and Linux).

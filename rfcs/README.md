@@ -50,7 +50,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | ID | Title | Status |
 |----|-------|--------|
 | 042 | [The Page Grid Works by Keyboard](accepted/042-grid-keyboard-navigation.md) | Accepted 2026-12-14 — 2.2.0 item A1 |
-| 050 | [Search Takes You to Each Match](proposed/050-search-next-previous.md) | Proposed 2026-12-19 — 2.2.0 item A2; decisions § 9 |
+| 050 | [Search Takes You to Each Match](accepted/050-search-next-previous.md) | Accepted 2026-12-19 — 2.2.0 item A2 |
 | 048 | [Flatpak: PDFium Built from Source](accepted/048-flatpak-pdfium-from-source.md) | Accepted 2026-12-10 — E1 passed 2026-12-11; release open |
 
 ## Proposed Follow-Ups
@@ -89,6 +89,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 042 | [RFC 042 slice 2: tile focus (+ stand merge, + verification)](handoffs/release-2.2.0/042-slice-2-tile-focus.md) |
 | 042 | [RFC 042 slice 2b: focus fixes (scale key, zen, Tab exit, lost character)](handoffs/release-2.2.0/042-slice-2b-focus-fixes.md) |
 | 042 | [RFC 042: is the focus gap after the grid new? (read-only check)](handoffs/release-2.2.0/042-tab-gap-check.md) |
+| 050 | [RFC 050: search takes you to each match (premise check, model, app, verification)](handoffs/release-2.2.0/050-search-navigation.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
