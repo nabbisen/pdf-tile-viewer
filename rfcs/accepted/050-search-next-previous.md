@@ -87,7 +87,8 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 
 ### 5.3 What the person sees and hears
 
-- **Status line** (the existing polite live region): before any move, the summary of today ("12 matches found / 4 pages"); after a move,
+- **Status line** (the existing polite live region; **each move re-creates its paragraph** — the node is keyed by a move counter — because the web view emits an accessibility event when a node appears, and none when the text of an existing node is
+  replaced; measured in the follow-up report, Part 3. With a repeated identical text, a re-created node is the only way a second announcement can happen): before any move, the summary of today ("12 matches found / 4 pages"); after a move,
   "Match 3 of 12 — page 5" (ja: "12 件中 3 件目 — ページ 5"). Each move replaces the text, so a screen reader speaks it once per move.
 - **At the ends** (§ 9, decision 1): the message becomes "Match 1 of 12 — page 1. Reached the end, continued from the start." (backward: "...the start,
   continued from the end"), spoken the same way, shown for as long as the status stays that way (it is replaced by the next move).
@@ -115,15 +116,23 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 
 ### 5.5 Japanese and other composed input
 
-`Enter` while an input method is composing must not search or move. Two facts to be proved, not assumed:
-- The standard signal is `is_composing()` on the key event; Dioxus has it. **WebKit orders the events differently** from Chromium: for the confirming `Enter` it
-  has sent `compositionend` **before** `keydown`, with `isComposing` already false. Then `is_composing()` alone does not protect on WebKitGTK/WKWebView.
-- The guard therefore has two parts: ignore `Enter` if `is_composing()`; and ignore an `Enter` that arrives in the same turn as a `compositionend`
-  (a flag set by `oncompositionend`, cleared on the next event-loop turn). A pure core (`should_submit(is_composing, just_ended) -> bool`) is unit-tested.
-- Whether the guard is right on the three real web views and the owner's real input method (ibus or fcitx5 on Linux, Microsoft IME on Windows) **cannot be
-  proved on our stand** (no real input method; installing one is not ours to do). It is a check by the owner: type "かんじ", press `Space` to convert, press `Enter`: the field
-  must show the converted word and **no** search must start; a second `Enter` searches. The release checklist gets those lines. Until the owner has
-  done it, RFC 050's code can ship in a pre-release but the CHANGELOG must not claim IME safety.
+Keys that belong to an input method must reach none of our handlers: not `Enter` (it would search or step), and not `Escape` (it would close the panel instead of cancelling the conversion).
+
+**Amended 2026-12-19, after measurement.** The first design (ignore `Enter` that arrives "in the same turn" as a `compositionend`: a flag cleared by a `spawn`ed task) was measured on the real web view
+by dispatching the two events from the page in one JavaScript task: the task clears the flag 0.03–0.06 ms after `compositionend`, the `Enter` arrives 0.14–0.38 ms after it: **the guard is gone when the key arrives**
+(report `.git-exclude/review-request/050-follow-ups/README.md`, Part 1). A guard that depends on how fast two events cross the IPC boundary is not a guard. It is removed.
+
+**The design now is stateless: a property of the key event itself, no flag between events.**
+- A `keydown` that the input method has handled has `isComposing === true` (Chromium, WebView2) **or** `keyCode === 229` (the "process key" code; this is how WebKit marks the confirming `Enter`, which it delivers
+  after `compositionend` with `isComposing` already false). The guard is: such a `keydown` is **not delivered to the app**.
+- Dioxus' `KeyboardData` has `is_composing()` but no key code, so the part that needs `keyCode` is a small **capture-phase listener** installed on the search field when it is mounted
+  (`keydown` with `keyCode === 229` → `stopPropagation()`, so Dioxus' root listener never sees it). The script is a constant in the app, tested under `node` like the focus script. The Rust side keeps
+  `is_composing()` as the second, independent signal, and the pure `should_submit(is_composing)` (the `just_ended` parameter and the composition flags are removed).
+- This is the same widely documented rule used by other web applications; **it is proved here only as far as the stand can**: synthetic events with `keyCode: 229` / `isComposing` (the page dispatches them) show that
+  the guard hides them and does not hide a normal `Enter`. Whether the real input methods really produce those signatures (ibus, fcitx5, Microsoft IME) **is the owner's check**:
+  type "かんじ", press `Space` to convert, press `Enter`: the field shows the converted word and **no** search starts; press `Escape` while converting: the conversion is cancelled and the **panel stays open**;
+  a second `Enter` searches. The release checklist has those lines. Until the owner has done it, the CHANGELOG must not claim input-method safety.
+- Scope: the search field only. Other text fields in the app (password prompt, settings) use `editable_field_keys`; the follow-up report lists which accept free text; no change to them in this RFC.
 
 ### 5.6 The field and the buttons keep focus while a search runs
 
@@ -166,7 +175,7 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
    all matches and the wrap on `text-100.pdf` and `text-1000.pdf`; `Shift+Enter` backwards; `F3`/`Shift+F3` from the grid; focus stays where it was (AT-SPI);
    the field keeps focus during a search (the disabled-drops-focus claim of § 2: **measure it on the old build first**); no scroll when the match is visible; a page with
    no highlight rectangles (a fixture with an odd page box).
-4. **Orca silent tool:** the speech log after each move (the status text once per move, nothing else).
+4. **Orca silent tool:** the speech log after each move (the status text once per move, nothing else); the stand's Orca does not speak this region at all (also not the 2.1.1 summary), so the evidence is the **AT-SPI events** of the region, not speech.
 5. **The owner:** Japanese conversion (5.5) on the real input method, Windows and Linux; a held `Enter`; `F3` and `Shift+F3` on Windows (WebView2 has browser accelerator keys: `F3`
    must do only what we do; the key is consumed by the resolver like every other shortcut, which is the expectation to be confirmed, not assumed).
 6. Release checklist lines for each key and for the IME check.
