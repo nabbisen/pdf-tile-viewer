@@ -8,6 +8,7 @@ mod i18n;
 pub(crate) mod node;
 mod own_scroll_keys;
 mod save_errors;
+mod scroll_generation;
 mod search_field;
 pub(crate) mod source_scan;
 mod tile_keys;

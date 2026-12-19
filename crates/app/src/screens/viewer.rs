@@ -450,12 +450,14 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                         if *scroll_row.peek() != row {
                             scroll_row.set(row);
                         }
-                        // Re-trigger render scheduling for newly visible pages.
-                        // We check viewport height from the scroll event too.
+                        // `render_gen` is the layout/scale/document generation (RFC 007, RFC 035
+                        // § 5.4): it changes when a render in flight has become wrong, and a scroll
+                        // does not do that. The scheduling effect reads `scroll_y` and
+                        // `viewport_height`, so a scroll re-runs it without a bump; a bump per
+                        // scroll event made the scheduler drop about half of the finished renders
+                        // during a scroll (RFC 049, measured). Do not bump it here.
                         let h = evt.client_height() as f32;
                         if h > 0.0 { viewport_height.set(h); }
-                        let next = *render_gen.peek() + 1;
-                        render_gen.set(next);
                     },
                     TileGrid {
                         layout: layout.read().clone(),
