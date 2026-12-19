@@ -107,7 +107,7 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
   **Previous without a current match:** the match just before the one a new search would select (wrap to the last match, with the end message, if that is the first).
 - **The scroll** (pure function in `domain`, like `scroll_target`): the match's rectangle, in grid coordinates (tile position + the highlight rectangle
   in image space, both already known), is brought into view: if it is already fully visible, **no scroll**; otherwise it is centred vertically,
-  clamped to the ends. If the match has no rectangle (§ 2), the **tile** is brought into view (`nearest`). Instant, never animated (long jumps; reduced
+  clamped to the ends. If the match has no rectangle (§ 2), the **tile** is brought into view by the same centring rule (as built; `nearest` was the first wording). Instant, never animated (long jumps; reduced
   motion; the same as the keys of RFC 042).
 - **Focus does not move.** In the field it stays in the field (that is what makes `Enter, Enter, Enter` possible); after `F3` it stays where it was.
   Only the status line and the highlight change. (A person who wants to open the page presses `Escape` or `Tab` into the grid, as before.)
@@ -139,8 +139,9 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 - **Zen mode:** the panel is not shown and `F3` does nothing (5.2); leaving zen brings the panel and the current match back as they were.
 - **One match:** next and previous stay on it; the end message is shown (the same as a wrap).
 - **Match count 0 / query too short:** buttons `aria-disabled`; `F3` does nothing.
-- **Scale or layout change** (RFC 042's keep-in-view effect already runs): the current match is kept in view with the same rule, **only if the person moved it last**
-  (no jump after scrolling away by hand).
+- **Scale or layout change:** the current match is **not** re-centred (struck 2026-12-19 after the first build: the rule "only if the person moved it last" cannot be stated without
+  hidden state, and a view that moves by itself after `+` is the kind of surprise we avoid). The next `Enter`/`F3` steps from the current match and brings the next one into view. Revisit only
+  if the owner's hands show it is missed.
 - **Resizing the window or changing columns** changes where the match is on screen, not which match is current.
 
 ## 6. Alternatives considered
