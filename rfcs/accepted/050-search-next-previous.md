@@ -218,3 +218,7 @@ by dispatching the two events from the page in one JavaScript task: the task cle
 - [ ] A match without a highlight is counted and reachable by its page.
 - [ ] No search is started by confirming a Japanese conversion (owner's real input method, Windows and Linux).
 - [ ] Existing summary, markers, page list and `Clear` behave as in 2.1.1.
+
+## 12. Measured after implementation (2026-12-20; RFC 049 task 3, stand, 30 presses per run)
+A held `F3` or `Enter` at 10 and at 30 presses per second, 3 runs each: **all 30 steps applied, in order, none lost** (positions 2…31). At 10/s the display keeps up (2–38 ms after the last press); at 30/s it **trails by 277–427 ms** after the last press. A single press takes 1–22 ms from key to announcement. The first step right after a large search takes ~90 ms (the web view is busy). Not changed; the Windows check of the owner's list stands. (`.git-exclude/reviewed/049-measure-3-review-2026-12-20.md`.)
+

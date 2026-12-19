@@ -98,6 +98,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 049 | [RFC 049 task 1: measure — engine harness, stand baseline, two tool fixes](handoffs/release-2.2.0/049-baseline.md) |
 | 049 | [RFC 049 task 2: render duplicates, in-app search time, harness for any PDF](handoffs/release-2.2.0/049-measure-2.md) |
 | 049 | [RFC 049 task 3: the same questions at the rate of real input (scroll, held F3/Enter, results, awaits)](handoffs/release-2.2.0/049-measure-3.md) |
+| 049, 007 | [RFC 049 task 4: a scroll event is not a layout change (experiment, then the fix)](handoffs/release-2.2.0/049-scroll-generation.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
