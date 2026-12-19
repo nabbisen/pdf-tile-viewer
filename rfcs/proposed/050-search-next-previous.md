@@ -1,0 +1,181 @@
+---
+project: PDF Tile Viewer
+document_family: 2.2.0 candidate RFCs
+language: English
+date: 2026-12-19
+status: Proposed — architect draft for the owner's decisions (§ 9)
+baseline: PDF Tile Viewer 2.1.1 plus RFC 042 (unreleased)
+priority: 2.2.0 committed item A2
+depends_on: RFC 010, RFC 011, RFC 033, RFC 037, RFC 042
+---
+
+# RFC 050 — Search takes you to each match
+
+## 1. Summary
+
+A search today ends in a **list**: page markers, a count, a compact page list. Nothing takes you to a match. This RFC adds a **current match**:
+next and previous (buttons, `Enter`/`Shift+Enter` in the field, `F3`/`Shift+F3`), the status "Match 3 of 12, page 5" shown and spoken, the
+current match drawn differently from the others, and the grid scrolled so that the match is visible. It also fixes two things that would
+make that unusable by keyboard: the field and the Search button lose focus while a search runs, and `Enter` during Japanese text
+conversion may start a search.
+
+## 2. What the code does today (2.1.1), checked
+
+- A search is **one** engine command over all pages; it returns, in page order, a per-page count (`PageSearchSummary`) and highlight rectangles
+  (`PageHighlightSet`, each `TextHighlight { match_index, page_rects }`). `match_index` counts **every** match on the page; a match whose
+  rectangles cannot be converted keeps its count but has no entry (`search.rs`: "only its overlay is lost"). So a global, ordered list of
+  matches exists already and does not depend on highlights: (page, index within the page).
+- The panel shows "N matches found / P pages" and the page list. There is no current match and no key or button to move.
+- `Enter` in the field runs the search every time, even for an unchanged query (it repeats the whole engine run).
+- While a search runs, the field and the Search button are `disabled`. A disabled element **drops keyboard focus** in a web view. After the
+  search the focus is on the page body, so a second `Enter` does nothing. (Reasoned from how web views treat `disabled`; the real-window
+  check in § 7 proves it.)
+- The field handler (`editable_field_keys`) takes `Enter` with no look at an input method. With Japanese conversion, `Enter` confirms the
+  conversion; it must not search. The code never checks (`is_composing` is not used anywhere). **Not tried on a real input method.**
+- Highlights are one style (`.highlight-overlay`, yellow, 38 % opaque) in the grid and in the zoom view.
+- Keys with Ctrl, Alt or Meta are not ours (RFC 033); there is no `F3` today.
+
+## 3. Goals
+
+1. From a finished search, a person reaches every match in order, forward and backward, by keyboard or by pointer, and always knows which one
+   is current ("3 of 12") without looking: it is spoken.
+2. The current match is visible: scrolled into view, and drawn so that it is told apart from the others **without relying on colour alone**.
+3. The behaviour at the ends is stated and the same everywhere.
+4. A match that cannot be highlighted is still counted, still reachable, and the person is taken to its page.
+5. Japanese (and any other composed) input never starts or advances a search by confirming a conversion.
+6. Nothing changes for people who never press next: the existing summary, markers and page list stay.
+
+## 4. Non-goals
+
+Case-sensitive and whole-word options (issue #63; the query type already has the two flags, the panel does not offer them: separate item);
+progress and cancel of the search (RFC 049; this RFC must work with the model of today and not block it); results list/sidebar;
+"replace"; search across several documents; selecting the matched text for copy.
+
+## 5. Design
+
+### 5.1 The model (pure, in `domain`)
+
+- `MatchRef { page: PageIndex, index: usize }`: the `index`-th match on that page, counted as the engine counts (all matches).
+- Order: by page, then by index. Position number ("3 of 12") = matches on earlier pages + `index` + 1; total = `total_matches`.
+- `SearchState::Results` gets `current: Option<MatchRef>`. A new search starts with `None`.
+- Pure functions (no GUI, all tested): `match_step(results, current, Direction) -> (MatchRef, Wrapped)`, `match_position(results, m) -> (number, total)`,
+  `first_match_from(results, page) -> MatchRef` (§ 5.4). Invalid input (empty results, a `current` that is not in the results): defined, no panic.
+
+### 5.2 Ways to move
+
+| Where | Next | Previous |
+|---|---|---|
+| Search field | `Enter` | `Shift+Enter` |
+| Anywhere in the viewer where the page grid shortcuts work (not in a text field other than the search field, not in the zoom view or a dialog) | `F3` | `Shift+F3` |
+| Panel buttons "Previous match" / "Next match", enabled only when there are results | click, `Enter`, `Space` | |
+
+- **`Enter` in the field** with an **unchanged** query (same trimmed text as the finished search, results present) means **next**; with a changed or no
+  query it **runs a search** (as today) and then goes to the first match (§ 5.4). So a person can type, press `Enter`, `Enter`, `Enter` and
+  walk through the document.
+- **Why `F3` and not a letter such as `n`:** single letters are taken by screen readers in browse mode (Orca reported "Browse mode" on the first
+  `Tab` into the page in our own runs); the existing `Z` and `0` have the same weakness, which is a separate question. `F3`/`Shift+F3` is the
+  usual find-next of Windows and Linux. On a Mac laptop `F3` needs the Fn key, so the **buttons and `Enter`** are the Mac way; `Cmd+G` is not
+  ours (Meta keys stay the system's, RFC 033).
+- The resolver gets `ShortcutAction::SearchNext`/`SearchPrevious` and `KeyDescriptor::F3` with the Shift flag (the descriptor carries
+  Shift only for these keys); in the zoom and dialog layers they resolve to nothing, as the scroll keys do.
+- Field and buttons stay **focusable while a search runs** (§ 5.6).
+
+### 5.3 What the person sees and hears
+
+- **Status line** (the existing polite live region): before any move, the summary of today ("12 matches found / 4 pages"); after a move,
+  "Match 3 of 12 — page 5" (ja: "12 件中 3 件目 — ページ 5"). Each move replaces the text, so a screen reader speaks it once per move.
+- **At the ends** (§ 9, decision 1): the message becomes "Match 1 of 12 — page 1. Reached the end, continued from the start." (backward: "...the start,
+  continued from the end"), spoken the same way, shown for as long as the status stays that way (it is replaced by the next move).
+- **The current match** is drawn with a second class: stronger fill, a **2 px outline in the text colour** and a small marker, so that it is not told apart by
+  yellow versus orange alone (WCAG 1.4.1). In forced-colours mode the outline uses `Highlight`. The same class is used in the zoom view for the page
+  it shows, if that page holds the current match (so what was seen in the grid is seen when it is opened).
+- **The page** that holds the current match keeps its markers and badge. The tile's accessible name (RFC 042) gets no change: the status line is
+  the announcement; a second spoken message on focus would be noise.
+
+### 5.4 Where a move goes
+
+- **A new search** (button or `Enter` with a changed query) selects the **first match on or after the first page in view** (`first_visible_page`, RFC 042),
+  and if there is none, the first match of the document (wrap, with the end message). Reason: a person reading page 500 of 1000 wants the next
+  match, not page 3. Previous without a current match: the last match **before** the first page in view, else the last of the document.
+- **The scroll** (pure function in `domain`, like `scroll_target`): the match's rectangle, in grid coordinates (tile position + the highlight rectangle
+  in image space, both already known), is brought into view: if it is already fully visible, **no scroll**; otherwise it is centred vertically,
+  clamped to the ends. If the match has no rectangle (§ 2), the **tile** is brought into view (`nearest`). Instant, never animated (long jumps; reduced
+  motion; the same as the keys of RFC 042).
+- **Focus does not move.** In the field it stays in the field (that is what makes `Enter, Enter, Enter` possible); after `F3` it stays where it was.
+  Only the status line and the highlight change. (A person who wants to open the page presses `Escape` or `Tab` into the grid, as before.)
+- A match on a page whose tile is not yet rendered: the existing render scheduler follows the scroll (verified for the end of a 1000-page document in RFC 042).
+
+### 5.5 Japanese and other composed input
+
+`Enter` while an input method is composing must not search or move. Two facts to be proved, not assumed:
+- The standard signal is `is_composing()` on the key event; Dioxus has it. **WebKit orders the events differently** from Chromium: for the confirming `Enter` it
+  has sent `compositionend` **before** `keydown`, with `isComposing` already false. Then `is_composing()` alone does not protect on WebKitGTK/WKWebView.
+- The guard therefore has two parts: ignore `Enter` if `is_composing()`; and ignore an `Enter` that arrives in the same turn as a `compositionend`
+  (a flag set by `oncompositionend`, cleared on the next event-loop turn). A pure core (`should_submit(is_composing, just_ended) -> bool`) is unit-tested.
+- Whether the guard is right on the three real web views and the owner's real input method (ibus or fcitx5 on Linux, Microsoft IME on Windows) **cannot be
+  proved on our stand** (no real input method; installing one is not ours to do). It is a check by the owner: type "かんじ", press `Space` to convert, press `Enter`: the field
+  must show the converted word and **no** search must start; a second `Enter` searches. The release checklist gets those lines. Until the owner has
+  done it, RFC 050's code can ship in a pre-release but the CHANGELOG must not claim IME safety.
+
+### 5.6 The field and the buttons keep focus while a search runs
+
+- The search field becomes `readonly` (not `disabled`) and `aria-busy="true"` while a search runs; the Search button uses `aria-disabled="true"` and
+  ignores activation (not `disabled`). A submit while a search runs is **ignored** (it is not queued, not repeated).
+- Why this belongs here and not in RFC 049: without it, `Enter, Enter` cannot work at all. RFC 049 will add progress and cancel on top.
+- The Previous/Next buttons use `aria-disabled` too, and say "no results" through the status line, not by vanishing.
+
+### 5.7 State and edge cases
+
+- Closing the panel (`Escape`, ×) **keeps** the results and the current match (as today the markers stay); re-opening shows the same status. `Clear` resets everything.
+- **A new document or a re-open** (new generation) resets the state; `F3` with no results does nothing and says nothing.
+- **Zen mode:** the panel is not shown, so `F3` still works if results exist (the status line is not visible; the highlight and scroll are). Documented.
+- **One match:** next and previous stay on it; the end message is shown (the same as a wrap).
+- **Match count 0 / query too short:** buttons `aria-disabled`; `F3` does nothing.
+- **Scale or layout change** (RFC 042's keep-in-view effect already runs): the current match is kept in view with the same rule, **only if the person moved it last**
+  (no jump after scrolling away by hand).
+- **Resizing the window or changing columns** changes where the match is on screen, not which match is current.
+
+## 6. Alternatives considered
+
+- *Auto-jump to the first match on the first search*: kept (5.4) but from the view, not from page 1.
+- *A results list (sidebar)*: heavier, needs its own focus design; later, if wanted.
+- *Letter keys (`n`/`N`)*: rejected (5.2).
+- *Not wrapping at the ends*: simpler but leaves people at a dead end with no message; browsers wrap with a notice; so do we (decision 1).
+- *Moving the focus to the match's tile on each step*: breaks `Enter, Enter, Enter` and floods the screen reader (the tile name, the status).
+- *Handling IME by delaying `Enter`*: a timer is a guess; the composition flags are the facts.
+
+## 7. Verification (cheapest level first)
+
+1. **Unit tests, no GUI:** `match_step` (one page / many; first, last, wrap, backward wrap; a page with matches but no highlight; empty; invalid current);
+   `match_position` (numbers across pages); `first_match_from` (before the first, in the middle, past the last); the scroll-target function (visible: no scroll; above;
+   below; taller than the viewport; at the ends); `should_submit` (the four combinations); the resolver rows for `F3`/`Shift+F3` in every layer × zen; the
+   documented-table mirror test; a guard that the field and the Search button never use `disabled` for the busy state.
+2. **Render tests (headless):** the current match gets the extra class and only it; the status text for before/after/end messages in en and ja; plurals.
+3. **Real web view on the stand (Broadway, keys by `bw-keys.py`, as in RFC 042):** type a word, `Enter`: first match from the view, scrolled, status text; `Enter` ×N through
+   all matches and the wrap on `text-100.pdf` and `text-1000.pdf`; `Shift+Enter` backwards; `F3`/`Shift+F3` from the grid; focus stays where it was (AT-SPI);
+   the field keeps focus during a search (the disabled-drops-focus claim of § 2: **measure it on the old build first**); no scroll when the match is visible; a page with
+   no highlight rectangles (a fixture with an odd page box).
+4. **Orca silent tool:** the speech log after each move (the status text once per move, nothing else).
+5. **The owner:** Japanese conversion (5.5) on the real input method, Windows and Linux; a held `Enter`; `F3` on Windows.
+6. Release checklist lines for each key and for the IME check.
+
+## 8. Open points
+
+- The exact marker of the current match (outline thickness, a corner mark): a first value from the CSS; adjusted after the owner's eyes, not from theory.
+- Performance with very many matches (a common word in a long document: tens of thousands of highlight elements are built today): not new, not made worse
+  here; it belongs to RFC 049. The step function is linear in the number of matched pages; if a measurement shows a cost, it gets an index.
+
+## 9. Decisions for the owner
+
+1. **Wrap at the ends, with a spoken and written notice** ("Reached the end, continued from the start"). Recommended: yes. (Alternative: stop at the last match and say so.)
+2. **A new search goes to the first match on or after the page in view**, not to page 1, and not only to the markers as today. Recommended: yes.
+3. **Keys:** `Enter`/`Shift+Enter` in the field, `F3`/`Shift+F3` elsewhere, buttons; no single-letter key. Recommended: yes.
+
+## 10. Acceptance
+
+- [ ] From a finished search, every match is reachable forward and backward by keyboard alone and by the buttons; the position "N of M" is shown and spoken.
+- [ ] The current match is visible without relying on colour, and the grid scrolls only when it must.
+- [ ] The field and the Search button keep focus while a search runs; `Enter, Enter` works.
+- [ ] A match without a highlight is counted and reachable by its page.
+- [ ] No search is started by confirming a Japanese conversion (owner's real input method, Windows and Linux).
+- [ ] Existing summary, markers, page list and `Clear` behave as in 2.1.1.

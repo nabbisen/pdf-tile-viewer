@@ -50,6 +50,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | ID | Title | Status |
 |----|-------|--------|
 | 042 | [The Page Grid Works by Keyboard](accepted/042-grid-keyboard-navigation.md) | Accepted 2026-12-14 — 2.2.0 item A1 |
+| 050 | [Search Takes You to Each Match](proposed/050-search-next-previous.md) | Proposed 2026-12-19 — 2.2.0 item A2; decisions § 9 |
 | 048 | [Flatpak: PDFium Built from Source](accepted/048-flatpak-pdfium-from-source.md) | Accepted 2026-12-10 — E1 passed 2026-12-11; release open |
 
 ## Proposed Follow-Ups
