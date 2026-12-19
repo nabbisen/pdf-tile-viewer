@@ -309,3 +309,174 @@ fn each_announcement_counts_one_more() {
     });
     assert_eq!(wrapped, 0, "the counter wraps instead of panicking");
 }
+
+// ---- one announcement per action (RFC 050 § 5.3) ---------------------------------------------------------
+//
+// The writes an action makes, replayed through the panel's own rule (`announces` for a state write, one more
+// for the move that follows a search or a step), rendered one after another: the number of NEW paragraph
+// nodes is the number of announcements a screen reader can get (the web view tells it when a node appears).
+
+enum Write {
+    /// The panel writes a search state.
+    State(SearchState),
+    /// The viewer took the view to a match and wrote the position (always announced).
+    Move(SearchState),
+}
+
+/// Replays `writes` from a status line that shows `start_text` with counter 5; the new nodes it created.
+fn new_nodes(start_text: &str, step_hint: bool, writes: Vec<Write>) -> usize {
+    let mut seq = 5u64;
+    let mut line = Rendered::new(seq, start_text);
+    let mut created = 0;
+    if step_hint {
+        seq = after_move(seq);
+        let edits = line.render(
+            seq,
+            &status_text(Locale::En, &SearchState::Idle, true).unwrap_or_default(),
+        );
+        created += edits
+            .iter()
+            .filter(|e| matches!(e, Mutation::LoadTemplate { .. }))
+            .count();
+    }
+    for write in writes {
+        let state = match write {
+            Write::State(state) => {
+                seq = after_write(seq, &state);
+                state
+            }
+            Write::Move(state) => {
+                seq = after_move(seq);
+                state
+            }
+        };
+        let text = status_text(Locale::En, &state, false).unwrap_or_default();
+        let edits = line.render(seq, &text);
+        created += edits
+            .iter()
+            .filter(|e| matches!(e, Mutation::LoadTemplate { .. }))
+            .count();
+    }
+    created
+}
+
+fn no_matches() -> SearchState {
+    SearchState::NoResults {
+        query: SearchQuery::plain("word"),
+    }
+}
+
+#[test]
+fn which_state_writes_announce() {
+    assert!(
+        !announces(&SearchState::Idle),
+        "Clear only empties the line"
+    );
+    assert!(!announces(&SearchState::Searching), "Searching is quiet");
+    assert!(
+        !announces(&state(&[(6, 11)], None, None)),
+        "a search with results: the move after it announces"
+    );
+    assert!(announces(&no_matches()));
+    assert!(announces(&SearchState::QueryTooShort));
+    assert!(announces(&SearchState::Failed(
+        MessageKey::EngineUnavailableTitle
+    )));
+}
+
+#[test]
+fn a_new_search_with_results_makes_exactly_one_new_paragraph() {
+    for start in ["", "Match 3 of 12 \u{2014} page 5"] {
+        let sequence = vec![
+            Write::State(SearchState::Searching),
+            Write::State(state(&[(6, 11)], None, None)),
+            Write::Move(state(&[(6, 11)], at(6, 0), None)),
+        ];
+        assert_eq!(new_nodes(start, false, sequence), 1, "from '{start}'");
+    }
+}
+
+#[test]
+fn a_search_without_results_a_short_query_and_a_failure_make_one_paragraph_each() {
+    assert_eq!(
+        new_nodes(
+            "",
+            false,
+            vec![
+                Write::State(SearchState::Searching),
+                Write::State(no_matches())
+            ]
+        ),
+        1
+    );
+    assert_eq!(
+        new_nodes("", false, vec![Write::State(SearchState::QueryTooShort)]),
+        1
+    );
+    assert_eq!(
+        new_nodes(
+            "",
+            false,
+            vec![
+                Write::State(SearchState::Searching),
+                Write::State(SearchState::Failed(MessageKey::EngineUnavailableTitle)),
+            ]
+        ),
+        1
+    );
+}
+
+#[test]
+fn a_step_a_wrap_and_a_hint_make_one_paragraph_each_and_clear_makes_none() {
+    let shown = "Match 1 of 11 \u{2014} page 7";
+    assert_eq!(
+        new_nodes(
+            shown,
+            false,
+            vec![Write::Move(state(&[(6, 11)], at(6, 1), None))]
+        ),
+        1,
+        "a step"
+    );
+    assert_eq!(
+        new_nodes(
+            shown,
+            false,
+            vec![Write::Move(state(
+                &[(6, 11)],
+                at(6, 0),
+                Some(Direction::Next)
+            ))]
+        ),
+        1,
+        "a wrap"
+    );
+    assert_eq!(
+        new_nodes("", true, vec![]),
+        1,
+        "next with nothing to step through"
+    );
+    assert_eq!(
+        new_nodes(shown, false, vec![Write::State(SearchState::Idle)]),
+        0,
+        "Clear only empties the line"
+    );
+}
+
+#[test]
+fn the_paragraph_exists_before_its_first_text() {
+    // The status line with no text still has its paragraph (empty): the first text replaces text in a
+    // node that is already there instead of creating the node, which would announce by itself.
+    SEQ.with(|s| s.set(1));
+    TEXT.with(|t| *t.borrow_mut() = None);
+    NO_RESULTS.with(|n| n.set(false));
+    let mut dom = VirtualDom::new(StatusHarness);
+    let _ = dom.rebuild_to_vec();
+    TEXT.with(|t| *t.borrow_mut() = Some("11 matches found / 1p".to_string()));
+    dom.mark_dirty(ScopeId::APP);
+    let edits = dom.render_immediate_to_vec().edits;
+    assert!(
+        replaces_text(&edits) && !creates_a_node(&edits),
+        "the first text goes into the existing paragraph: {edits:?}"
+    );
+}

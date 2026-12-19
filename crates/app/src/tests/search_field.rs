@@ -2,7 +2,7 @@
 //! disabled element drops the keyboard focus in the web view, so `Enter, Enter` could not work), the
 //! field's `Enter` goes through `should_submit` and its mount installs the guard against an input
 //! method's keys, nothing of the first (flag) design of that guard is left, and every status that is to
-//! be heard is written through the announcing helper.
+//! be heard is written through one helper.
 
 use super::source_scan::{app_sources, element_blocks};
 
@@ -134,24 +134,25 @@ fn nothing_of_the_flag_design_is_left() {
 }
 
 #[test]
-fn every_status_that_is_to_be_heard_is_written_through_the_announcing_helper() {
-    // Only `Searching` (in progress, quiet) may be set directly; the other states go through
-    // `announce_state`, which counts the announcement that keys the status paragraph (RFC 050 § 5.3).
+fn every_search_state_the_panel_writes_goes_through_announce_state() {
+    // One path for every write, so that "which states announce" is one pure function (`announces`, tested
+    // in the panel's tests): no direct `.set(SearchState::` anywhere in the panel (RFC 050 § 5.3: one
+    // announcement per action).
     let panel = source_of("search_panel.rs");
     for (n, line) in panel.lines().enumerate() {
         let line = line.trim();
-        if line.starts_with("//") || line.starts_with("///") {
+        if line.starts_with("//") {
             continue;
         }
         assert!(
-            !line.contains(".set(SearchState::") || line.contains("SearchState::Searching"),
+            !line.contains(".set(SearchState::"),
             "search_panel.rs line {}: a state written without announce_state: {line}",
             n + 1
         );
     }
     assert!(
-        panel.matches("announce_state(").count() >= 6,
-        "the panel's writers use announce_state"
+        panel.matches("announce_state(").count() >= 8,
+        "the panel's writers (too short, searching, no results, results, two failures, clear) use announce_state"
     );
 }
 

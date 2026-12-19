@@ -28,8 +28,8 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   without relying on colour. The view scrolls only when the match is not already in view. The search field and the **Search**
   button now keep the keyboard focus while a search runs (they used to lose it), so `Enter`, `Enter` works. While an input method is converting text,
   the search field leaves its `Enter` (which confirms the conversion) and its `Escape` (which cancels it) to the input method
-  instead of searching or closing the panel; this has not yet been tried with a real input method. Each move is announced as a new
-  message, so a screen reader can say the same text twice.
+  instead of searching or closing the panel; this has not yet been tried with a real input method. Each action (a search, a step, the wrap) is
+  announced once, as a new message, so a screen reader can say the same text twice and says nothing extra for a new search.
 
 ### Changed
 

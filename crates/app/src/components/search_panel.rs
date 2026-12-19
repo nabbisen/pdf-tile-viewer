@@ -62,9 +62,9 @@ pub fn SearchPanel(
             query,
         };
         let engine = engine.clone();
-        let mut ss = search_state;
+        let ss = search_state;
         spawn(async move {
-            ss.set(SearchState::Searching);
+            announce_state(ss, status_seq, SearchState::Searching);
             match engine.search_document_with_highlights(request).await {
                 Ok(Ok((results, highlights))) => {
                     if results.pages.is_empty() {
@@ -242,38 +242,71 @@ pub fn SearchPanel(
     }
 }
 
-/// Something happened that the status line is to tell again (a search ended, a move, `Clear`, a
-/// next / previous with nothing to step through). The paragraph of the status line is keyed by this
-/// counter, so each announcement is a **new node** (RFC 050 § 5.3).
+/// Something happened that the status line is to tell again (the end of a search without results, a
+/// failure, a move, a next / previous with nothing to step through). The paragraph of the status line
+/// is keyed by this counter, so each announcement is a **new node** (RFC 050 § 5.3).
 pub fn announce(mut seq: Signal<u64>) {
-    let next = seq.peek().wrapping_add(1);
+    let next = after_move(*seq.peek());
     seq.set(next);
 }
 
-/// Sets the search state and announces it: the one way the panel writes a state that the status line
-/// is to tell (the in-progress `Searching` is the only state written without it).
-fn announce_state(mut state: Signal<SearchState>, seq: Signal<u64>, new: SearchState) {
-    state.set(new);
-    announce(seq);
+/// The counter after a move (or a hint): always one more, wrapping.
+pub fn after_move(seq: u64) -> u64 {
+    seq.wrapping_add(1)
 }
 
-/// The status line: a live region that exists before its content changes, holding one paragraph.
+/// Whether writing `state` is an announcement of its own: **one announcement per action** (RFC 050
+/// § 5.3). `Searching` is written quietly (in place), a search **with results** announces nothing itself
+/// because the move to its first match, which always follows, announces the position, and `Clear`
+/// (`Idle`) only empties the line. The end of a search without results, a too-short query and a
+/// failure announce their message.
+pub fn announces(state: &SearchState) -> bool {
+    !matches!(
+        state,
+        SearchState::Idle | SearchState::Searching | SearchState::Results { .. }
+    )
+}
+
+/// The counter after the panel wrote `state`.
+pub fn after_write(seq: u64, state: &SearchState) -> u64 {
+    if announces(state) {
+        after_move(seq)
+    } else {
+        seq
+    }
+}
+
+/// Sets the search state and counts it when it is an announcement ([`after_write`]): the one way the
+/// panel writes a search state.
+fn announce_state(mut state: Signal<SearchState>, mut seq: Signal<u64>, new: SearchState) {
+    let next = after_write(*seq.peek(), &new);
+    state.set(new);
+    if next != *seq.peek() {
+        seq.set(next);
+    }
+}
+
+/// The status line: a live region that exists before its content changes, holding one paragraph that
+/// exists from the moment the panel opens (empty), so that its first text creates no node by itself.
 /// The web view emits an accessibility event when a node **appears** and none when the text of an
 /// existing node is replaced (measured, RFC 050 follow-up report, Part 3), so the paragraph is keyed
 /// by `seq` and is re-created for every announcement, also when the text is the same as before. A
-/// re-render with the same `seq` keeps the node (nothing is announced twice).
+/// re-render with the same `seq` keeps the node (nothing is announced twice); text written without a
+/// new `seq` replaces the text quietly.
 #[component]
 pub fn StatusLine(text: Option<String>, no_results: bool, seq: u64) -> Element {
-    rsx! {
-        div { class: "search-status", role: "status", "aria-live": "polite",
-            if let Some(msg) = text {
-                p {
-                    key: "{seq}",
-                    class: if no_results { "search-summary no-results" } else { "search-summary" },
-                    "{msg}"
-                }
-            }
+    let msg = text.unwrap_or_default();
+    // A dynamic child of the region, not a part of its template: only then the renderer looks at the
+    // key and replaces the node when the key changes.
+    let paragraph = rsx! {
+        p {
+            key: "{seq}",
+            class: if no_results { "search-summary no-results" } else { "search-summary" },
+            "{msg}"
         }
+    };
+    rsx! {
+        div { class: "search-status", role: "status", "aria-live": "polite", {paragraph} }
     }
 }
 
