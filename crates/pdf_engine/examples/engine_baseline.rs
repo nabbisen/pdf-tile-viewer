@@ -196,8 +196,10 @@ fn print_line(name: &str, samples: &[f64], load_before: &str) {
     let median = sorted[sorted.len() / 2];
     let (min, max) = (sorted[0], sorted[sorted.len() - 1]);
     let spread = if median > 0.0 { max / median } else { 0.0 };
+    // Two decimals, four below one millisecond (the per-page share of a search is a few microseconds).
+    let digits = if median < 1.0 { 4 } else { 2 };
     println!(
-        "{name}, {}, {median:.2}, {min:.2}, {max:.2}, {spread:.2}{}   [load {load_before} -> {}]",
+        "{name}, {}, {median:.digits$}, {min:.digits$}, {max:.digits$}, {spread:.2}{}   [load {load_before} -> {}]",
         samples.len(),
         if spread > 2.0 { "  SPREAD>2" } else { "" },
         load()
