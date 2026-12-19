@@ -1,0 +1,32 @@
+# RFC 049 — task 1: measure (no scheduler, no behaviour change)
+
+Governing: `rfcs/accepted/049-engine-request-model.md` (§ 7.0, § 8, § 9a R6–R7). **This task writes no part of the new model.** Its product is numbers, a harness that can be run again after the change, and two small tool fixes.
+Rules as before: `export TMPDIR=<scratch>/t` first, in every command; scratch is a new `.git-exclude/tmp/049bl/` (removed at the end; the folder returns to its six entries); main only; no install (presence checks only); no tag or release action; one app instance; Broadway only; each key once; deadlines on every wait; abort on the first anomaly and say so.
+Committing: the harness (Part A) and the tool fixes (Part C) are committed to main in **one commit each**, after `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and the tests are green; push; **wait for CI green** before Part B counts as done.
+
+## Part A — the engine-level harness (kept in the repository)
+A Rust **example** of `pdf_engine`: `crates/pdf_engine/examples/engine_baseline.rs` (not shipped; CI compiles it with `--all-targets`). It binds PDFium the way the smoke tests do and talks to the real `EngineHandle` (the same thread and queue as the app). No GUI. Output: a plain-text table on stdout, one line per series: `name, n, median_ms, min_ms, max_ms`, and the machine line at the top (`nproc`, `/proc/loadavg` before and after every series, build profile = release).
+Files: `.git-exclude/fixtures/corpus/wp0/{text-100,text-1000,image-100}.pdf` (read only; copy nothing). Everything is measured in **release** builds; each series has a warm-up that is not counted; **at least 15 timed repeats** per series (say what you used; if the spread max/median is above 2, say so and repeat once at another moment instead of averaging it away).
+
+Series (S = one scale bucket; use the bucket of scale 1.0, and the smallest and the largest scale the UI offers; say which three):
+1. **One page render**, per file and bucket: pages 1, the middle one and the last of each file (`text-1000`: also 10 pages in a row, per-page times reported; the cache is not involved: the engine is called directly).
+2. **Whole-document search** on `text-100`, `text-1000`, `image-100` with (a) a word that is on many pages and (b) a word that is on few pages (read `gen_pdfs.py` to choose them; say which and how many matches): total time, and **the time of one page's worth** (total / pages, plus the largest single-page time if the engine can show it without changing code; if not, say so; do **not** change engine code to get it).
+3. **The queue length N, derived:** with the app's scheduling pass (`schedule_visible_renders` with `PREFETCH_MARGIN_PX`, `query_visibility`) and the app's **default window size**: how many tiles does one pass request (a) at the top of `text-1000`, (b) after a jump to the end, at each of the three buckets. Report N from the layout code (call the pure functions; do not guess and do not use 10 or 40).
+4. **Latency of one visible render behind the queue** (the thing the RFC fixes): submit N−1 renders of other pages (the "pages the person has left", N from series 3), then one more; time from submit to the **last** one's reply, and to the reply of the one submitted last. Per bucket.
+5. **Latency of one visible render behind a running search**: start the whole-document search of `text-1000` (query (a)) and, 100 ms after, submit one render; time to its reply. Also: time from submit to reply of a `CloseDocument`/`DebugSessionCount` command behind the same search (shows how long even a trivial command waits).
+6. **Result digest:** for each search query above, the match count per page and one hash (any stable hash in std or a dev-dependency already in the lock file; **no new dependency**) of the ordered result: highlight rectangles rounded as stored. These are the numbers the later job must reproduce.
+
+Keep the harness small and readable (it will be run again after the change): no framework, no flags beyond a file filter.
+
+## Part B — the same question on the stand (the user's view, "before")
+`text-1000.pdf` opened in the stock build of the current HEAD, on the Broadway stand as in RFC 042/050 (`app-doc` mode, tools in `.git-exclude/tools/orca-silent/`, one click then keys by `bw-keys.py`), **five runs**, each a fresh app:
+- B1. From a document opened at the top: press `End` once. Time from the key to the moment the **last page's tile has its image** (read from the page by the tools you already have, e.g. the way `scroll.py`/`key-latency.py` do; say which). Report five values, median, max.
+- B2. Same, but with a search running (query (a) of series 2 in the field, Search by `Enter`, `End` pressed 300 ms after). Report the time to the last tile's image **and** the time at which the search finished, per run.
+Reading a driver's start-state lines first: if a run looks odd, say what the driver did before blaming the app.
+
+## Part C — two small tool fixes (stand tool; not app code)
+1. **Owner-state line of `orca-silent`:** it compared the owner's process list before and after and reported "not equal" in 8 of 10 runs because of foreign `at-spi-bus-launcher` / `at-spi2-registryd` pairs appearing (not ours, not attributable). Change the classification: a process that **existed before our stack started** or **started while ours ran** is listed as *foreign change* (reported, not a failure); the state **fails** only for what our stack could actually touch (the owner's settings files it already checksums, our own processes left alive, our own sockets left). Say in the README what the line now means. Do not touch the owner's settings, Orca, speech-dispatcher or dconf.
+2. **One README line** in `.git-exclude/tools/orca-silent/README.md`: *the first key after focusing may be lost on this stand (the page sees `keydown` and `keyup` but no text; not default-prevented, not our code: `.git-exclude/reviewed/050-key-swallow-review-2026-12-19.md`); send a harmless key first, as `bw-keys.py click` already does.*
+
+## Report
+`.git-exclude/review-request/049-baseline/README.md`: the machine line; every series as a table with the repeats used; N per bucket; the digests; Part B's two tables; the commit ids and the CI run id; the closing state (scratch gone, `.git-exclude/tmp` equals the six entries, no process left, nothing installed). **No thresholds, no proposals and no conclusions about unit size or margins** — the owner and I read the numbers first (RFC 049 § 8). End with one line: what you could not measure and why.

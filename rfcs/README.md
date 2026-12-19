@@ -62,7 +62,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 029 | [Zoom Overlay Scale Preservation](proposed/029-zoom-overlay-scale-preservation.md) | Proposed — post-2.0 candidate |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
 | 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.3.0 (owner, 2026-12-12; needs RFC 031 and 044) |
-| 049 | [The App Never Looks Stuck: One Engine Request Model](proposed/049-engine-request-model.md) | Proposed 2026-12-19 — 2.2.0 item A3; decisions § 9 |
+| 049 | [The App Never Looks Stuck: One Engine Request Model](accepted/049-engine-request-model.md) | Accepted 2026-12-19 — 2.2.0 item A3; § 9a refinements; first dev task measures only |
 
 ---
 
@@ -95,6 +95,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 050 | [RFC 050 fixes: stateless IME guard, status node per move, typing-loss experiment](handoffs/release-2.2.0/050-ime-and-status-fixes.md) |
 | 050 | [RFC 050: one announcement per action; trace the lost first key](handoffs/release-2.2.0/050-typing-trace.md) |
 | 050 | [RFC 050: was the lost first key default-prevented? (one bit)](handoffs/release-2.2.0/050-key-swallow-check.md) |
+| 049 | [RFC 049 task 1: measure — engine harness, stand baseline, two tool fixes](handoffs/release-2.2.0/049-baseline.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |

@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.2.0 candidate RFCs
 language: English
 date: 2026-12-19
-status: Proposed — architect draft for the owner's decisions (§ 9)
+status: Accepted 2026-12-19 — the four decisions of § 9 accepted as recommended; philosophy refinements in § 9a
 baseline: PDF Tile Viewer 2.1.1 plus RFC 042 and RFC 050 (unreleased)
 priority: 2.2.0 committed item A3
 depends_on: RFC 005, RFC 007, RFC 010, RFC 035, RFC 040, RFC 050
@@ -68,7 +68,7 @@ A search becomes a **job**: the scheduler holds (document, generation, query, ne
 ### 5.4 In the app
 
 - The viewer's render pass raises the epoch of its render group, requests the visible tiles as **Visible** and the margin as **Near**; tiles already wanted and queued are upgraded or kept.
-- The search panel shows "Searching… 340 of 1000 pages" (en/ja) in place (RFC 050 § 5.3: still no announcement; the progress text is written quietly, the end of the search is announced once). While a search runs, the **Search button becomes a Stop button** (same place, `aria-disabled` rules of RFC 050 § 5.6 do not apply: it is the way out).
+- The search panel shows "Searching… 340 of 1000 pages" (en/ja) in place (RFC 050 § 5.3: still no announcement; the progress text is written quietly, the end of the search is announced once). A **Stop** button sits beside Search (§ 9a R1); it is the visible way out and the keyboard way is `Escape` (R2).
 - **`Escape` while a search runs stops the search; the panel stays** (one thing per press, RFC 033); a second `Escape` closes the panel. (Decision 1.)
 - A stopped search returns to **no search**, with the status "Search stopped at page 340 of 1000"; no partial results are shown (a partial list can mislead: "12 matches" that is really "12 so far"). (Decision 2.)
 
@@ -88,7 +88,7 @@ Request envelope, classes, progress and the pure scheduler (queues, supersession
 
 ## 7. Verification (cheapest level first)
 
-0. **Baseline measurement first (a task of its own, before any code of §5):** an engine-level harness (no GUI): milliseconds per page render at the three default scale buckets on `text-100.pdf`, `text-1000.pdf` and `image-100.pdf`; whole-document search time of a common word and of a rare word; the latency of one visible render **behind** N queued renders (N = 10, 40) and **behind a running search**;
+0. **Baseline measurement first (a task of its own, before any code of §5):** an engine-level harness (no GUI): milliseconds per page render at the three default scale buckets on `text-100.pdf`, `text-1000.pdf` and `image-100.pdf`; whole-document search time of a common word and of a rare word; the latency of one visible render **behind** N queued renders (N is **derived, not chosen**: the number of tiles the viewer's scheduling pass requests after a jump to the end, computed with `query_visibility` at the app's default window size and at each scale bucket; § 9a R7) and **behind a running search**;
    machine load recorded; medians and maxima over repeated runs. Output: a table in a review-request file. **The owner and I read it, then the unit size and every threshold are written into this RFC (§ 5.2, § 8) with the numbers beside them.** Nothing is tuned before.
 1. **Unit tests, no GUI, no PDFium:** the scheduler: class order; arrival order within a class; epoch supersession (older dropped, newer kept); upgrade instead of duplicate; cancel by id and by group; close drops the document's work; a search job interleaved with Visible work (Visible always first, the job continues); progress coalescing; the plain-data rule.
 2. **Engine tests with PDFium** (the existing smoke harness): a search job over `text-1000.pdf` returns the **same** result as the old single command (page order, counts, highlight sets); cancel stops within one unit; a render requested during a search runs before the next search unit.
@@ -106,6 +106,22 @@ Unit size for search (one page or several); whether `Near` needs more than one l
 3. **The search yields to rendering and scrolling** (it may take longer while you scroll). Recommended: yes: "the app never looks stuck" is the goal of this item; search speed is not.
 4. **Measure first.** The first dev task only measures; no threshold is written until you and I have read the numbers. Recommended: yes.
 
+## 9a. Philosophy review of the four decisions (2026-12-19)
+
+The owner accepted the four decisions as recommended and asked that each be checked against the standing philosophy (clean, safe, secure, robust; no confusing UI or API; no hasty way; numbers with a real basis). **All four stand.** The check found places where the *text of this RFC* would have let a confusing or unsafe detail through; each is fixed here and is part of what is accepted.
+
+- **Decision 1 (`Escape` stops, second `Escape` closes) — stands; R1, R2, R3 added.**
+  - **R1 — Stop is its own control, not the Search button turned into Stop (replaces the first draft of § 5.4).** The same place with a different meaning is a trap: a double-click on Search would start a search and stop it at once. Stop is a separate button next to Search, **always present**, `aria-disabled` while no search runs (RFC 050 § 5.6 pattern: no layout jump when a search starts, focus is never dropped — a `disabled` element drops focus, verified in RFC 050 Part 0). Label "Stop" / ja "停止". While a search runs, Search is `aria-disabled` as today and Stop is enabled.
+  - **R2 — the order of `Escape` (checked in `domain::shortcuts`: today `Escape` in the search layer always closes the panel).** The resolver gets one more dismissal that comes first in the search layer: **a running search is stopped**; the panel closes only when none runs. Dialog and zoom layers above keep their priority; one thing per press (RFC 033 § 5.4). In the field the key helper's `is_composing` rule is unchanged (RFC 050 § 5.5): an `Escape` that belongs to an input method does nothing here.
+  - **R3 — no hidden work.** Closing the panel by its Close button while a search runs **stops the search** (the panel is where its progress and its Stop live; closing it must not leave work whose result appears later while `F3` is live). Closing the document or opening another drops the job by its group.
+- **Decision 2 (stopped = "no search", message, no partial results) — stands; R4 added.**
+  - **R4 — the exact outcome (checked in `search_panel.rs`: starting a search already replaces the previous results by `Searching`, so there is nothing "before" to return to).** After Stop: no results, no highlights, no current match; the query text stays in the field; one status message "Search stopped at page 340 of 1000" (ja in implementation), announced **once** (RFC 050 § 5.3 bump rule); focus stays where it was (Stop/Escape never moves it). Search again is one press.
+  - **R5 — dropped is not failed.** A request answered `Superseded` or `Cancelled` is **never** shown as an error: a tile goes back to `Pending` silently (the next scheduling pass requests it again if it is still wanted); no "failed" tile, no message. A test must show that dropping a queued render cannot leave a tile in `Rendering` forever (today `Rendering(gen)` is only left by a result).
+- **Decision 3 (search yields to rendering and scrolling) — stands; R6 added.**
+  - **R6 — honest about starvation.** While the person scrolls without a pause, the search may not advance; the progress then does not move, and it never claims more than has been done. **Stop works at all times** (a cancel is looked at between two units: latency at most one unit). Whether Background work needs a guaranteed share is **not decided here**: any share is a number, and numbers wait for the baseline (§ 8). Acceptance: when scrolling stops, the progress resumes (stand, § 7.3).
+- **Decision 4 (measure first) — stands; R7 added.**
+  - **R7 — the baseline has a basis too.** The queue lengths used in § 7.0 are derived from the layout (see there), not picked. The harness is **kept in the repository** as an example of `pdf_engine` (not shipped; compiled by CI like any example), because "before and after" needs the same harness; it also records, per query, the match count and a digest of the ordered result, so the later job can be shown **equal** to the old command. Machine load (`/proc/loadavg`, `nproc`) is recorded with every series; a series disturbed by load is repeated, not averaged away.
+
 ## 10. Acceptance
 
 - [ ] The baseline table exists and the thresholds in this RFC cite it.
@@ -114,3 +130,6 @@ Unit size for search (one page or several); whether `Near` needs more than one l
 - [ ] The search result of the job equals the old single-command result on the test files.
 - [ ] No closure, `Arc` or channel inside a message type (a test).
 - [ ] No change to RFC 010/011/050 behaviour of results, markers, highlights and navigation.
+- [ ] Stop is a separate, always-present button; `Escape` stops a running search before it closes the panel; closing the panel stops the search (§ 9a R1–R3).
+- [ ] After Stop: no results, query kept, one announcement, focus unmoved; a dropped request is never shown as an error and never leaves a tile `Rendering` (§ 9a R4–R5).
+- [ ] When scrolling stops, a waiting search resumes; Stop is immediate within one unit (§ 9a R6).
