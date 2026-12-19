@@ -26,12 +26,12 @@ use app_services::navigation_service::NavigationService;
 use app_services::render_service::RenderService;
 use app_services::text_service::TextLayerService;
 use domain::document::{DocumentGeneration, DocumentId, PageIndex};
-use domain::layout::RectPx;
 use domain::search::PageHighlightSet;
 use domain::settings::AppSettingsV1;
 
 use domain::shortcuts::{Layer, ShortcutAction};
 
+use crate::components::highlight::overlay_class;
 use crate::components::modal;
 use crate::i18n::{Locale, MessageKey, t};
 
@@ -50,6 +50,8 @@ pub fn ZoomOverlay(
     page_count: usize,
     /// Search highlights for overlay rendering (RFC 011); may be empty.
     search_highlights: Vec<PageHighlightSet>,
+    /// The current search match (RFC 050): the overlays of the page that holds it are drawn with the second class.
+    current_match: Option<domain::search::MatchRef>,
     /// PageDescriptors from the session for coordinate transforms.
     page_descriptors: Vec<domain::document::PageDescriptor>,
     on_internal_link: Callback<PageIndex>,
@@ -128,11 +130,15 @@ pub fn ZoomOverlay(
     // ── Highlight rects in image-space for current page ───────────────────
     // Text, highlights and link areas exist only for a `Ready` image: while an image of
     // another scale is kept during a re-render, their geometry would not match it.
-    let highlight_rects: Vec<RectPx> = match &*zoom_image.read() {
+    let current_index = current_match
+        .filter(|m| m.page == current_idx)
+        .map(|m| m.index);
+    let highlight_rects = match &*zoom_image.read() {
         ZoomImageState::Ready(image) => util::zoom_highlight_rects(
             current_idx,
             &page_descriptors,
             &search_highlights,
+            current_index,
             image.width_px,
             image.height_px,
         ),
@@ -298,12 +304,12 @@ pub fn ZoomOverlay(
                                         height: "{height_px}",
                                     }
                                     // RFC 011 highlights in zoom view
-                                    for rect in highlight_rects.iter().copied() {
+                                    for highlight in highlight_rects.iter().copied() {
                                         {
-                                            let (rx, ry, rw, rh) = (rect.x, rect.y, rect.width, rect.height);
+                                            let (rx, ry, rw, rh) = (highlight.rect.x, highlight.rect.y, highlight.rect.width, highlight.rect.height);
                                             rsx! {
                                                 div {
-                                                    class: "highlight-overlay",
+                                                    class: overlay_class(highlight.current),
                                                     style: "left:{rx}px; top:{ry}px; width:{rw}px; height:{rh}px;",
                                                 }
                                             }

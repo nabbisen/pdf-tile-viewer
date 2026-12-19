@@ -44,5 +44,14 @@ pub(super) fn action_for_key(
     )
 }
 
+/// Whether the viewer takes the key behind `action` (consumes it and acts): every resolved action,
+/// except next / previous match without search results, which is nobody's (RFC 050 § 5.7).
+pub(super) fn is_taken(action: ShortcutAction, has_results: bool) -> bool {
+    match action {
+        ShortcutAction::SearchNext | ShortcutAction::SearchPrevious => has_results,
+        _ => true,
+    }
+}
+
 #[cfg(test)]
 mod tests;

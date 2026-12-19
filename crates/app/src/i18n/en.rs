@@ -117,6 +117,16 @@ pub fn message(key: MessageKey) -> &'static str {
         MessageKey::TileSizeLabel => "Tile size",
         MessageKey::SearchSummaryMatchOne => "match found",
         MessageKey::SearchMatchBadgeOne => "match",
+        MessageKey::SearchPreviousMatch => "Previous match",
+        MessageKey::SearchNextMatch => "Next match",
+        MessageKey::SearchPositionStatus => "Match {number} of {total} \u{2014} page {page}",
+        MessageKey::SearchWrappedForward => {
+            "Match {number} of {total} \u{2014} page {page}. Reached the end, continued from the start."
+        }
+        MessageKey::SearchWrappedBackward => {
+            "Match {number} of {total} \u{2014} page {page}. Reached the start, continued from the end."
+        }
+        MessageKey::SearchNothingToStep => "There are no search results to move through yet.",
         MessageKey::SettingsNoticeDamagedFile => {
             "The settings file could not be read, so default settings are in use. The damaged file was kept next to it."
         }

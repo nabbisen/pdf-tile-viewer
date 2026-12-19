@@ -416,6 +416,21 @@ button:focus-visible, input:focus-visible, .page-tile:focus-visible {
   border-radius: 1px;
 }
 
+/* RFC 050 § 5.3: the current match. A stronger fill AND a 2 px outline, so it is not told apart by colour
+   alone. The page image is white paper in both colour schemes, so the outline is the dark ink colour of the
+   light scheme, not `--fg` (light grey in the dark scheme, which would vanish on the paper). The width is a
+   first value (RFC 050 § 8). */
+.highlight-overlay.highlight-current {
+  background: rgba(255, 150, 0, 0.55);
+  border-color: transparent;
+  outline: 2px solid #1d232a;
+  outline-offset: 0;
+  z-index: 2;
+}
+@media (forced-colors: active) {
+  .highlight-overlay.highlight-current { outline-color: Highlight; }
+}
+
 /* ── Zoom overlay (RFC 012) ──────────────────────────────── */
 .zoom-backdrop {
   position: fixed; inset: 0; z-index: 300;

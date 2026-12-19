@@ -264,3 +264,60 @@ fn a_value_that_is_not_a_language_tag_is_unset_and_not_english_by_accident() {
         assert_eq!(Locale::resolve(Some(tag)), Locale::resolve(None), "{tag:?}");
     }
 }
+
+// ── RFC 050: the templates of the search status ──────────────────────────────
+
+use crate::i18n::fill;
+
+const POSITION_KEYS: [MessageKey; 3] = [
+    MessageKey::SearchPositionStatus,
+    MessageKey::SearchWrappedForward,
+    MessageKey::SearchWrappedBackward,
+];
+
+#[test]
+fn the_position_templates_have_all_three_placeholders_in_both_languages() {
+    for locale in [Locale::En, Locale::Ja] {
+        for key in POSITION_KEYS {
+            let template = t(locale, key);
+            for placeholder in ["{number}", "{total}", "{page}"] {
+                assert!(
+                    template.contains(placeholder),
+                    "{locale:?} {key:?} lacks {placeholder}"
+                );
+            }
+            let filled = fill(template, &[("number", 3), ("total", 12), ("page", 5)]);
+            assert!(!filled.contains('{') && !filled.contains('}'), "{filled}");
+        }
+    }
+}
+
+#[test]
+fn japanese_puts_the_total_before_the_number() {
+    let template = t(Locale::Ja, MessageKey::SearchPositionStatus);
+    assert!(template.find("{total}").unwrap() < template.find("{number}").unwrap());
+    let template = t(Locale::En, MessageKey::SearchPositionStatus);
+    assert!(template.find("{number}").unwrap() < template.find("{total}").unwrap());
+}
+
+#[test]
+fn fill_replaces_every_occurrence_and_skips_names_the_template_lacks() {
+    assert_eq!(fill("{a}-{a}", &[("a", 7)]), "7-7");
+    assert_eq!(fill("no slots", &[("a", 7)]), "no slots");
+    assert_eq!(fill("{a} {b}", &[("a", 1)]), "1 {b}");
+}
+
+#[test]
+fn the_search_buttons_and_hint_have_texts_in_both_languages() {
+    for key in [
+        MessageKey::SearchPreviousMatch,
+        MessageKey::SearchNextMatch,
+        MessageKey::SearchNothingToStep,
+    ] {
+        assert_ne!(
+            t(Locale::Ja, key),
+            en::message(key),
+            "{key:?} is not translated"
+        );
+    }
+}

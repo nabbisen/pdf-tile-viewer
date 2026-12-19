@@ -142,6 +142,24 @@ must not close or freeze at any step.
 - [ ] **Clear** removes markers and highlights without reloading the document.
 - [ ] `Escape` inside the search box closes the panel.
 
+### Next / previous match (RFC 050)
+
+Use `text-100.pdf` or `text-1000.pdf`: a word that occurs on several pages, and one that occurs once.
+
+- [ ] A new search takes the view to the first match that is **not above** the view (at the top of the document: the first match), and the status line says "Match 1 of N — page P". Scroll down past the first matches, search for another word: the view does not go back to page 1.
+- [ ] `Enter` in the search field with the **same** word steps to the next match; `Shift + Enter` to the previous one. The field keeps the keyboard focus (type, `Enter`, `Enter`, `Enter` walks through the document). The status line changes at every step; a screen reader says it once per step.
+- [ ] At the last match `Enter` continues at the first and the status says "Reached the end, continued from the start."; `Shift + Enter` at the first match continues at the last ("Reached the start, continued from the end.").
+- [ ] With a **changed** word, `Enter` (and **Shift + Enter**) runs a new search; the **Search** button always runs a new search, also for an unchanged word.
+- [ ] **Previous match** and **Next match** step like `Shift + Enter` and `Enter`; with no results they do nothing and the status line says there are no results to move through.
+- [ ] `F3` / `Shift + F3`, with the focus on a page of the grid, on the toolbar, or in the search field, step to the next / previous match. A focused page keeps its focus. With the search panel closed (`Escape`), `F3` opens it, puts the cursor in the field and steps. With no results, `F3` does nothing. In zen mode and in the zoom view, `F3` does nothing.
+- [ ] A match that is fully in view does not scroll the grid; one that is not is centred.
+- [ ] The current match is drawn differently from the others (stronger fill and a dark outline), in the grid and in the zoom view of its page; in a high-contrast theme the outline uses the system highlight colour. It is not told apart by colour alone.
+- [ ] A match that has no highlight (see the notes of the search page) is still counted and reached: the view goes to its page.
+- [ ] While a search runs, the field and the **Search** button keep the keyboard focus (they are read-only / inactive, not disabled).
+- [ ] **Windows (owner): `F3` and `Shift + F3`** do only what is described here; the web view's own find-next is not triggered.
+- [ ] **Input method (owner, Windows and Linux; RFC 050 § 5.5):** type "かんじ" in the search field, press `Space` to convert, press `Enter`: the field shows the converted word and **no** search starts and the view does not move. A second `Enter` searches. Repeat with `Shift + Enter`. The release notes must not claim input-method safety until this has been done on each platform.
+- [ ] **Held key (owner):** hold `Enter` in the field with results: the view follows, the status settles on the last step, nothing freezes.
+
 ## 7. Outline and links (`navigation-links-outline.pdf`)
 
 - [ ] The ☰ button opens the outline panel; entries are listed.

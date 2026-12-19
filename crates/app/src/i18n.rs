@@ -204,6 +204,13 @@ pub enum MessageKey {
     TileSizeLabel,
     SearchSummaryMatchOne,
     SearchMatchBadgeOne,
+    // RFC 050: next / previous match. The status texts are templates with `{number}`, `{total}` and `{page}`.
+    SearchPreviousMatch,
+    SearchNextMatch,
+    SearchPositionStatus,
+    SearchWrappedForward,
+    SearchWrappedBackward,
+    SearchNothingToStep,
     SettingsNoticeDamagedFile,
     SettingsNoticeNewerSchema,
     SettingsNoticeNoConfigDir,
@@ -330,6 +337,12 @@ impl MessageKey {
         MessageKey::TileSizeLabel,
         MessageKey::SearchSummaryMatchOne,
         MessageKey::SearchMatchBadgeOne,
+        MessageKey::SearchPreviousMatch,
+        MessageKey::SearchNextMatch,
+        MessageKey::SearchPositionStatus,
+        MessageKey::SearchWrappedForward,
+        MessageKey::SearchWrappedBackward,
+        MessageKey::SearchNothingToStep,
         MessageKey::SettingsNoticeDamagedFile,
         MessageKey::SettingsNoticeNewerSchema,
         MessageKey::SettingsNoticeNoConfigDir,
@@ -385,6 +398,17 @@ pub fn open_error_key(error: &app_services::document_service::OpenError) -> Mess
         }
         OpenError::Engine(OpenFailure::Unknown(_)) => MessageKey::ErrUnknown,
     }
+}
+
+/// A catalog template with its placeholders (`{number}`, `{total}`, `{page}`) filled in. A placeholder
+/// the template does not contain is skipped; the order of the words is the translator's (Japanese puts
+/// the total first).
+pub fn fill(template: &str, values: &[(&str, usize)]) -> String {
+    let mut text = template.to_string();
+    for (name, value) in values {
+        text = text.replace(&format!("{{{name}}}"), &value.to_string());
+    }
+    text
 }
 
 /// Plural-aware choice between two catalog strings (RFC 037 § 5.6.5). English has one singular

@@ -51,6 +51,19 @@ The keys with `Ctrl`, `Alt` or `Cmd` held are left to the system. In the outline
 `PageUp` and `PageDown` keys stay with the panel and do not scroll the grid. In the search panel, outside the
 search field, they scroll the grid.
 
+## Search results
+
+| Key | Action |
+|-----|--------|
+| `F3` | Go to the next search match |
+| `Shift + F3` | Go to the previous search match |
+
+These work with a finished search (they do nothing without results) in the tile grid, the toolbar, the search panel
+(also from inside its field) and the outline panel. They open the search panel if it was closed, so the position is shown.
+They do nothing in zen mode, in the zoom overlay and in dialogs. In the search field, `Enter` goes to the next match
+and `Shift + Enter` to the previous one when the word is unchanged since the search (otherwise `Enter` searches again);
+see [Searching Text](../new-users/search.md).
+
 ## Zoom overlay
 
 | Key | Action |
@@ -90,7 +103,7 @@ start screen; since 2.1.0 it no longer does.)
 ## Text fields
 
 Inside a text field (search, jump to page, columns, password), keys are for typing.
-`Enter` runs the field's action (search, go to page, open the document) and
+`Enter` runs the field's action (search, go to page, open the document; in the search field, with an unchanged word, it goes to the next match) and
 `Escape` leaves the field: it closes the search panel, cancels the password
 prompt, or returns the focus to the viewer for the other fields. `Tab` moves to the
 next control. The search panel is opened with the 🔍 button in the viewer toolbar and

@@ -1,16 +1,20 @@
 //! Guard (RFC 033 § 5.3): every `input` / `textarea` element of the app is built with
-//! `editable_field_keys`, so keys typed into it can never reach the viewer's shortcut handler.
-//! A new editable control without the helper fails this test.
+//! `editable_field_keys` (or `search_field_keys`, the search field's variant, which is
+//! `editable_field_keys` for every key but `Enter` and `F3`), so keys typed into it can never reach
+//! the viewer's shortcut handler. A new editable control without a helper fails this test.
 
 use super::source_scan::{app_sources, element_blocks};
 
-/// Line numbers (1-based) of `input {` / `textarea {` elements whose block does not call
-/// `editable_field_keys(`.
+/// Line numbers (1-based) of `input {` / `textarea {` elements whose block calls neither
+/// `editable_field_keys(` nor `search_field_keys(`.
 fn elements_without_helper(source: &str) -> Vec<usize> {
     let mut offenders: Vec<usize> = ["input", "textarea"]
         .iter()
         .flat_map(|tag| element_blocks(source, tag))
-        .filter(|block| !block.text.contains("editable_field_keys("))
+        .filter(|block| {
+            !block.text.contains("editable_field_keys(")
+                && !block.text.contains("search_field_keys(")
+        })
         .map(|block| block.line)
         .collect();
     offenders.sort_unstable();
@@ -41,6 +45,22 @@ fn every_input_element_uses_the_editable_field_helper() {
 }
 
 #[test]
+fn only_the_search_field_uses_the_search_variant() {
+    let mut users = Vec::new();
+    for (path, source) in app_sources() {
+        for tag in ["input", "textarea"] {
+            for block in element_blocks(&source, tag) {
+                if block.text.contains("search_field_keys(") {
+                    users.push(format!("{}:{}", path.display(), block.line));
+                }
+            }
+        }
+    }
+    assert_eq!(users.len(), 1, "{users:?}");
+    assert!(users[0].contains("search_panel"), "{users:?}");
+}
+
+#[test]
 fn the_scanner_flags_an_input_without_the_helper() {
     let bad = "rsx! {\n    div {\n        input {\n            r#type: \"text\",\n            oninput: move |e| x.set(e.value()),\n        }\n    }\n}\n";
     assert_eq!(elements_without_helper(bad), vec![3]);
@@ -52,6 +72,8 @@ fn the_scanner_flags_an_input_without_the_helper() {
 fn the_scanner_accepts_an_input_with_the_helper_and_ignores_other_words() {
     let good = "rsx! {\n    input {\n        onkeydown: editable_field_keys(esc, None),\n        value: \"{x}\",\n    }\n}\n";
     assert!(elements_without_helper(good).is_empty());
+    let search = "rsx! { input { onkeydown: search_field_keys(esc, submit, composition) } }";
+    assert!(elements_without_helper(search).is_empty());
     let other = "let search_input { } // input { is a comment\nlet x = 1;";
     assert!(elements_without_helper(other).is_empty());
 }

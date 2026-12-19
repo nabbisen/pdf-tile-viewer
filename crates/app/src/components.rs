@@ -2,6 +2,7 @@
 
 pub mod drop_zone;
 pub mod error_panel;
+pub mod highlight;
 pub mod modal;
 pub mod outline_panel;
 pub mod password_prompt;

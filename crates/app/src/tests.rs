@@ -6,5 +6,6 @@ mod editable_fields;
 mod i18n;
 mod own_scroll_keys;
 mod save_errors;
+mod search_field;
 pub(crate) mod source_scan;
 mod tile_keys;

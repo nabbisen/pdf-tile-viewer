@@ -15,9 +15,10 @@ use dioxus::prelude::*;
 
 use domain::document::{PageDescriptor, PageIndex};
 use domain::grid_focus::GridKey;
-use domain::layout::{RectPx, TileLayout, page_rect_to_image_rect};
-use domain::search::{PageHighlightSet, PageSearchSummary};
+use domain::layout::TileLayout;
+use domain::search::{MatchRef, PageHighlightSet, PageSearchSummary};
 
+use crate::components::highlight::{HighlightBox, highlight_boxes, overlay_class};
 use crate::i18n::{Locale, MessageKey, plural, t};
 use crate::keys::grid_key_of;
 use crate::state::{TileImageState, TileImages};
@@ -31,6 +32,8 @@ pub fn TileGrid(
     search_summaries: Vec<PageSearchSummary>,
     /// Per-page highlight rectangles for overlay (RFC 011); empty = no overlays.
     search_highlights: Vec<PageHighlightSet>,
+    /// The current search match (RFC 050): its overlays are drawn with the second class.
+    current_match: Option<MatchRef>,
     /// Page descriptors from the active session, used to transform PDF-space
     /// highlight rectangles into rendered tile-image pixels (RFC 011).
     page_descriptors: Vec<PageDescriptor>,
@@ -88,10 +91,14 @@ pub fn TileGrid(
                         let tab_index = tab_index_of(idx, tab_stop);
 
                         // Highlight rects in image-space pixels (RFC 011 §6).
+                        let current_index = current_match
+                            .filter(|m| m.page == idx)
+                            .map(|m| m.index);
                         let highlight_rects = tile_highlight_rects(
                             idx,
                             &page_descriptors,
                             page_highlights.as_ref(),
+                            current_index,
                             &image_state,
                             w.round() as u32,
                             h.round() as u32,
@@ -143,12 +150,12 @@ pub fn TileGrid(
                                                         object-fit: contain;",
                                             }
                                             // RFC 011 highlight overlays
-                                            for rect in highlight_rects.iter().copied() {
+                                            for highlight in highlight_rects.iter().copied() {
                                                 {
-                                                    let (hx, hy, hw, hh) = (rect.x, rect.y, rect.width, rect.height);
+                                                    let (hx, hy, hw, hh) = (highlight.rect.x, highlight.rect.y, highlight.rect.width, highlight.rect.height);
                                                     rsx! {
                                                         div {
-                                                            class: "highlight-overlay",
+                                                            class: overlay_class(highlight.current),
                                                             style: "left:{hx}px; top:{hy}px; \
                                                                     width:{hw}px; height:{hh}px;",
                                                         }
@@ -247,10 +254,11 @@ fn tile_highlight_rects(
     page_index: PageIndex,
     page_descriptors: &[PageDescriptor],
     page_highlights: Option<&PageHighlightSet>,
+    current_index: Option<usize>,
     image_state: &TileImageState,
     rendered_width_px: u32,
     rendered_height_px: u32,
-) -> Vec<RectPx> {
+) -> Vec<HighlightBox> {
     if !matches!(image_state, TileImageState::Ready { .. }) {
         return Vec::new();
     }
@@ -264,14 +272,13 @@ fn tile_highlight_rects(
         return Vec::new();
     };
 
-    highlights
-        .highlights
-        .iter()
-        .flat_map(|highlight| &highlight.page_rects)
-        .map(|rect| {
-            page_rect_to_image_rect(descriptor, *rect, rendered_width_px, rendered_height_px)
-        })
-        .collect()
+    highlight_boxes(
+        descriptor,
+        highlights,
+        current_index,
+        rendered_width_px,
+        rendered_height_px,
+    )
 }
 
 #[cfg(test)]

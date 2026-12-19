@@ -478,6 +478,24 @@ const DOCUMENTED: &[Row] = &[
         probes: &[], // a pointer gesture, handled by the wheel handler, not the resolver
     },
     Row {
+        section: "Search results",
+        label: "`F3`",
+        probes: &[
+            (Layer::Base, false, F3 { shift: false }, A::SearchNext),
+            (Layer::Outline, false, F3 { shift: false }, A::SearchNext),
+            (Layer::Search, false, F3 { shift: false }, A::SearchNext),
+        ],
+    },
+    Row {
+        section: "Search results",
+        label: "`Shift + F3`",
+        probes: &[
+            (Layer::Base, false, F3 { shift: true }, A::SearchPrevious),
+            (Layer::Outline, false, F3 { shift: true }, A::SearchPrevious),
+            (Layer::Search, false, F3 { shift: true }, A::SearchPrevious),
+        ],
+    },
+    Row {
         section: "Zoom overlay",
         label: "`←` / `PageUp`",
         probes: &[

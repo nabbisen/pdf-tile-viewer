@@ -46,11 +46,11 @@ fn text_segments_use_same_transform_as_search_highlights() {
     let text_rects =
         zoom_text_segment_rects(PageIndex(0), &[descriptor()], &text_layer, 1224, 1584);
     let highlight_rects =
-        zoom_highlight_rects(PageIndex(0), &[descriptor()], &highlights, 1224, 1584);
+        zoom_highlight_rects(PageIndex(0), &[descriptor()], &highlights, None, 1224, 1584);
 
     assert_eq!(text_rects.len(), 1);
     assert_eq!(highlight_rects.len(), 1);
-    assert_eq!(text_rects[0].rect, highlight_rects[0]);
+    assert_eq!(text_rects[0].rect, highlight_rects[0].rect);
 }
 
 #[test]
@@ -79,11 +79,11 @@ fn page_links_use_same_transform_as_search_highlights() {
 
     let link_rects = zoom_page_link_rects(PageIndex(0), &[descriptor()], &page_links, 1224, 1584);
     let highlight_rects =
-        zoom_highlight_rects(PageIndex(0), &[descriptor()], &highlights, 1224, 1584);
+        zoom_highlight_rects(PageIndex(0), &[descriptor()], &highlights, None, 1224, 1584);
 
     assert_eq!(link_rects.len(), 1);
     assert_eq!(highlight_rects.len(), 1);
-    assert_eq!(link_rects[0].rect, highlight_rects[0]);
+    assert_eq!(link_rects[0].rect, highlight_rects[0].rect);
 }
 
 #[test]

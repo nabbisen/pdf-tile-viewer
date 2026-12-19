@@ -32,6 +32,7 @@ fn tile_highlights_use_page_descriptor_transform() {
         PageIndex(0),
         &[descriptor()],
         Some(&highlights()),
+        None,
         &TileImageState::Ready {
             uri: "data:image/png;base64,".to_string(),
             bucket: ScaleBucket(200),
@@ -41,9 +42,9 @@ fn tile_highlights_use_page_descriptor_transform() {
     );
 
     assert_eq!(rects.len(), 1);
-    assert!((rects[0].width - 1224.0).abs() < 1.0);
-    assert!((rects[0].height - 158.4).abs() < 1.0);
-    assert!(rects[0].y < 2.0);
+    assert!((rects[0].rect.width - 1224.0).abs() < 1.0);
+    assert!((rects[0].rect.height - 158.4).abs() < 1.0);
+    assert!(rects[0].rect.y < 2.0);
 }
 
 #[test]
@@ -52,6 +53,7 @@ fn tile_highlights_do_not_fallback_to_raw_pdf_rects() {
         PageIndex(0),
         &[],
         Some(&highlights()),
+        None,
         &TileImageState::Ready {
             uri: "data:image/png;base64,".to_string(),
             bucket: ScaleBucket(200),
@@ -128,7 +130,7 @@ use dioxus::core::{AttributeValue, Mutation};
 use domain::layout::{
     LayoutGeneration, PagesPerRowMode, TileLayoutInput, ViewerScale, compute_layout,
 };
-use domain::search::PageSearchSummary;
+use domain::search::{MatchRef, PageSearchSummary};
 
 #[derive(Clone, PartialEq, Props)]
 struct HarnessProps {
@@ -136,6 +138,9 @@ struct HarnessProps {
     layout: TileLayout,
     summaries: Vec<PageSearchSummary>,
     tab_stop: Option<PageIndex>,
+    /// Pages with an image (state `Ready`) and highlights on them, for the overlays (RFC 050).
+    highlights: Vec<PageHighlightSet>,
+    current: Option<MatchRef>,
 }
 
 #[component]
@@ -143,15 +148,33 @@ fn Harness(props: HarnessProps) -> Element {
     let locale = props.locale;
     let memo = use_memo(move || locale);
     use_context_provider(move || memo);
-    let images = use_signal(TileImages::new);
+    let ready = !props.highlights.is_empty();
+    let images = use_signal(move || {
+        if ready {
+            (0..3)
+                .map(|i| {
+                    (
+                        PageIndex(i),
+                        TileImageState::Ready {
+                            uri: "data:image/png;base64,".to_string(),
+                            bucket: ScaleBucket(100),
+                        },
+                    )
+                })
+                .collect()
+        } else {
+            TileImages::new()
+        }
+    });
     rsx! {
         TileGrid {
             layout: props.layout.clone(),
             tile_images: images,
             show_page_numbers: false,
             search_summaries: props.summaries.clone(),
-            search_highlights: Vec::new(),
-            page_descriptors: Vec::new(),
+            search_highlights: props.highlights.clone(),
+            current_match: props.current,
+            page_descriptors: if ready { three_pages() } else { Vec::new() },
             on_tile_click: None,
             scroll_container_id: "x".to_string(),
             tab_stop: props.tab_stop,
@@ -161,16 +184,20 @@ fn Harness(props: HarnessProps) -> Element {
     }
 }
 
+fn three_pages() -> Vec<PageDescriptor> {
+    (0..3)
+        .map(|i| PageDescriptor {
+            page_index: PageIndex(i),
+            display_width_points: 612.0,
+            display_height_points: 792.0,
+        })
+        .collect()
+}
+
 fn three_page_layout() -> TileLayout {
     compute_layout(
         &TileLayoutInput {
-            pages: (0..3)
-                .map(|i| PageDescriptor {
-                    page_index: PageIndex(i),
-                    display_width_points: 612.0,
-                    display_height_points: 792.0,
-                })
-                .collect(),
+            pages: three_pages(),
             viewport_width_px: 1000.0,
             scale: ViewerScale::clamped(1.0),
             mode: PagesPerRowMode::Auto,
@@ -209,6 +236,8 @@ fn harness(
         layout: three_page_layout(),
         summaries,
         tab_stop,
+        highlights: Vec::new(),
+        current: None,
     }
 }
 
@@ -276,4 +305,102 @@ fn the_rendered_name_of_a_page_with_matches_says_how_many() {
             "ページ 3 / 3"
         ]
     );
+}
+
+// ── RFC 050 § 5.3: the current match is drawn with a second class ───────────────────────────
+
+fn line_rect(y: f32) -> PageRect {
+    PageRect {
+        x: 50.0,
+        y,
+        width: 100.0,
+        height: 12.0,
+    }
+}
+
+/// Page 1 holds two matches (the second over two lines), page 2 one.
+fn page_highlights() -> Vec<PageHighlightSet> {
+    vec![
+        PageHighlightSet {
+            page_index: PageIndex(0),
+            highlights: vec![
+                TextHighlight {
+                    match_index: 0,
+                    page_rects: vec![line_rect(100.0)],
+                },
+                TextHighlight {
+                    match_index: 1,
+                    page_rects: vec![line_rect(200.0), line_rect(212.0)],
+                },
+            ],
+        },
+        PageHighlightSet {
+            page_index: PageIndex(1),
+            highlights: vec![TextHighlight {
+                match_index: 0,
+                page_rects: vec![line_rect(300.0)],
+            }],
+        },
+    ]
+}
+
+fn overlay_classes(current: Option<MatchRef>) -> Vec<String> {
+    let props = HarnessProps {
+        highlights: page_highlights(),
+        current,
+        ..harness(Locale::En, Vec::new(), None)
+    };
+    rendered_attribute(props, "class")
+        .into_iter()
+        .filter(|class| class.starts_with("highlight-overlay"))
+        .collect()
+}
+
+fn current_count(classes: &[String]) -> usize {
+    classes
+        .iter()
+        .filter(|class| class.contains("highlight-current"))
+        .count()
+}
+
+#[test]
+fn without_a_current_match_no_overlay_is_marked() {
+    let classes = overlay_classes(None);
+    assert_eq!(classes.len(), 4, "{classes:?}");
+    assert_eq!(current_count(&classes), 0, "{classes:?}");
+}
+
+#[test]
+fn the_current_class_is_on_exactly_the_boxes_of_one_match() {
+    let on = |page, index| {
+        let classes = overlay_classes(Some(MatchRef {
+            page: PageIndex(page),
+            index,
+        }));
+        assert_eq!(classes.len(), 4, "{classes:?}");
+        current_count(&classes)
+    };
+    assert_eq!(on(0, 0), 1);
+    assert_eq!(
+        on(0, 1),
+        2,
+        "a match over two lines has two boxes, both marked"
+    );
+    assert_eq!(on(1, 0), 1);
+    assert_eq!(on(2, 0), 0, "a page without overlays");
+    assert_eq!(on(0, 9), 0, "a match without a highlight");
+}
+
+#[test]
+fn the_marked_box_is_the_one_of_the_current_match() {
+    // document order of the overlays: page 1 match 0, page 1 match 1 (two boxes), page 2 match 0
+    let classes = overlay_classes(Some(MatchRef {
+        page: PageIndex(0),
+        index: 1,
+    }));
+    let marked: Vec<bool> = classes
+        .iter()
+        .map(|class| class.contains("highlight-current"))
+        .collect();
+    assert_eq!(marked, vec![false, true, true, false]);
 }

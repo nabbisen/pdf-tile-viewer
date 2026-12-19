@@ -114,6 +114,16 @@ pub fn message(key: MessageKey) -> Option<&'static str> {
         MessageKey::TileSizeLabel => "タイルサイズ",
         MessageKey::SearchSummaryMatchOne => "件一致",
         MessageKey::SearchMatchBadgeOne => "件一致",
+        MessageKey::SearchPreviousMatch => "前の一致",
+        MessageKey::SearchNextMatch => "次の一致",
+        MessageKey::SearchPositionStatus => "{total} 件中 {number} 件目 \u{2014} ページ {page}",
+        MessageKey::SearchWrappedForward => {
+            "{total} 件中 {number} 件目 \u{2014} ページ {page}。最後まで到達したため、先頭から続けます。"
+        }
+        MessageKey::SearchWrappedBackward => {
+            "{total} 件中 {number} 件目 \u{2014} ページ {page}。先頭まで到達したため、最後から続けます。"
+        }
+        MessageKey::SearchNothingToStep => "移動できる検索結果がまだありません。",
         MessageKey::SettingsNoticeDamagedFile => {
             "設定ファイルを読み込めなかったため、初期設定を使用しています。破損したファイルは同じフォルダーに保管されています。"
         }

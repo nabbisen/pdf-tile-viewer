@@ -21,6 +21,21 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   to page and the view follows; `Enter` or `Space` opens the page in the zoom view, and closing it returns you to that page. A screen
   reader says "Page 12 of 100", and, after a search, how many matches the page holds.
 
+- **A search takes you to each match.** After a search, `Enter` in the search field (with the same word), `F3` and the new
+  **Next match** button go to the next match; `Shift` + `Enter`, `Shift` + `F3` and **Previous match** go back. The status line
+  says "Match 3 of 12 — page 5" (and a screen reader reads it); at the last match the search continues from the first and says
+  so. The current match is drawn with a stronger fill and an outline, in the grid and in the zoom view, so it can be told apart
+  without relying on colour. The view scrolls only when the match is not already in view. The search field and the **Search**
+  button now keep the keyboard focus while a search runs (they used to lose it), so `Enter`, `Enter` works. Pressing `Enter` while
+  an input method is converting text is not treated as a search; this has not yet been tried with a real Japanese input method.
+
+### Changed
+
+- **A search now starts where you are.** The view goes to the first match that is not entirely above the top of the view, and
+  the status line shows its position; until now a search only marked the pages. `Enter` in the search field steps to the next
+  match when the word has not changed since the search (a changed word searches again, as before; the **Search** button always
+  searches again).
+
 ---
 
 ## [2.1.1] - 2026-12-12

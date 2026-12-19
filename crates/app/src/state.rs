@@ -95,7 +95,7 @@ pub struct PasswordPromptState {
 
 // ── Search state (RFC 010/011) ────────────────────────────────────────────────
 
-use domain::search::{SearchHighlightSet, SearchQuery, SearchResultSet};
+use domain::search::{Direction, MatchRef, SearchHighlightSet, SearchQuery, SearchResultSet};
 
 /// Top-level search lifecycle (RFC 010 §8).
 #[derive(Clone, Debug, Default)]
@@ -106,6 +106,11 @@ pub enum SearchState {
     Results {
         results: SearchResultSet,
         highlights: SearchHighlightSet,
+        /// The match the view was last taken to (RFC 050 § 5.1); `None` until the first move.
+        /// Closing the panel keeps it; `Clear`, a new search and a new document reset it.
+        current: Option<MatchRef>,
+        /// Which way the last move crossed an end of the document, if it did (the end message).
+        wrapped: Option<Direction>,
     },
     NoResults {
         query: SearchQuery,
@@ -113,4 +118,13 @@ pub enum SearchState {
     /// A submitted query was shorter than `MIN_QUERY_CHARS`: shown as a hint, nothing was searched.
     QueryTooShort,
     Failed(MessageKey),
+}
+
+/// A request to take the view to a match (RFC 050 § 5.2, § 5.4).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SearchMove {
+    /// A search has just finished: the first match that is not entirely above the top of the view.
+    FromView,
+    /// One match on from the current one (from the view, when there is no current match).
+    Step(Direction),
 }

@@ -1,18 +1,44 @@
 # Searching Text
 
 Click the 🔍 button in the viewer header (or press the button — no keyboard
-shortcut is assigned to open it yet) to open the search panel.
+shortcut is assigned to open it yet) to open the search panel. With results present, `F3` opens it as well.
 
 ## Running a search
 
 Type at least two characters and press **Search** or **Enter**. The engine
-runs a PDFium-backed non-mutating text search:
+runs a PDFium-backed non-mutating text search and the view moves to the first match that is
+not behind you (see below):
 
 - Matched tiles receive an accent-coloured border and a match-count badge.
 - Exact match rectangles are highlighted as semi-transparent yellow overlays
   over the page image.
 - A summary shows total match count and the matched pages in compact range
   notation (e.g. `1, 4–6, 10`).
+
+## Moving from match to match
+
+After a search, the status line under the field says which match you are at: "Match 3 of 12 — page 5". The
+current match is drawn with a stronger fill and a dark outline, in the page grid and in the zoom view of its
+page; it is the only one with the outline, so it does not depend on colour.
+
+| To go to the | Press |
+|--------------|-------|
+| next match | `Enter` in the search field (with the same word), **Next match**, or `F3` |
+| previous match | `Shift` + `Enter` in the search field, **Previous match**, or `Shift` + `F3` |
+
+- **A new search starts where you are.** The view goes to the first match that is not entirely above the top of the
+  view, not back to page 1. If every match is behind you, it continues from the first match, and says so.
+- **`Enter` steps only for an unchanged word.** Change the word and `Enter` searches again. The **Search** button
+  always searches again, even for the same word.
+- **At the ends it wraps, and tells you.** After the last match, `Next` goes to the first: "Reached the end,
+  continued from the start." (and the other way round).
+- **The view moves only when it must.** A match you can already see does not scroll the grid; otherwise the match is
+  centred.
+- **The keyboard focus stays where it is.** In the search field you can press `Enter` again and again. After `F3` the
+  focus stays on the page or control it was on. If you closed the search panel (`Escape`), `F3` opens it again so that
+  the position is shown, then steps. In zen mode, where there is no panel, `F3` does nothing.
+- **The search field is not disabled while a search runs;** it only waits. A second `Enter` during that time is ignored.
+- A match whose position could not be worked out (see the last note) is still counted and reached: the view goes to its page.
 
 ## Clearing search
 

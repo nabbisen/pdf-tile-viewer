@@ -5,6 +5,8 @@ use domain::layout::{RectPx, page_rect_to_image_rect};
 use domain::navigation::{NavigationTarget, PageLinkSet};
 use domain::render::ScaleBucket;
 use domain::search::PageHighlightSet;
+
+use crate::components::highlight::{HighlightBox, highlight_boxes};
 use domain::text::{PageTextLayer, TextLayerSegment};
 
 /// Extract PNG image dimensions from the IHDR chunk without full decode.
@@ -30,32 +32,34 @@ pub fn keep_previous(
     prev_page == next_page && prev_bucket != next_bucket
 }
 
-/// Compute RFC 011 highlight overlay rects for the zoom view.
+/// Compute RFC 011 highlight overlay boxes for the zoom view (the boxes of the current match, RFC 050,
+/// carry the flag: `current_index` is the index on this page of the current match, if it is here).
 ///
-/// Returns image-space `RectPx` values ready to position as overlay `<div>`s.
+/// Returns image-space boxes ready to position as overlay `<div>`s.
 pub fn zoom_highlight_rects(
     page_index: domain::document::PageIndex,
     page_descriptors: &[PageDescriptor],
     search_highlights: &[PageHighlightSet],
+    current_index: Option<usize>,
     rendered_width_px: u32,
     rendered_height_px: u32,
-) -> Vec<RectPx> {
-    let ph = match search_highlights
+) -> Vec<HighlightBox> {
+    let Some(page_highlights) = search_highlights
         .iter()
         .find(|p| p.page_index == page_index)
-    {
-        Some(ph) => ph,
-        None => return Vec::new(),
+    else {
+        return Vec::new();
     };
-    let desc = match page_descriptors.iter().find(|d| d.page_index == page_index) {
-        Some(d) => d,
-        None => return Vec::new(),
+    let Some(desc) = page_descriptors.iter().find(|d| d.page_index == page_index) else {
+        return Vec::new();
     };
-    ph.highlights
-        .iter()
-        .flat_map(|h| &h.page_rects)
-        .map(|pr| page_rect_to_image_rect(desc, *pr, rendered_width_px, rendered_height_px))
-        .collect()
+    highlight_boxes(
+        desc,
+        page_highlights,
+        current_index,
+        rendered_width_px,
+        rendered_height_px,
+    )
 }
 
 #[derive(Clone, Debug, PartialEq)]

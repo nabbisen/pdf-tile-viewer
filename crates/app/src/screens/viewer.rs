@@ -2,6 +2,7 @@
 
 mod persistence;
 mod render;
+mod search_move;
 mod shortcuts;
 mod toolbar;
 
@@ -26,7 +27,7 @@ use domain::layout::{
     LayoutGeneration, PagesPerRowMode, ScaleChange, TileLayoutInput, ViewerScale, compute_layout,
 };
 use domain::scrolling::{ScrollPoint, ScrollSize, scroll_target};
-use domain::search::{PageHighlightSet, PageSearchSummary};
+use domain::search::{Direction, MatchRef, PageHighlightSet, PageSearchSummary};
 use domain::settings::{AppSettingsV1, DEFAULT_SCALE, PagesPerRowPreference};
 use domain::shortcuts::{Dismissal, ScrollStep, ShortcutAction};
 
@@ -40,7 +41,7 @@ use crate::components::zoom_overlay::ZoomOverlay;
 use crate::i18n::failure;
 use crate::i18n::{Locale, MessageKey, t};
 use crate::settings_notice::SettingsNotice;
-use crate::state::{OpenDocumentView, Phase, SearchState, TileImageState, TileImages};
+use crate::state::{OpenDocumentView, Phase, SearchMove, SearchState, TileImageState, TileImages};
 
 const TILE_GAP_PX: f32 = 12.0;
 const TILE_PADDING_PX: f32 = 16.0;
@@ -246,6 +247,20 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         }
     });
     // The single dispatcher of the shortcut resolver (RFC 033 § 5.3).
+    // Take the view to a search match (RFC 050 § 5.4): buttons, `Enter`, `F3`, and a finished search.
+    let descriptors_for_moves = session.pages.clone();
+    let request_move = Callback::new(move |request: SearchMove| {
+        // Read in their own statements: no guard may be alive across an await.
+        let element = scroll_element.peek().clone();
+        let layout_now = layout.peek().clone();
+        spawn(move_to_match(
+            element,
+            search_state,
+            layout_now,
+            descriptors_for_moves.clone(),
+            request,
+        ));
+    });
     let mut dispatch = move |action: ShortcutAction| match action {
         ShortcutAction::ToggleZen => zen_mode.toggle(),
         ShortcutAction::ScaleUp => change_scale(ScaleChange::By(0.2)),
@@ -266,8 +281,19 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                 spawn(scroll_grid(element, step));
             }
         }
-        // Wired with the rest of RFC 050 (part B): the resolver already knows the keys.
-        ShortcutAction::SearchNext | ShortcutAction::SearchPrevious => {}
+        // `F3` / `Shift+F3` (RFC 050 § 5.2): with the panel closed it opens first (the position is
+        // shown and spoken by its status line), then the view moves. The root handler only lets
+        // these actions through when results exist.
+        ShortcutAction::SearchNext | ShortcutAction::SearchPrevious => {
+            if !*show_search.peek() {
+                show_search.set(true);
+            }
+            request_move.call(SearchMove::Step(if action == ShortcutAction::SearchNext {
+                Direction::Next
+            } else {
+                Direction::Previous
+            }));
+        }
         // zoom-layer actions belong to the zoom overlay, which never lets them reach this handler
         ShortcutAction::ZoomScaleUp
         | ShortcutAction::ZoomScaleDown
@@ -311,6 +337,10 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         SearchState::Results { highlights, .. } => highlights.pages.clone(),
         _ => Vec::new(),
     };
+    let current_match: Option<MatchRef> = match &*search_state.read() {
+        SearchState::Results { current, .. } => *current,
+        _ => None,
+    };
     let in_zen = *zen_mode.read();
     // The one tab stop of the grid. The scroll row is read only while no tile has had focus.
     let tab_stop = {
@@ -340,11 +370,16 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                 let search_open = *show_search.peek();
                 let outline_open = *show_outline.peek();
                 let zen = *zen_mode.peek();
+                let has_results = matches!(*search_state.peek(), SearchState::Results { .. });
                 if let Some(action) = shortcuts::action_for_key(
                     &evt.data(),
                     LayerFlags { zoom_open, search_open, outline_open },
                     zen,
                 ) {
+                    // `F3` without results is nobody's: left alone, not consumed (RFC 050 § 5.7).
+                    if !shortcuts::is_taken(action, has_results) {
+                        return;
+                    }
                     // The key is ours: the web view must not also act on it (it would scroll a
                     // second time). Keys without an action are left alone.
                     evt.prevent_default();
@@ -379,6 +414,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                     session_id: view.session.id,
                     generation: view.session.generation,
                     search_state,
+                    on_move: request_move,
                     on_close: Callback::new(move |_| close_search()),
                 }
             }
@@ -423,6 +459,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                         show_page_numbers: *show_page_numbers.read(),
                         search_summaries,
                         search_highlights: search_highlights.clone(),
+                        current_match,
                         page_descriptors: session.pages.clone(),
                         on_tile_click: Some(Callback::new(move |idx: PageIndex| {
                             zoom_page.clone().set(Some(idx));
@@ -443,6 +480,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                     page_index: zoom_page,
                     page_count,
                     search_highlights,
+                    current_match,
                     page_descriptors,
                     on_internal_link: Callback::new(move |idx: PageIndex| {
                         zoom_page.clone().set(Some(idx));
@@ -540,6 +578,90 @@ async fn move_page_focus(
     let from = anchor_page(&layout, page, scroll_top, viewport_h);
     if let Some(to) = grid_move(&layout.rows, key, from, viewport_h) {
         modal::focus_tile(to.0);
+    }
+}
+
+/// Take the view to a search match (RFC 050 § 5.4): read the scroller's offset and sizes, let
+/// [`search_move::plan_move`] choose the match and the offset, record the match in the state (the
+/// status line and the overlays follow) and scroll there at once. The focus does not move. The state
+/// is read again after the awaits: a search that started meanwhile ends the move.
+async fn move_to_match(
+    element: Option<Rc<MountedData>>,
+    mut search_state: Signal<SearchState>,
+    layout: domain::layout::TileLayout,
+    descriptors: Vec<domain::document::PageDescriptor>,
+    request: SearchMove,
+) {
+    let (mut offset, mut viewport, mut content) = (
+        ScrollPoint::default(),
+        ScrollSize::default(),
+        ScrollSize {
+            width: layout.content_width_px,
+            height: layout.content_height_px,
+        },
+    );
+    if let Some(element) = &element
+        && let (Ok(o), Ok(c), Ok(v)) = (
+            element.get_scroll_offset().await,
+            element.get_scroll_size().await,
+            element.get_client_rect().await,
+        )
+    {
+        offset = ScrollPoint {
+            x: o.x as f32,
+            y: o.y as f32,
+        };
+        content = ScrollSize {
+            width: c.width as f32,
+            height: c.height as f32,
+        };
+        viewport = ScrollSize {
+            width: v.size.width as f32,
+            height: v.size.height as f32,
+        };
+    }
+    let plan = {
+        let state = search_state.peek();
+        let SearchState::Results {
+            results,
+            highlights,
+            current,
+            ..
+        } = &*state
+        else {
+            return;
+        };
+        search_move::plan_move(&search_move::MoveInput {
+            results,
+            highlights: &highlights.pages,
+            descriptors: &descriptors,
+            layout: &layout,
+            current: *current,
+            request,
+            offset,
+            viewport,
+            content,
+        })
+    };
+    let Some(plan) = plan else {
+        return;
+    };
+    if let SearchState::Results {
+        current, wrapped, ..
+    } = &mut *search_state.write()
+    {
+        *current = Some(plan.target);
+        *wrapped = plan.wrapped;
+    }
+    if let Some(element) = element
+        && plan.scroll_to != offset
+    {
+        let _ = element
+            .scroll(
+                PixelsVector2D::new(f64::from(plan.scroll_to.x), f64::from(plan.scroll_to.y)),
+                ScrollBehavior::Instant,
+            )
+            .await;
     }
 }
 

@@ -184,3 +184,117 @@ fn enter_is_a_descriptor_but_no_viewer_shortcut() {
     assert_eq!(descriptor_from(&Key::Enter, false), KeyDescriptor::Enter);
     assert_eq!(descriptor_from(&Key::Enter, true), KeyDescriptor::Other);
 }
+
+// ── RFC 050: F3 and the search field ─────────────────────────────────────────
+
+#[test]
+fn f3_carries_the_state_of_shift_and_nothing_else_does() {
+    assert_eq!(
+        descriptor_with_shift(&Key::F3, false, false),
+        KeyDescriptor::F3 { shift: false }
+    );
+    assert_eq!(
+        descriptor_with_shift(&Key::F3, false, true),
+        KeyDescriptor::F3 { shift: true }
+    );
+    // Ctrl, Alt or Meta: not ours
+    assert_eq!(
+        descriptor_with_shift(&Key::F3, true, true),
+        KeyDescriptor::Other
+    );
+    // other keys mean the same with Shift
+    assert_eq!(
+        descriptor_with_shift(&Key::Escape, false, true),
+        KeyDescriptor::Escape
+    );
+    assert_eq!(
+        descriptor_with_shift(&ch("z"), false, true),
+        KeyDescriptor::Character('z')
+    );
+    assert_eq!(
+        descriptor_from(&Key::F3, false),
+        KeyDescriptor::F3 { shift: false }
+    );
+    assert_eq!(descriptor_from(&Key::F5, false), KeyDescriptor::Other);
+}
+
+fn field_key(key: &Key, shift: bool, composing: bool, just_ended: bool) -> SearchFieldKey {
+    search_field_key(key, shift, false, composing, just_ended)
+}
+
+#[test]
+fn enter_in_the_search_field_submits_and_shift_enter_submits_backwards() {
+    assert_eq!(
+        field_key(&Key::Enter, false, false, false),
+        SearchFieldKey::Submit { backward: false }
+    );
+    assert_eq!(
+        field_key(&Key::Enter, true, false, false),
+        SearchFieldKey::Submit { backward: true }
+    );
+}
+
+#[test]
+fn enter_that_belongs_to_an_input_method_never_submits() {
+    for shift in [false, true] {
+        assert_eq!(
+            field_key(&Key::Enter, shift, true, false),
+            SearchFieldKey::Ignore,
+            "the composition is running"
+        );
+        assert_eq!(
+            field_key(&Key::Enter, shift, false, true),
+            SearchFieldKey::Ignore,
+            "the composition ended in this turn"
+        );
+        assert_eq!(
+            field_key(&Key::Enter, shift, true, true),
+            SearchFieldKey::Ignore
+        );
+    }
+}
+
+#[test]
+fn f3_bubbles_out_of_the_search_field_unless_a_command_key_is_held() {
+    assert_eq!(
+        field_key(&Key::F3, false, false, false),
+        SearchFieldKey::FindStep
+    );
+    assert_eq!(
+        field_key(&Key::F3, true, false, false),
+        SearchFieldKey::FindStep
+    );
+    assert_eq!(
+        search_field_key(&Key::F3, false, true, false, false),
+        SearchFieldKey::Field(EditableKey::Swallow)
+    );
+}
+
+#[test]
+fn every_other_key_is_what_it_is_in_any_editable_field() {
+    for key in [
+        Key::Escape,
+        Key::Tab,
+        Key::Backspace,
+        Key::ArrowLeft,
+        Key::Home,
+        Key::End,
+        Key::F5,
+        ch("a"),
+        ch("z"),
+        ch("-"),
+        ch(" "),
+    ] {
+        assert_eq!(
+            field_key(&key, false, false, false),
+            SearchFieldKey::Field(editable_key(&key)),
+            "{key:?}"
+        );
+        // the keys of a running composition (the arrows, Space, letters) are typing, not submit
+        assert_eq!(
+            field_key(&key, false, true, false),
+            SearchFieldKey::Field(editable_key(&key)),
+            "{key:?} while composing"
+        );
+    }
+}

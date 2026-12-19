@@ -9,15 +9,23 @@
 use dioxus::prelude::*;
 
 use domain::grid_focus::{GridKey, grid_key};
+use domain::search::should_submit;
 use domain::shortcuts::{KeyDescriptor, is_scroll_key};
 
 /// Pure core of [`key_descriptor`]. `command` is true when Ctrl, Alt or Meta is held: those
 /// combinations belong to the system or the web view, never to our shortcuts.
 pub fn descriptor_from(key: &Key, command: bool) -> KeyDescriptor {
+    descriptor_with_shift(key, command, false)
+}
+
+/// [`descriptor_from`] with the state of Shift: only `F3` carries it (RFC 050 § 5.2); every other key
+/// means the same with or without Shift.
+pub fn descriptor_with_shift(key: &Key, command: bool, shift: bool) -> KeyDescriptor {
     if command {
         return KeyDescriptor::Other;
     }
     match key {
+        Key::F3 => KeyDescriptor::F3 { shift },
         Key::Escape => KeyDescriptor::Escape,
         Key::ArrowLeft => KeyDescriptor::ArrowLeft,
         Key::ArrowRight => KeyDescriptor::ArrowRight,
@@ -41,9 +49,10 @@ pub fn descriptor_from(key: &Key, command: bool) -> KeyDescriptor {
 
 pub fn key_descriptor(event: &KeyboardData) -> KeyDescriptor {
     let modifiers = event.modifiers();
-    descriptor_from(
+    descriptor_with_shift(
         &event.key(),
         modifiers.ctrl() || modifiers.alt() || modifiers.meta(),
+        modifiers.shift(),
     )
 }
 
@@ -127,6 +136,122 @@ pub fn editable_field_keys(
             }
         }
         EditableKey::Swallow => event.stop_propagation(),
+    }
+}
+
+/// Where an input method stands, for the search field (RFC 050 § 5.5): `composing` between
+/// `compositionstart` and `compositionend`, and `just_ended` from a `compositionend` until the next
+/// turn of the event loop. WebKit sends `compositionend` **before** the `keydown` of the `Enter` that
+/// confirms a conversion, with `is_composing` already false; the second flag is what still tells
+/// that `Enter` apart from a deliberate one. Not proved on a real input method (RFC 050 § 5.5).
+#[derive(Clone, Copy)]
+pub struct Composition {
+    composing: Signal<bool>,
+    just_ended: Signal<bool>,
+}
+
+/// The input-method state of a field; call it from a component body (it creates the two signals).
+pub fn use_composition() -> Composition {
+    Composition {
+        composing: use_signal(|| false),
+        just_ended: use_signal(|| false),
+    }
+}
+
+impl Composition {
+    pub fn started(mut self) {
+        self.composing.set(true);
+    }
+
+    /// The composition ended: `Enter` in this turn must not submit. The flag is cleared by a task
+    /// that runs on a later turn of the event loop (no timer: the order of events is the fact).
+    pub fn ended(mut self) {
+        self.composing.set(false);
+        self.just_ended.set(true);
+        let mut just_ended = self.just_ended;
+        spawn(async move {
+            just_ended.set(false);
+        });
+    }
+
+    fn composing(&self) -> bool {
+        *self.composing.peek()
+    }
+
+    fn just_ended(&self) -> bool {
+        *self.just_ended.peek()
+    }
+}
+
+/// What the search field does with a key (pure; see [`search_field_keys`]).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SearchFieldKey {
+    /// Run the field's submit (`Enter`; `backward` for `Shift+Enter`); do not propagate.
+    Submit { backward: bool },
+    /// `Enter` while an input method is composing, or in the turn it ended: it belongs to the input
+    /// method. Nothing runs; do not propagate; do not prevent the default.
+    Ignore,
+    /// `F3` / `Shift+F3`: left to bubble to the viewer, which finds the next / previous match.
+    FindStep,
+    /// Everything else: as in every editable field ([`editable_key`]).
+    Field(EditableKey),
+}
+
+/// Pure core of [`search_field_keys`]. `command` is true when Ctrl, Alt or Meta is held.
+pub fn search_field_key(
+    key: &Key,
+    shift: bool,
+    command: bool,
+    is_composing: bool,
+    composition_just_ended: bool,
+) -> SearchFieldKey {
+    match key {
+        Key::Enter if should_submit(is_composing, composition_just_ended) => {
+            SearchFieldKey::Submit { backward: shift }
+        }
+        Key::Enter => SearchFieldKey::Ignore,
+        Key::F3 if !command => SearchFieldKey::FindStep,
+        other => SearchFieldKey::Field(editable_key(other)),
+    }
+}
+
+/// The `onkeydown` of the search field (RFC 050 § 5.2, § 5.5). Like [`editable_field_keys`] for every
+/// key (typed characters, `Escape`, `Tab` and the rest behave exactly as in any field), except:
+/// `Enter` goes through `should_submit` (an input method's `Enter` never submits) and reports
+/// whether Shift was held; `F3` bubbles to the viewer, which steps through the matches. A test
+/// (`tests/editable_fields.rs`) accepts this helper in place of `editable_field_keys` for an input.
+pub fn search_field_keys(
+    on_escape: Callback<()>,
+    on_submit: Callback<bool>,
+    composition: Composition,
+) -> impl FnMut(Event<KeyboardData>) + 'static {
+    move |event: Event<KeyboardData>| {
+        let modifiers = event.modifiers();
+        let command = modifiers.ctrl() || modifiers.alt() || modifiers.meta();
+        // `is_composing` is the standard signal; the two flags cover the events' order in WebKit.
+        let composing = event.is_composing() || composition.composing();
+        match search_field_key(
+            &event.key(),
+            modifiers.shift(),
+            command,
+            composing,
+            composition.just_ended(),
+        ) {
+            SearchFieldKey::Submit { backward } => {
+                event.stop_propagation();
+                on_submit.call(backward);
+            }
+            SearchFieldKey::Ignore => event.stop_propagation(),
+            SearchFieldKey::FindStep => {}
+            SearchFieldKey::Field(EditableKey::PassThrough) => {}
+            SearchFieldKey::Field(EditableKey::Escape) => {
+                event.stop_propagation();
+                on_escape.call(());
+            }
+            SearchFieldKey::Field(EditableKey::Enter | EditableKey::Swallow) => {
+                event.stop_propagation();
+            }
+        }
     }
 }
 
