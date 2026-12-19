@@ -90,6 +90,9 @@ progress and cancel of the search (RFC 049; this RFC must work with the model of
 - **Status line** (the existing polite live region; **each move re-creates its paragraph** — the node is keyed by a move counter — because the web view emits an accessibility event when a node appears, and none when the text of an existing node is
   replaced; measured in the follow-up report, Part 3. With a repeated identical text, a re-created node is the only way a second announcement can happen): before any move, the summary of today ("12 matches found / 4 pages"); after a move,
   "Match 3 of 12 — page 5" (ja: "12 件中 3 件目 — ページ 5"). Each move replaces the text, so a screen reader speaks it once per move.
+- **One announcement per action** (added 2026-12-19, after the status events were measured): a new search used to raise up to three announcements in a row (`Searching…`, the summary, the position), which a polite live region queues and reads one after another. Now: `Searching…`
+  is written quietly (in place, never as a new node); the end of a search that **has results** announces nothing itself, because the move to the first match that always follows announces the position; the end of a search **without** results, a too-short query and a failure announce their message; each step announces once.
+  The paragraph exists from the moment the panel opens (empty), so that its first text does not create a node by itself.
 - **At the ends** (§ 9, decision 1): the message becomes "Match 1 of 12 — page 1. Reached the end, continued from the start." (backward: "...the start,
   continued from the end"), spoken the same way, shown for as long as the status stays that way (it is replaced by the next move).
 - **The current match** is drawn with a second class: stronger fill, a **2 px outline in the text colour** and a small marker, so that it is not told apart by
