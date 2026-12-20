@@ -22,7 +22,8 @@ use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
-    HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, LocalFree, SetHandleInformation, WAIT_OBJECT_0,
+    HANDLE_FLAG_INHERIT, INVALID_HANDLE_VALUE, LocalFree, SetHandleInformation, SetLastError,
+    WAIT_OBJECT_0,
 };
 use windows_sys::Win32::Networking::WinSock::{
     AF_INET, INVALID_SOCKET, IPPROTO_TCP, SOCK_STREAM, WSADATA, WSAStartup, closesocket, socket,
@@ -43,7 +44,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     GetFileSizeEx, OPEN_EXISTING, ReadFile, SetFilePointerEx, WriteFile,
 };
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, GlobalAddAtomW, GlobalDeleteAtom, OpenClipboard,
+    CloseClipboard, GetClipboardData, GlobalAddAtomW, GlobalDeleteAtom, OpenClipboard,
 };
 use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows_sys::Win32::System::JobObjects::{
@@ -608,6 +609,28 @@ fn f8c(_: &Ctx) -> Row {
     }
 }
 
+/// What the job's READCLIPBOARD limit covers is reading data, not opening the clipboard (F8b measured the wrong
+/// thing in iterations 1 to 4). The handle of the data is requested and never locked: the content is not read.
+fn f8e(_: &Ctx) -> Row {
+    if unsafe { OpenClipboard(null_mut()) } == 0 {
+        return res_win(last());
+    }
+    unsafe { SetLastError(0) };
+    let h = unsafe {
+        GetClipboardData(13 /* CF_UNICODETEXT */)
+    };
+    let e = last();
+    unsafe { CloseClipboard() };
+    if !h.is_null() || e == 0 {
+        (
+            Res::Allowed,
+            "GetClipboardData answered (a handle or an empty clipboard); content never read".into(),
+        )
+    } else {
+        res_win(e)
+    }
+}
+
 fn f8d(c: &Ctx) -> Row {
     let name = wide(format!("ptv-probe-{}", c.parent_pid));
     let a = unsafe { GlobalAddAtomW(name.as_ptr()) };
@@ -1051,6 +1074,14 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A??A",
         "no prediction: GLOBALATOMS limits access to others' atoms",
         Some(f8d),
+    ),
+    row_why(
+        "F8e",
+        'F',
+        "ask the clipboard for text data, handle only (job read-clipboard limit)",
+        "A?DD",
+        "READCLIPBOARD covers reading data, not opening (F8b); W1 cannot start",
+        Some(f8e),
     ),
     row_why(
         "ST1",

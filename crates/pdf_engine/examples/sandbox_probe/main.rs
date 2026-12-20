@@ -18,25 +18,19 @@
 //!
 //! One file per system: `linux.rs` (S1), `windows.rs`, `macos.rs` (S2); `common.rs` holds what they share.
 
-// Iteration gate (removed before the spike is closed): while the Windows and macOS probes are being tried on CI,
-// they are compiled only when `--features sandbox-os-probe` is given, so `cargo test --workspace` stays green there.
-#[allow(dead_code)]
+#[allow(dead_code)] // each system uses the part of the shared code it needs
 mod common;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(all(target_os = "macos", feature = "sandbox-os-probe"))]
+#[cfg(target_os = "macos")]
 mod macos;
-#[cfg(all(windows, feature = "sandbox-os-probe"))]
+#[cfg(windows)]
 mod windows;
 
-#[cfg(not(any(
-    target_os = "linux",
-    all(target_os = "macos", feature = "sandbox-os-probe"),
-    all(windows, feature = "sandbox-os-probe")
-)))]
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn main() {
     println!(
-        "sandbox_probe: not enabled on this system (RFC 051 spikes: build with --features sandbox-os-probe)"
+        "sandbox_probe: not implemented on this system (RFC 051 spikes cover Linux, Windows, macOS)"
     );
 }
 
@@ -45,12 +39,12 @@ fn main() {
     linux::main();
 }
 
-#[cfg(all(target_os = "macos", feature = "sandbox-os-probe"))]
+#[cfg(target_os = "macos")]
 fn main() {
     macos::main();
 }
 
-#[cfg(all(windows, feature = "sandbox-os-probe"))]
+#[cfg(windows)]
 fn main() {
     windows::main();
 }

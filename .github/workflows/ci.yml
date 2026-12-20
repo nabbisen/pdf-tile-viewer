@@ -168,7 +168,7 @@ jobs:
         continue-on-error: true
         run: |
           status=0
-          cargo run --locked -p pdf_engine --features sandbox-os-probe --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-sandbox-probe" | tee "$RUNNER_TEMP/ptv-sandbox-probe-out.txt" || status=$?
+          cargo run --locked -p pdf_engine --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-sandbox-probe" | tee "$RUNNER_TEMP/ptv-sandbox-probe-out.txt" || status=$?
           {
             echo '```text'
             cat "$RUNNER_TEMP/ptv-sandbox-probe-out.txt"
