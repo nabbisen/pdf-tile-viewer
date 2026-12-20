@@ -393,6 +393,8 @@ static PLATFORM: Platform<Ctx> = Platform {
     expect_of,
     environment,
     lifecycle_row,
+    before: no_facts_before,
+    after: no_facts_after,
 };
 
 /// The expectation letter of a row in the run with index `idx`. **R1n** (extra, not in the default list) is R1

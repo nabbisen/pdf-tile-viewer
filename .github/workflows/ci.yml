@@ -168,7 +168,16 @@ jobs:
         continue-on-error: true
         run: |
           status=0
-          cargo run --locked -p pdf_engine --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-sandbox-probe" | tee "$RUNNER_TEMP/ptv-sandbox-probe-out.txt" || status=$?
+          # RFC 051 spike S2b: outside CI the probe must refuse before it creates anything
+          guard=0
+          GITHUB_ACTIONS=false cargo run --locked -q -p pdf_engine --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-guard-check" > "$RUNNER_TEMP/ptv-guard-out.txt" 2>&1 || guard=$?
+          if [ -e "$RUNNER_TEMP/ptv-guard-check" ]; then created=yes; else created=no; fi
+          {
+            echo "guard check (GITHUB_ACTIONS=false): exit status $guard (expected 2); scratch folder created: $created (expected no)"
+            cat "$RUNNER_TEMP/ptv-guard-out.txt"
+          } | tee "$RUNNER_TEMP/ptv-sandbox-probe-out.txt"
+          if [ "$guard" != 2 ] || [ "$created" != no ]; then status=1; fi
+          cargo run --locked -p pdf_engine --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-sandbox-probe" | tee -a "$RUNNER_TEMP/ptv-sandbox-probe-out.txt" || status=$?
           {
             echo '```text'
             cat "$RUNNER_TEMP/ptv-sandbox-probe-out.txt"

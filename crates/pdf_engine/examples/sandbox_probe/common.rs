@@ -13,6 +13,54 @@ use std::time::{Duration, Instant};
 pub const MARKER_FILE: &str = ".ptv-sandbox-probe-world";
 
 // ----------------------------------------------------------------------------------------------------
+// The CI-only guard (RFC 051 spike S2b, Part A)
+// ----------------------------------------------------------------------------------------------------
+
+/// The Windows and macOS probes attempt forbidden actions (a throw-away registry key, a clipboard-handle request,
+/// ACL changes, an AppContainer profile). They run only on a CI runner, which is a throw-away machine: the decision
+/// is "the environment variable `GITHUB_ACTIONS` is exactly `true`". The Linux probe is not guarded.
+pub fn os_rows_allowed(github_actions: Option<&str>) -> bool {
+    github_actions == Some("true")
+}
+
+/// Called first thing by the Windows and macOS probes: refuses (one line, exit status 2) before anything is created.
+#[allow(dead_code)] // the Linux probe does not call it
+pub fn refuse_unless_ci() {
+    if !os_rows_allowed(std::env::var("GITHUB_ACTIONS").ok().as_deref()) {
+        println!(
+            "sandbox_probe: refusing to run. On Windows and macOS this probe attempts actions that a sandbox should forbid (a throw-away registry key, a clipboard request, ACL changes, an AppContainer profile) and is meant for a throw-away CI runner only (GITHUB_ACTIONS=true). The Linux probe has no such limit."
+        );
+        std::process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::os_rows_allowed;
+
+    #[test]
+    fn only_exactly_true_allows_the_os_rows() {
+        assert!(os_rows_allowed(Some("true")));
+    }
+
+    #[test]
+    fn anything_else_refuses() {
+        for v in [
+            None,
+            Some(""),
+            Some("false"),
+            Some("TRUE"),
+            Some("True"),
+            Some("1"),
+            Some("true "),
+            Some(" true"),
+        ] {
+            assert!(!os_rows_allowed(v), "{v:?} must refuse");
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------
 // Results
 // ----------------------------------------------------------------------------------------------------
 
@@ -142,6 +190,22 @@ pub struct Platform<C: 'static> {
     pub environment: fn() -> Vec<(String, String)>,
     /// (orchestrator exe, world base, run, mode "l1" | "l1c") -> the lifecycle row.
     pub lifecycle_row: fn(&Path, &Path, &str, &str) -> Row,
+    /// Called once before the runs (with the run names): set-up the system needs; returns facts for the header.
+    pub before: fn(&[String]) -> Vec<(String, String)>,
+    /// Called once after the runs, also after a panic in them: undo what `before` did; returns facts to print.
+    pub after: fn() -> Vec<(String, String)>,
+}
+
+/// For the systems that need no set-up.
+#[allow(dead_code)]
+pub fn no_facts_before(_: &[String]) -> Vec<(String, String)> {
+    Vec::new()
+}
+
+/// For the systems that need no clean-up.
+#[allow(dead_code)]
+pub fn no_facts_after() -> Vec<(String, String)> {
+    Vec::new()
 }
 
 // ----------------------------------------------------------------------------------------------------
@@ -293,14 +357,32 @@ pub fn orchestrate<C>(p: &Platform<C>, args: &[String]) -> ! {
     }
     let lifecycle = !flag(args, "--no-lifecycle");
     let mark = flag(args, "--mark");
+    for (k, v) in (p.before)(&runs) {
+        println!("{k}: {v}");
+    }
     let mut all: BTreeMap<String, RunOut> = BTreeMap::new();
-    for run in &runs {
-        let out = run_one(p, &exe, &base, run, &rows, lifecycle, mark);
-        println!("\n== run {run} ==");
-        for i in &out.infos {
-            println!("{i}");
+    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for run in &runs {
+            let out = run_one(p, &exe, &base, run, &rows, lifecycle, mark);
+            println!("\n== run {run} ==");
+            for i in &out.infos {
+                println!("{i}");
+            }
+            all.insert(run.clone(), out);
         }
-        all.insert(run.clone(), out);
+    }));
+    // undo the set-up on every path, a panic in the runs included
+    let facts = (p.after)();
+    if !facts.is_empty() {
+        println!("\n== after the runs ==");
+        for (k, v) in facts {
+            println!("{k}: {v}");
+        }
+    }
+    if ran.is_err() {
+        println!("ANOMALY: the orchestrator panicked while running; the set-up was undone above");
+        let _ = fs::remove_dir_all(&base);
+        std::process::exit(3);
     }
     print_matrix(p, &runs, &all, &rows);
     // remove the world, only if it is still the one this program made

@@ -29,10 +29,12 @@ use windows_sys::Win32::Networking::WinSock::{
     AF_INET, INVALID_SOCKET, IPPROTO_TCP, SOCK_STREAM, WSADATA, WSAStartup, closesocket, socket,
 };
 use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
-use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
+use windows_sys::Win32::Security::Isolation::{
+    CreateAppContainerProfile, DeleteAppContainerProfile, DeriveAppContainerSidFromAppContainerName,
+};
 use windows_sys::Win32::Security::{
     CheckTokenMembership, CreateRestrictedToken, CreateWellKnownSid, DISABLE_MAX_PRIVILEGE,
-    GetLengthSid, GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
+    FreeSid, GetLengthSid, GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
     InitializeSecurityDescriptor, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
     SECURITY_DESCRIPTOR, SID_AND_ATTRIBUTES, SetSecurityDescriptorDacl, SetTokenInformation,
     TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_ELEVATION,
@@ -92,6 +94,9 @@ const FONT_TEXT: &str = "FONT-STAND-IN: created by the probe\n";
 /// The only thing the memory-read row may read from the parent: a value the probe itself wrote.
 static PARENT_MARKER: u64 = 0x5054_565f_4d41_524b;
 const AC_NAME: &str = "ptv-sandbox-probe-s2";
+/// The orchestrator puts the name of the profile it registered here; the roles inherit it (S2b).
+const AC_NAME_ENV: &str = "PTV_PROBE_AC_NAME";
+const HR_ALREADY_EXISTS: i32 = 0x800700B7u32 as i32;
 /// Probe values for the job object (the build RFC owns real ones).
 const JOB_MEMORY_LIMIT: usize = 2 << 30;
 const SYNCHRONIZE: u32 = 0x0010_0000;
@@ -621,7 +626,8 @@ fn f8e(_: &Ctx) -> Row {
     };
     let e = last();
     unsafe { CloseClipboard() };
-    if !h.is_null() || e == 0 {
+    // ERROR_NOT_FOUND (1168): the call was permitted and there was nothing of that format to hand over (S2b: classifier change)
+    if !h.is_null() || e == 0 || e == 1168 {
         (
             Res::Allowed,
             "GetClipboardData answered (a handle or an empty clipboard); content never read".into(),
@@ -1268,6 +1274,8 @@ static PLATFORM: Platform<Ctx> = Platform {
     expect_of,
     environment,
     lifecycle_row,
+    before: profile_before,
+    after: profile_after,
 };
 
 pub fn main() {
@@ -1275,6 +1283,7 @@ pub fn main() {
     if flag(&args, "--exec-noop") {
         std::process::exit(0);
     }
+    refuse_unless_ci();
     match opt(&args, "--role").as_deref() {
         Some("parent") => parent_main(&args),
         Some("child") => child_main(&args),
@@ -1810,9 +1819,10 @@ fn parent_main(args: &[String]) -> ! {
 
     // the AppContainer: SID derived from a name (no profile is created); ACL entries for its folders
     let mut ac_sid: PSID = null_mut();
+    let ac_name = std::env::var(AC_NAME_ENV).unwrap_or_else(|_| AC_NAME.to_string());
     if ac {
         let hr = unsafe {
-            DeriveAppContainerSidFromAppContainerName(wide(AC_NAME).as_ptr(), &mut ac_sid)
+            DeriveAppContainerSidFromAppContainerName(wide(&ac_name).as_ptr(), &mut ac_sid)
         };
         if hr != 0 || ac_sid.is_null() {
             fail(
@@ -1822,7 +1832,8 @@ fn parent_main(args: &[String]) -> ! {
         }
         let s = sid_string(ac_sid).unwrap_or_default();
         notes.push(format!(
-            "AppContainer SID derived from the name {AC_NAME} ({s})"
+            "AppContainer SID derived from the name {ac_name} ({s}); profile registered by the orchestrator: {}",
+            std::env::var(AC_NAME_ENV).is_ok()
         ));
         notes.push(grant(&dir.join("bin"), &s, "RX"));
         notes.push(grant(&dir.join("allowed"), &s, "R"));
@@ -2225,6 +2236,100 @@ fn reg_string(sub: &str, name: &str) -> String {
     }
     let len = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
     String::from_utf16_lossy(&buf[..len])
+}
+
+// ------------------------------------------------------------------------------------------------
+// S2b: the AppContainer profile, registered by the orchestrator for run W1 and deleted at the end
+// ------------------------------------------------------------------------------------------------
+
+/// (profile name, created by this program) while a profile exists.
+static PROFILE: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
+
+fn profile_before(runs: &[String]) -> Vec<(String, String)> {
+    let mut facts = Vec::new();
+    if !runs.iter().any(|r| r == "W1") {
+        facts.push((
+            "AppContainer profile".into(),
+            "not needed (W1 is not among the runs)".into(),
+        ));
+        return facts;
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let name = format!(
+        "ptv-probe-{:x}-{:x}",
+        std::process::id(),
+        nanos & 0xffff_ffff_ffff
+    );
+    let mut sid: PSID = null_mut();
+    let hr = unsafe {
+        CreateAppContainerProfile(
+            wide(&name).as_ptr(),
+            wide(&name).as_ptr(),
+            wide("RFC 051 spike probe, throw-away").as_ptr(),
+            null(),
+            0,
+            &mut sid,
+        )
+    };
+    facts.push((
+        "AppContainer profile: CreateAppContainerProfile(name, no capabilities)".into(),
+        format!("name {name}: HRESULT 0x{:08x}", hr as u32),
+    ));
+    let mut created = hr == 0;
+    if hr == HR_ALREADY_EXISTS {
+        let hr2 =
+            unsafe { DeriveAppContainerSidFromAppContainerName(wide(&name).as_ptr(), &mut sid) };
+        facts.push((
+            "AppContainer profile: it existed, DeriveAppContainerSidFromAppContainerName".into(),
+            format!("HRESULT 0x{:08x}", hr2 as u32),
+        ));
+        created = false;
+    }
+    if sid.is_null() {
+        facts.push((
+            "AppContainer profile created".into(),
+            "no (no SID returned); W1 will derive the SID without a registered profile, as in S2"
+                .into(),
+        ));
+        return facts;
+    }
+    let sid_text = sid_string(sid).unwrap_or_default();
+    unsafe { FreeSid(sid) };
+    facts.push((
+        "AppContainer profile created".into(),
+        format!("{} ; SID {sid_text}", if created { "yes" } else { "no" }),
+    ));
+    *PROFILE.lock().unwrap_or_else(|e| e.into_inner()) = Some((name.clone(), created));
+    // the roles inherit this (set before any thread of this program exists)
+    unsafe { std::env::set_var(AC_NAME_ENV, &name) };
+    facts
+}
+
+fn profile_after() -> Vec<(String, String)> {
+    let mut facts = Vec::new();
+    let state = PROFILE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some((name, created)) = state {
+        if created {
+            let hr = unsafe { DeleteAppContainerProfile(wide(&name).as_ptr()) };
+            facts.push((
+                "AppContainer profile deleted (DeleteAppContainerProfile)".into(),
+                format!(
+                    "{} (HRESULT 0x{:08x}) ; name {name}",
+                    if hr == 0 { "yes" } else { "NO" },
+                    hr as u32
+                ),
+            ));
+        } else {
+            facts.push((
+                "AppContainer profile deleted".into(),
+                format!("not applicable: it was not created by this run ; name {name}"),
+            ));
+        }
+    }
+    facts
 }
 
 fn environment() -> Vec<(String, String)> {

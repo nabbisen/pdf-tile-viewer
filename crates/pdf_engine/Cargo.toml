@@ -15,6 +15,11 @@ png                         = { workspace = true }
 
 futures-channel             = { workspace = true }
 
+# RFC 051 spike S2b: the guard's unit tests live in the probe example; `test = true` makes `cargo test` run them.
+[[example]]
+name = "sandbox_probe"
+test = true
+
 [dev-dependencies]
 futures-executor            = "0.3"
 

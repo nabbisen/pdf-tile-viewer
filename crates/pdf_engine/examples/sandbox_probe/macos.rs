@@ -1114,6 +1114,8 @@ static PLATFORM: Platform<Ctx> = Platform {
     expect_of,
     environment,
     lifecycle_row,
+    before: no_facts_before,
+    after: no_facts_after,
 };
 
 /// The Seatbelt profiles. Every rule is listed with its reason; the allowed directory is the only path rule.
@@ -1169,6 +1171,7 @@ pub fn main() {
     if flag(&args, "--exec-noop") {
         std::process::exit(0);
     }
+    refuse_unless_ci();
     match opt(&args, "--role").as_deref() {
         Some("parent") => parent_main(&args),
         Some("child") => child_main(&args),
