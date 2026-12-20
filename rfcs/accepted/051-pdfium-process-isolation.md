@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.2.0 candidate RFCs
 language: English
 date: 2026-12-20
-status: Proposed — design and spike plan for the owner's decisions (§ 9); no code is built by this RFC
+status: Accepted 2026-12-21 — the four decisions of § 9 accepted as recommended; philosophy refinements in § 9a; design and spike only, no code that ships is built by this RFC
 baseline: PDF Tile Viewer 2.1.1 plus RFC 042, 050 and 049 (unreleased)
 priority: 2.2.0 committed item A4 (design only); the decision to build is for 2.3.0
 depends_on: RFC 016, RFC 036, RFC 049
@@ -112,10 +112,37 @@ Child start time (cold, with the PDFium load); document-open latency against in-
 4. **Two stages are acceptable:** process containment first everywhere (A, B, C), the OS restrictions (D) per platform as the spike proves them, never promised before. Recommended: yes.
 The decision whether to **build** it, and in which stages, comes after the spike, with its numbers.
 
+## 9a. Philosophy review of the four decisions (2026-12-21)
+
+The owner accepted the four decisions as recommended and asked that each be checked against the standing philosophy (clean, safe, secure, robust, sophisticated; nothing that confuses a user; no hasty way; numbers with a real basis). **All four stand.** The check found places where the text of this RFC would have let something unsafe, dishonest or unclean through; each is fixed here and is part of what is accepted.
+
+- **Decision 1 (the spike) — stands; R1 added: the spike is safe by construction.**
+  - (a) Every action of the probe happens **inside its own scratch world**. The canaries are files the probe creates. **Never** a real user file, the real home folder, the real settings, keys or credentials, even "for realism".
+  - (b) The probe's "parent" is the probe's own parent role; actions aimed at the parent (reading its memory, `ptrace`, `/proc/<pid>/…`) are aimed at **that** process only, after checking that it is the probe. **What such an action would have read is never printed, stored or logged**: only ALLOWED or DENIED. (In the control run without restrictions they succeed; their content, which may include environment variables, must not leave the process.)
+  - (c) Network rows use loopback listeners **the probe created**; nothing is ever sent to any other address.
+  - (d) **Nothing that ships changes.** New crates only as dev-dependencies of an example; after the spike `cargo tree` of the shipped app is identical to before; `cargo deny` passes; the only CI change is one informational step with no new action, no new permission and no secret; `crates/app`, `app_services`, `domain` and `packaging` are untouched by the spike.
+- **Decision 2 (the honesty rule) — stands; R2 added: the label must be earned, and the test must be harmless.**
+  - (a) The label comes from **observed refusals**, not from the return codes of the restriction calls (a call that says "applied" while the canary is still readable is the dangerous case, and it must show as unrestricted).
+  - (b) **The self-test is harmless by construction.** This project's first goal is "no network" and the user docs say "files never leave your machine": a connection attempt to any outside address would put a packet on the wire, so the self-test **never touches the real network** (it uses loopback to the parent's own socket, or shows that creating the socket is refused). It reads **no user data** (a harmless file the app itself owns). It **runs no program**: it asks to execute a path that does not exist, and "not permitted" against "not found" tells restricted from unrestricted without anything starting. The spike proves that these harmless forms really tell the two apart (rows ST1–ST4 of S1); if one does not, it is replaced before the build.
+  - (c) **Word discipline.** "Sandbox", "protected" or "secure" appear in any text a person can read (documentation, release notes, Diagnostics, the changelog) **only per platform and only for what that platform's self-test showed**. The 2.1.1 sentence "The app does not sandbox PDFium" stays true until then.
+  - (d) The state is visible where a person looks for it (Diagnostics) and in the documentation per platform; **no dialog and no setting**: the app always runs the strongest restriction its system allows, and there is no switch to weaken it.
+- **Decision 3 ("Stop always works") — stands; R3 added: a kill is safe, and the promise is tested.**
+  - (a) **Invariant:** the child holds nothing that cannot be rebuilt (documents are read-only; settings, cache and history are the parent's). Killing it at any moment loses no user data. S4 tests this: a kill during open, render and search leaves the parent consistent.
+  - (b) The grace exists to avoid **needless** restarts (a restart costs a child start, a reopen and a redraw of what is on screen: measured in S3/S4), so it is not zero; its number comes from measured unit times, with the reasoning beside it.
+  - (c) The promise is **tested, not asserted**: S4 uses a deliberately hanging child and shows that Stop and closing a document return within the grace plus the measured restart time.
+  - (d) The cap on restarts per document (§ 5.6) stands, so a hostile file cannot make a restart loop that looks like a working app.
+- **Decision 4 (two stages) — stands; R4 added: stage 1 is never sold as security, and there is one engine path.**
+  - (a) Stage 1 is described as **stability** ("a damaged PDF no longer freezes or closes the app"), never as security; R2(c) applies to every text.
+  - (b) **One engine path.** After the build the app has exactly one way to run PDFium: the child. **No silent in-process fallback**: two paths forever is not clean, and a silent fallback to the unisolated path is exactly the dishonest case Decision 2 forbids. If the helper cannot start, that is a clear engine error. The in-process engine stays as the code the child runs and as the test harness.
+  - (c) The parent starts the helper **only by an absolute path inside the installation**, never through `PATH`, the working directory, a setting or an environment variable (the rule of RFC 016 § 6 and RFC 036 for the PDFium library); a missing helper is an engine error.
+  - (d) A platform where stage 2 is unproven stays labelled as stage 1 in the documentation, per platform (R2(c)).
+
 ## 10. Acceptance of this phase
 - [ ] The probe matrices exist for Linux, Windows and macOS, each with its pre-registered expectation and the result beside it.
 - [ ] Every row of § 5.5 is marked *proven*, *not available* or *unproven* with the evidence, and Flatpak is *unproven* unless the owner has run it.
 - [ ] The cost table of § 8 exists with real numbers.
+- [ ] The harmless self-test of § 9a R2(b) is shown, on each platform tried, to tell the restricted child from the unrestricted control (rows ST1–ST4).
+- [ ] After the spike nothing that ships has changed: the dependency tree of the app is identical, and the shipped crates are untouched (§ 9a R1(d)).
 - [ ] A recommendation to build (which stages, which helper form) or not, in this RFC, for the owner.
 
 ## 11. Sources (found 2026-12-20; the summaries were read, not every page in full)

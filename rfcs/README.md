@@ -63,7 +63,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
 | 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.3.0 (owner, 2026-12-12; needs RFC 031 and 044) |
 | 049 | [The App Never Looks Stuck: One Engine Request Model](accepted/049-engine-request-model.md) | Accepted 2026-12-19 — 2.2.0 item A3; § 9a refinements; first dev task measures only |
-| 051 | [A Damaged PDF Must Not Take the App Down or Reach Your Files: PDFium in Its Own Restricted Process](proposed/051-pdfium-process-isolation.md) | Proposed 2026-12-20 — 2.2.0 item A4 (design + spike only); decisions § 9 |
+| 051 | [A Damaged PDF Must Not Take the App Down or Reach Your Files: PDFium in Its Own Restricted Process](accepted/051-pdfium-process-isolation.md) | Accepted 2026-12-21 — 2.2.0 item A4 (design + spike only); § 9a refinements; build decision after the spike |
 
 ---
 
@@ -101,7 +101,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 049 | [RFC 049 task 3: the same questions at the rate of real input (scroll, held F3/Enter, results, awaits)](handoffs/release-2.2.0/049-measure-3.md) |
 | 049, 007 | [RFC 049 task 4: a scroll event is not a layout change (experiment, then the fix)](handoffs/release-2.2.0/049-scroll-generation.md) |
 | 049, 007 | [RFC 049 task 5: commit the scroll-generation fix (a scroll is not a layout change)](handoffs/release-2.2.0/049-scroll-generation-commit.md) |
-| 051 | [RFC 051 spike S1: what can a Linux child be denied? (probe, no PDFium; starts only after the owner approves the spike)](handoffs/release-2.2.0/051-spike-s1-linux.md) |
+| 051 | [RFC 051 spike S1: what can a Linux child be denied? (probe, no PDFium; spike approved 2026-12-21)](handoffs/release-2.2.0/051-spike-s1-linux.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
