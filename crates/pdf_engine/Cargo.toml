@@ -17,3 +17,7 @@ futures-channel             = { workspace = true }
 
 [dev-dependencies]
 futures-executor            = "0.3"
+
+# RFC 051 spike S1: the Linux probe (examples/sandbox_probe.rs) calls the kernel through libc; nothing that ships uses it.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+libc                        = "0.2"

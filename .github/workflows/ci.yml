@@ -109,6 +109,12 @@ jobs:
           PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
         run: cargo test -p pdf_engine --test smoke --test oracle
 
+      # RFC 051 spike S1 (informational, never fails the job): what a child process can be denied on this runner.
+      # The probe works only inside a scratch folder it creates and removes; it sends nothing outside loopback.
+      - name: Sandbox probe (informational; RFC 051 spike S1)
+        continue-on-error: true
+        run: cargo run --locked -p pdf_engine --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-sandbox-probe"
+
   # macOS and Windows used to compile for the first time at tag time (RFC 036 G-06).
   # macOS Intel is covered by the release matrix only.
   cross-platform:
