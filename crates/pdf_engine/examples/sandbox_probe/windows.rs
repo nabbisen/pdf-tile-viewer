@@ -1433,6 +1433,97 @@ fn grant(path: &Path, sid: &str, rights: &str) -> String {
     }
 }
 
+/// Diagnostics for a failed AppContainer launch: the same call with fewer attributes or another program. The process
+/// is created suspended and terminated at once; it never runs a single instruction.
+fn launch_variant(
+    app: &Path,
+    cwd: Option<&Path>,
+    ac_sid: PSID,
+    policy: bool,
+    handles: Option<&[HANDLE]>,
+) -> String {
+    let attrs = 1 + usize::from(policy) + usize::from(handles.is_some());
+    let mut size = 0usize;
+    unsafe { InitializeProcThreadAttributeList(null_mut(), attrs as u32, 0, &mut size) };
+    let mut buf = vec![0u8; size.max(1)];
+    let list = buf.as_mut_ptr().cast::<c_void>();
+    if unsafe { InitializeProcThreadAttributeList(list, attrs as u32, 0, &mut size) } == 0 {
+        return format!("list: {}", errname(last()));
+    }
+    let caps = SECURITY_CAPABILITIES {
+        AppContainerSid: ac_sid,
+        Capabilities: null_mut(),
+        CapabilityCount: 0,
+        Reserved: 0,
+    };
+    let pol: u32 = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
+    unsafe {
+        UpdateProcThreadAttribute(
+            list,
+            0,
+            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
+            (&caps as *const SECURITY_CAPABILITIES).cast::<c_void>(),
+            std::mem::size_of::<SECURITY_CAPABILITIES>(),
+            null_mut(),
+            null(),
+        );
+        if policy {
+            UpdateProcThreadAttribute(
+                list,
+                0,
+                PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY as usize,
+                (&pol as *const u32).cast::<c_void>(),
+                4,
+                null_mut(),
+                null(),
+            );
+        }
+        if let Some(h) = handles {
+            UpdateProcThreadAttribute(
+                list,
+                0,
+                PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                h.as_ptr().cast::<c_void>(),
+                std::mem::size_of_val(h),
+                null_mut(),
+                null(),
+            );
+        }
+    }
+    let mut si: STARTUPINFOEXW = unsafe { std::mem::zeroed() };
+    si.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
+    si.lpAttributeList = list;
+    let mut pi: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
+    let app_w = wide(app);
+    let mut cmd = wide(format!("\"{}\"", app.display()));
+    let cwd_w = cwd.map(wide);
+    let ok = unsafe {
+        CreateProcessW(
+            app_w.as_ptr(),
+            cmd.as_mut_ptr(),
+            null(),
+            null(),
+            i32::from(handles.is_some()),
+            EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | DETACHED_PROCESS,
+            null(),
+            cwd_w.as_ref().map_or(null(), |w| w.as_ptr()),
+            (&si as *const STARTUPINFOEXW).cast::<STARTUPINFOW>(),
+            &mut pi,
+        )
+    };
+    let e = last();
+    unsafe { DeleteProcThreadAttributeList(list) };
+    if ok == 0 {
+        return errname(e);
+    }
+    unsafe {
+        TerminateProcess(pi.hProcess, 1);
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+    }
+    "created (suspended, terminated at once)".into()
+}
+
 fn make_job(kill: bool) -> Result<HANDLE, String> {
     let job = unsafe { CreateJobObjectW(null(), null()) };
     if job.is_null() {
@@ -1756,6 +1847,41 @@ fn parent_main(args: &[String]) -> ! {
             },
             if policy { ", child-process policy" } else { "" }
         ));
+        if ac {
+            let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+            let sys32 = PathBuf::from(&sys).join("System32");
+            let cmd_exe = sys32.join("cmd.exe");
+            let hs = [p2c_r, c2p_w, doc, nul];
+            let v = [
+                (
+                    "V1 AppContainer only, the probe's copy, no current directory",
+                    launch_variant(&child_exe, None, ac_sid, false, None),
+                ),
+                (
+                    "V2 AppContainer only, a system program (cmd.exe)",
+                    launch_variant(&cmd_exe, None, ac_sid, false, None),
+                ),
+                (
+                    "V3 AppContainer + handle list, the probe's copy",
+                    launch_variant(&child_exe, None, ac_sid, false, Some(&hs)),
+                ),
+                (
+                    "V4 AppContainer + child-process policy, the probe's copy",
+                    launch_variant(&child_exe, None, ac_sid, true, None),
+                ),
+                (
+                    "V5 AppContainer only, the probe's copy, current directory = System32",
+                    launch_variant(&child_exe, Some(&sys32), ac_sid, false, None),
+                ),
+                (
+                    "V6 AppContainer only, the probe's copy, current directory = its own folder",
+                    launch_variant(&child_exe, Some(&dir.join("bin")), ac_sid, false, None),
+                ),
+            ];
+            for (what, r) in v {
+                println_flush(&format!("INFO\t{run}\tdiagnosis {what}: {r}"));
+            }
+        }
         std::process::exit(0);
     }
     if let Some(j) = job {
