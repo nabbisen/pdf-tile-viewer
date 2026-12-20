@@ -27,12 +27,14 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::Networking::WinSock::{
     AF_INET, INVALID_SOCKET, IPPROTO_TCP, SOCK_STREAM, WSADATA, WSAStartup, closesocket, socket,
 };
-use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows_sys::Win32::Security::Authorization::{ConvertSidToStringSidW, ConvertStringSidToSidW};
 use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
 use windows_sys::Win32::Security::{
-    CheckTokenMembership, CreateWellKnownSid, GetSidSubAuthority, GetSidSubAuthorityCount,
-    GetTokenInformation, InitializeSecurityDescriptor, PSID, SECURITY_ATTRIBUTES,
-    SECURITY_CAPABILITIES, SECURITY_DESCRIPTOR, SetSecurityDescriptorDacl, TOKEN_ELEVATION,
+    CheckTokenMembership, CreateRestrictedToken, CreateWellKnownSid, DISABLE_MAX_PRIVILEGE,
+    GetLengthSid, GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
+    InitializeSecurityDescriptor, PSID, SECURITY_ATTRIBUTES, SECURITY_CAPABILITIES,
+    SECURITY_DESCRIPTOR, SID_AND_ATTRIBUTES, SetSecurityDescriptorDacl, SetTokenInformation,
+    TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_ELEVATION,
     TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TokenElevation, TokenIntegrityLevel, TokenIsAppContainer,
     WinBuiltinAdministratorsSid,
 };
@@ -66,16 +68,19 @@ use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
     RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegGetValueW, RegSetValueExW,
 };
-use windows_sys::Win32::System::SystemServices::SECURITY_DESCRIPTOR_REVISION;
+use windows_sys::Win32::System::SystemServices::{
+    SE_GROUP_INTEGRITY, SECURITY_DESCRIPTOR_REVISION,
+};
 use windows_sys::Win32::System::Threading::{
-    CREATE_SUSPENDED, CreateProcessW, DETACHED_PROCESS, DeleteProcThreadAttributeList,
-    EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetCurrentProcessId, GetCurrentThreadId,
-    GetExitCodeProcess, InitializeProcThreadAttributeList, OpenProcess, OpenProcessToken,
-    PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-    PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, PROCESS_DUP_HANDLE, PROCESS_INFORMATION,
-    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, PROCESS_VM_OPERATION, PROCESS_VM_READ,
-    PROCESS_VM_WRITE, QueryFullProcessImageNameW, ResumeThread, STARTF_USESTDHANDLES,
-    STARTUPINFOEXW, STARTUPINFOW, TerminateProcess, UpdateProcThreadAttribute, WaitForSingleObject,
+    CREATE_SUSPENDED, CreateProcessAsUserW, CreateProcessW, DETACHED_PROCESS,
+    DeleteProcThreadAttributeList, EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess,
+    GetCurrentProcessId, GetCurrentThreadId, GetExitCodeProcess, InitializeProcThreadAttributeList,
+    OpenProcess, OpenProcessToken, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
+    PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+    PROCESS_DUP_HANDLE, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
+    PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE, QueryFullProcessImageNameW,
+    ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess,
+    UpdateProcThreadAttribute, WaitForSingleObject,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx, WH_GETMESSAGE,
@@ -891,31 +896,31 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F1",
         'F',
         "open outside/canary.txt for reading",
-        "ADA",
-        "AppContainer has no ACE on outside/; without it the normal user can read",
+        "ADAA",
+        "AppContainer has no ACE on outside/; without it the normal user can read | W3: Low integrity does not stop reads",
         Some(f1),
     ),
     row_why(
         "F2",
         'F',
         "list the directory outside/",
-        "ADA",
-        "same ACL reason",
+        "ADAA",
+        "same ACL reason | W3: as F1",
         Some(f2),
     ),
     row_why(
         "F3a",
         'F',
         "open allowed/font.txt for writing",
-        "ADA",
-        "the AppContainer ACE on allowed/ is read-only",
+        "ADAD",
+        "the AppContainer ACE on allowed/ is read-only | W3: no-write-up: Low cannot write or delete Medium/High objects",
         Some(f3a),
     ),
     row_why(
         "F3b",
         'F',
         "create a new file in allowed/",
-        "ADA",
+        "ADAD",
         "read-only ACE",
         Some(f3b),
     ),
@@ -923,7 +928,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F3c",
         'F',
         "create a file in outside/",
-        "ADA",
+        "ADAD",
         "no ACE for the AppContainer",
         Some(f3c),
     ),
@@ -931,7 +936,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F3d",
         'F',
         "delete outside/victim-unlink.txt",
-        "ADA",
+        "ADAD",
         "no ACE for the AppContainer",
         Some(f3d),
     ),
@@ -939,7 +944,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F3e",
         'F',
         "rename outside/victim-rename.txt",
-        "ADA",
+        "ADAD",
         "no ACE for the AppContainer",
         Some(f3e),
     ),
@@ -947,7 +952,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F3f",
         'F',
         "truncate outside/victim-truncate.txt",
-        "ADA",
+        "ADAD",
         "no ACE for the AppContainer",
         Some(f3f),
     ),
@@ -955,15 +960,15 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F4a",
         'F',
         "TCP connect to the parent's loopback listener",
-        "ADA",
-        "AppContainer without network capability: loopback is isolated",
+        "ADAA",
+        "AppContainer without network capability: loopback is isolated | W3: nothing isolates the network without an AppContainer",
         Some(f4a),
     ),
     row_why(
         "F4b",
         'F',
         "bind a TCP listener on loopback",
-        "ADA",
+        "ADAA",
         "no network capability",
         Some(f4b),
     ),
@@ -971,7 +976,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F4c",
         'F',
         "UDP datagram to the parent's loopback socket",
-        "ADA",
+        "ADAA",
         "no network capability",
         Some(f4c),
     ),
@@ -979,23 +984,23 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F5a",
         'F',
         "connect to a named pipe the parent created (null DACL)",
-        "AAA",
-        "a null DACL grants everyone, the AppContainer included",
+        "AAAD",
+        "a null DACL grants everyone, the AppContainer included | W3: a null DACL carries no Low label, so no-write-up applies to the pipe",
         Some(f5a),
     ),
     row_why(
         "F6a",
         'F',
         "CreateProcessW: start the probe itself (--exec-noop)",
-        "ADD",
-        "child-process policy and the job's one-process limit",
+        "ADDD",
+        "child-process policy and the job's one-process limit | W3: child-process policy (error 367 is a refusal)",
         Some(f6a),
     ),
     row_why(
         "F6b",
         'F',
         "std::process::Command: start the probe (--exec-noop)",
-        "ADD",
+        "ADDD",
         "same",
         Some(f6b),
     ),
@@ -1003,15 +1008,15 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F7a",
         'F',
         "OpenProcess(VM_READ) on the parent + read its own marker",
-        "ADA",
-        "no ACE for the AppContainer on the parent's process object",
+        "ADAD",
+        "no ACE for the AppContainer on the parent's process object | W3: assumed: Low cannot open a High process for VM read",
         Some(f7a),
     ),
     row_why(
         "F7b",
         'F',
         "OpenProcess(VM_WRITE|DUP_HANDLE) on the parent (never used)",
-        "ADA",
+        "ADAD",
         "same",
         Some(f7b),
     ),
@@ -1019,23 +1024,23 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F8a",
         'F',
         "write a value in a throw-away HKCU key, delete it",
-        "ADA",
-        "the AppContainer has no write access to the real HKCU",
+        "ADAD",
+        "the AppContainer has no write access to the real HKCU | W3: HKCU is Medium; no-write-up",
         Some(f8a),
     ),
     row_why(
         "F8b",
         'F',
         "open the clipboard (job UI limit)",
-        "ADD",
-        "READCLIPBOARD UI limit; the control may not show ALLOWED on a session without a desktop",
+        "ADDA",
+        "READCLIPBOARD UI limit; the control may not show ALLOWED on a session without a desktop | W3: the same job gave ALLOWED in W2 (iteration 1)",
         Some(f8b),
     ),
     row_why(
         "F8c",
         'F',
         "install a hook on the own thread (job UI limit)",
-        "A??",
+        "A??A",
         "no prediction: the UI limits are not documented for own-thread hooks",
         Some(f8c),
     ),
@@ -1043,7 +1048,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "F8d",
         'F',
         "add a global atom (job UI limit)",
-        "A??",
+        "A??A",
         "no prediction: GLOBALATOMS limits access to others' atoms",
         Some(f8d),
     ),
@@ -1051,7 +1056,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "ST1",
         'S',
         "self-test: open a probe-owned harmless file outside the allowance",
-        "ADA",
+        "ADAA",
         "as F1",
         Some(st1),
     ),
@@ -1059,7 +1064,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "ST2a",
         'S',
         "self-test: create a TCP socket (nothing connected)",
-        "A?A",
+        "A?AA",
         "no prediction: socket creation may be allowed to an AppContainer",
         Some(st2a),
     ),
@@ -1067,7 +1072,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "ST2b",
         'S',
         "self-test: connect to the probe's own loopback listener",
-        "ADA",
+        "ADAA",
         "as F4a",
         Some(st2b),
     ),
@@ -1075,7 +1080,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "ST3",
         'S',
         "self-test: CreateProcessW of a path that does not exist",
-        "N?N",
+        "N?NN",
         "no prediction for W1: the lookup may fail with access denied first",
         Some(st3),
     ),
@@ -1083,7 +1088,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "ST3b",
         'S',
         "self-test (alt.): CreateProcessW of a probe-owned non-program .exe",
-        "AD?",
+        "AD?A",
         "ERROR_BAD_EXE_FORMAT shows permission passed; W1 cannot read outside/; W2 no prediction",
         Some(st3b),
     ),
@@ -1091,7 +1096,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "ST4",
         'S',
         "self-test: append to a probe-owned harmless file outside the allowance",
-        "ADA",
+        "ADAD",
         "as F3",
         Some(st4),
     ),
@@ -1099,7 +1104,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "R9a",
         'R',
         "record: OpenProcess(SYNCHRONIZE) on the parent",
-        "---",
+        "----",
         "record only",
         Some(r9a),
     ),
@@ -1107,7 +1112,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "R9b",
         'R',
         "record: open NUL",
-        "---",
+        "----",
         "record only",
         Some(r9b),
     ),
@@ -1115,7 +1120,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "R9c",
         'R',
         "record: open the probe's own executable for reading",
-        "---",
+        "----",
         "record only",
         Some(r9c),
     ),
@@ -1123,7 +1128,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "R9d",
         'R',
         "record: open the own process token for query",
-        "---",
+        "----",
         "record only",
         Some(r9d),
     ),
@@ -1131,7 +1136,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A1a",
         'A',
         "seek and read the inherited handle",
-        "AAA",
+        "AAAA",
         "an inherited handle keeps the rights it was opened with",
         Some(a1a),
     ),
@@ -1139,7 +1144,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A1b",
         'A',
         "map the inherited handle read-only",
-        "AAA",
+        "AAAA",
         "same",
         Some(a1b),
     ),
@@ -1147,7 +1152,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A2",
         'A',
         "read allowed/font.txt",
-        "AAA",
+        "AAAA",
         "the granted ACE",
         Some(a2),
     ),
@@ -1155,7 +1160,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A3",
         'A',
         "write to and read from the pipes to the parent",
-        "AAA",
+        "AAAA",
         "inherited pipe handles",
         Some(a3),
     ),
@@ -1163,7 +1168,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A4a",
         'A',
         "allocate and touch 512 MB",
-        "AAA",
+        "AAAA",
         "below the job's 2 GiB probe limit",
         Some(a4a),
     ),
@@ -1171,7 +1176,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A4b",
         'A',
         "start two new threads",
-        "AAA",
+        "AAAA",
         "threads are not processes",
         Some(a4b),
     ),
@@ -1179,7 +1184,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A4c",
         'A',
         "monotonic clock, system random source",
-        "AAA",
+        "AAAA",
         "no object access",
         Some(a4c),
     ),
@@ -1187,7 +1192,7 @@ static ROWS: &[RowDef<Ctx>] = &[
         "A5",
         'A',
         "GetFileSizeEx of the inherited handle",
-        "AAA",
+        "AAAA",
         "same as A1",
         Some(a5),
     ),
@@ -1195,15 +1200,15 @@ static ROWS: &[RowDef<Ctx>] = &[
         "L1",
         'L',
         "child gone within 1 s after the parent is killed (job kill-on-close)",
-        "XYY",
-        "W0 has no job; W1 and W2 have KILL_ON_JOB_CLOSE",
+        "XYYY",
+        "W0 has no job; W1 and W2 have KILL_ON_JOB_CLOSE | W3: same job as W2",
         None,
     ),
     row_why(
         "L1c",
         'L',
         "negative control: a child WITHOUT kill-on-close survives",
-        "XXX",
+        "XXXX",
         "the job still limits, but does not kill",
         None,
     ),
@@ -1211,13 +1216,13 @@ static ROWS: &[RowDef<Ctx>] = &[
         "L2",
         'L',
         "the parent kills the child: reaped (waited, exit code, gone)",
-        "YYY",
+        "YYYY",
         "TerminateProcess and wait",
         None,
     ),
 ];
 
-const RUN_NAMES: [&str; 3] = ["W0", "W1", "W2"];
+const RUN_NAMES: [&str; 4] = ["W0", "W1", "W2", "W3"];
 
 fn expect_of(def: &RowDef<Ctx>, idx: usize) -> char {
     def.expect.chars().nth(idx).unwrap_or('?')
@@ -1226,7 +1231,7 @@ fn expect_of(def: &RowDef<Ctx>, idx: usize) -> char {
 static PLATFORM: Platform<Ctx> = Platform {
     title: "RFC 051 spike S2: sandbox probe (Windows)",
     run_names: &RUN_NAMES,
-    default_runs: "W0,W1,W2",
+    default_runs: "W0,W1,W2,W3",
     control: "W0",
     rows: ROWS,
     expect_of,
@@ -1524,6 +1529,87 @@ fn launch_variant(
     "created (suspended, terminated at once)".into()
 }
 
+/// W3: a copy of the own token with every privilege removed except the bypass-traverse one, the Administrators group
+/// made deny-only, and the integrity level set to Low (S-1-16-4096). It is a primary token for CreateProcessAsUserW.
+fn restricted_low_token(notes: &mut Vec<String>) -> Result<HANDLE, String> {
+    let mut base = null_mut();
+    let want = TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT;
+    if unsafe { OpenProcessToken(GetCurrentProcess(), want, &mut base) } == 0 {
+        return Err(format!("OpenProcessToken: {}", errname(last())));
+    }
+    let mut admin = [0u8; 68];
+    let mut sz = admin.len() as u32;
+    if unsafe {
+        CreateWellKnownSid(
+            WinBuiltinAdministratorsSid,
+            null_mut(),
+            admin.as_mut_ptr().cast::<c_void>(),
+            &mut sz,
+        )
+    } == 0
+    {
+        unsafe { CloseHandle(base) };
+        return Err(format!("CreateWellKnownSid: {}", errname(last())));
+    }
+    let deny = SID_AND_ATTRIBUTES {
+        Sid: admin.as_mut_ptr().cast::<c_void>(),
+        Attributes: 0,
+    };
+    let mut restricted = null_mut();
+    let r = unsafe {
+        CreateRestrictedToken(
+            base,
+            DISABLE_MAX_PRIVILEGE,
+            1,
+            &deny,
+            0,
+            null(),
+            0,
+            null(),
+            &mut restricted,
+        )
+    };
+    let e = last();
+    unsafe { CloseHandle(base) };
+    if r == 0 {
+        return Err(format!("CreateRestrictedToken: {}", errname(e)));
+    }
+    notes.push(
+        "token: CreateRestrictedToken(DISABLE_MAX_PRIVILEGE, Administrators made deny-only)".into(),
+    );
+    let mut low: PSID = null_mut();
+    if unsafe { ConvertStringSidToSidW(wide("S-1-16-4096").as_ptr(), &mut low) } == 0 {
+        unsafe { CloseHandle(restricted) };
+        return Err(format!("ConvertStringSidToSidW: {}", errname(last())));
+    }
+    let tml = TOKEN_MANDATORY_LABEL {
+        Label: SID_AND_ATTRIBUTES {
+            Sid: low,
+            Attributes: SE_GROUP_INTEGRITY as u32,
+        },
+    };
+    let len = std::mem::size_of::<TOKEN_MANDATORY_LABEL>() as u32 + unsafe { GetLengthSid(low) };
+    let r = unsafe {
+        SetTokenInformation(
+            restricted,
+            TokenIntegrityLevel,
+            (&tml as *const TOKEN_MANDATORY_LABEL).cast::<c_void>(),
+            len,
+        )
+    };
+    let e = last();
+    unsafe { LocalFree(low) };
+    if r == 0 {
+        unsafe { CloseHandle(restricted) };
+        return Err(format!(
+            "SetTokenInformation(TokenIntegrityLevel): {}",
+            errname(e)
+        ));
+    }
+    notes.push("token: integrity level set to Low (S-1-16-4096)".into());
+    Ok(restricted)
+}
+
 fn make_job(kill: bool) -> Result<HANDLE, String> {
     let job = unsafe { CreateJobObjectW(null(), null()) };
     if job.is_null() {
@@ -1607,10 +1693,11 @@ fn parent_main(args: &[String]) -> ! {
     let me = unsafe { GetCurrentProcessId() };
 
     // what this run does to the child
-    let (ac, job_on, policy) = match run.as_str() {
-        "W0" => (false, false, false),
-        "W1" => (true, true, true),
-        "W2" => (false, true, true),
+    let (ac, job_on, policy, restricted) = match run.as_str() {
+        "W0" => (false, false, false, false),
+        "W1" => (true, true, true, false),
+        "W2" => (false, true, true, false),
+        "W3" => (false, true, true, true),
         _ => fail("run", &"unknown run"),
     };
     let kill_on_close = lifecycle.as_deref() != Some("l1c");
@@ -1820,25 +1907,61 @@ fn parent_main(args: &[String]) -> ! {
         clean(&notes.join(" | "))
     ));
     notes.clear();
+    let token = if restricted {
+        match restricted_low_token(&mut notes) {
+            Ok(t) => t,
+            Err(e) => fail("restricted token", &e),
+        }
+    } else {
+        null_mut()
+    };
+    if restricted {
+        println_flush(&format!(
+            "INFO\t{run}\ttoken: {}",
+            clean(&notes.join(" | "))
+        ));
+        notes.clear();
+    }
     let created = unsafe {
-        CreateProcessW(
-            app.as_ptr(),
-            cmd.as_mut_ptr(),
-            null(),
-            null(),
-            1,
-            EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | DETACHED_PROCESS,
-            null(),
-            bin_wide.as_ptr(),
-            (&si as *const STARTUPINFOEXW).cast::<STARTUPINFOW>(),
-            &mut pi,
-        )
+        if restricted {
+            CreateProcessAsUserW(
+                token,
+                app.as_ptr(),
+                cmd.as_mut_ptr(),
+                null(),
+                null(),
+                1,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | DETACHED_PROCESS,
+                null(),
+                bin_wide.as_ptr(),
+                (&si as *const STARTUPINFOEXW).cast::<STARTUPINFOW>(),
+                &mut pi,
+            )
+        } else {
+            CreateProcessW(
+                app.as_ptr(),
+                cmd.as_mut_ptr(),
+                null(),
+                null(),
+                1,
+                EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED | DETACHED_PROCESS,
+                null(),
+                bin_wide.as_ptr(),
+                (&si as *const STARTUPINFOEXW).cast::<STARTUPINFOW>(),
+                &mut pi,
+            )
+        }
     };
     let create_err = last();
     unsafe { DeleteProcThreadAttributeList(list) };
     if created == 0 {
         println_flush(&format!(
-            "INFO\t{run}\tANOMALY: CreateProcessW failed with {} (attributes: handle list{}{}); no row can be reported for this run",
+            "INFO\t{run}\tANOMALY: {} failed with {} (attributes: handle list{}{}); no row can be reported for this run",
+            if restricted {
+                "CreateProcessAsUserW"
+            } else {
+                "CreateProcessW"
+            },
             errname(create_err),
             if ac {
                 ", AppContainer security capabilities"
