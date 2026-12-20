@@ -103,6 +103,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 049, 007 | [RFC 049 task 5: commit the scroll-generation fix (a scroll is not a layout change)](handoffs/release-2.2.0/049-scroll-generation-commit.md) |
 | 051 | [RFC 051 spike S1: what can a Linux child be denied? (probe, no PDFium; spike approved 2026-12-21)](handoffs/release-2.2.0/051-spike-s1-linux.md) |
 | 051 | [RFC 051 spike S2: what can a Windows or a macOS child be denied? (probe on CI, no PDFium)](handoffs/release-2.2.0/051-spike-s2-windows-macos.md) |
+| 051 | [RFC 051 spike S2b: does an AppContainer start with a registered profile? (Windows, CI only) + the CI-only guard](handoffs/release-2.2.0/051-spike-s2b-appcontainer.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |

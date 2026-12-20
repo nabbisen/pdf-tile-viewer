@@ -1,0 +1,22 @@
+# RFC 051 — spike S2b: does an AppContainer start with a registered profile? (Windows, CI only) + the CI-only guard
+
+Governing: `rfcs/accepted/051-pdfium-process-isolation.md` (§ 9a, § 12), the S2 report `.git-exclude/review-request/051-spike-s2/README.md` and my review `.git-exclude/reviewed/051-spike-s2-review-2026-12-21.md` (the R1 clarification is there). **Small and bounded: at most 3 CI iterations.** Same rules as S1/S2 (scratch in `.git-exclude/tmp/051s2b/` removed at the end; `export TMPDIR=...` first; no `/tmp`; main only; no install; no tag or release action; do not touch `release.yml`, `msix-store.yml`, `prepare-release.yml`; no runner security setting touched or bypassed; abort on anomaly).
+
+## Part A — the CI-only guard (do first; this is a safety fix)
+The Windows and macOS probes run forbidden-action rows. They must refuse to run on a real machine. In the directory example: on Windows and macOS, **unless the environment variable `GITHUB_ACTIONS` is exactly `true`**, print one clear line (what the probe does, why it refuses, that the Linux probe has no such limit) and exit with a non-zero status **before creating anything**. Put the decision in a small pure function (`fn os_rows_allowed(github_actions: Option<&str>) -> bool`) in `common.rs` and unit-test it (`Some("true")` yes; `None`, `Some("")`, `Some("false")`, `Some("TRUE")`, `Some("1")` no); the tests must run in `cargo test --workspace` (add `test = true` to the example's `[[example]]` entry only if needed, and say so). Show the test failing once (mutation) as before. The CI steps already run with `GITHUB_ACTIONS=true`, so nothing changes there; the Linux probe is **not** guarded.
+
+## Part B — the registered AppContainer profile (Windows only; R1 clarification applies)
+Hypothesis to test (the only one S2 named and did not run): the launch fails with `ERROR_FILE_NOT_FOUND` because the container's profile is not registered. Procedure:
+1. Create the profile with `CreateAppContainerProfile` (name `ptv-probe-` plus the run's random token, **no capabilities**; if it already exists, `DeriveAppContainerSidFromAppContainerName`). Report the HRESULT of each call.
+2. Re-run **W1** unchanged (same job, same policy, same ACL grants, same rows, **expectation letters as registered; do not change them**).
+3. **Delete the profile** (`DeleteAppContainerProfile`) on every exit path of the orchestrator, including a failed run (best effort, and report whether it succeeded); also print the container SID so a leftover could be recognised. Nothing else in the registry or the profile folder is touched.
+4. If W1 still fails with the same error: say so, record the exact call and error, and stop (do not try ever more variants). If it fails differently, the new error is the next lead; one more iteration is allowed for it.
+5. If W1 starts, all rows run; report each row's expected and actual as before. In particular: **ST1, ST2a, ST2b, ST3, ST3b, ST4: which of them tell W1 from W0/W2/W3 and from each other** (S2 could not say), loopback (an AppContainer's own loopback rule), the named pipe, the handed handle (A1), the allowed folder with the ACL grant (A2), lifecycle L1/L1c/L2.
+6. Also: F8e's control is "nothing in the clipboard" (`ERROR_NOT_FOUND`, which is the **permitted** answer). Classify it as ALLOWED for that row (the call was permitted; there was nothing to read); the expectation letters stay; say in the report that this is a classifier change and re-show the old W2/W3 results with it.
+Record the environment fact "profile created: yes/no, SID, deleted: yes/no" in the matrix header.
+
+## Safety
+Everything else as in the S2 handoff (scratch only; no real user data; nothing printed from the parent; loopback only; nothing that ships changes: `cargo tree -p app -e normal --locked` before and after identical, shipped crates untouched, no new dependency, no new action/permission/secret). The profile is created and deleted by the probe on a throw-away runner and holds nothing.
+
+## Report
+`.git-exclude/review-request/051-spike-s2b/README.md`: the guard (code location, the test, the mutation); the profile call results (HRESULTs); the W1 matrix (or the stop point and error); the discrimination table for the self-test forms; the F8e re-classification; the iteration count and CI run ids; the cargo-tree comparison; the closing state. **No recommendation and no conclusion about the design.** End with one line: what you could not test and why.
