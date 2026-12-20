@@ -160,6 +160,22 @@ jobs:
           PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
         run: cargo test -p pdf_engine --test smoke --test oracle
 
+      # RFC 051 spike S2 (informational, never fails the job): what a child process can be denied on this system.
+      # The probe works only inside a scratch folder it creates and removes below RUNNER_TEMP; loopback only.
+      # The matrix goes to the log and to the job summary.
+      - name: Sandbox probe (informational; RFC 051 spike S2)
+        shell: bash
+        continue-on-error: true
+        run: |
+          status=0
+          cargo run --locked -p pdf_engine --features sandbox-os-probe --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-sandbox-probe" | tee "$RUNNER_TEMP/ptv-sandbox-probe-out.txt" || status=$?
+          {
+            echo '```text'
+            cat "$RUNNER_TEMP/ptv-sandbox-probe-out.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
   # Release tooling: shell lint, version consistency, and the self-tests of every
   # ci/*.sh guard (RFC 036 § 5.1, 5.2, 5.4a, 5.7).
   release-tooling:

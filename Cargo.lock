@@ -3114,6 +3114,7 @@ dependencies = [
  "libc",
  "pdfium-render",
  "png 0.18.1",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

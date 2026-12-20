@@ -21,3 +21,30 @@ futures-executor            = "0.3"
 # RFC 051 spike S1: the Linux probe (examples/sandbox_probe.rs) calls the kernel through libc; nothing that ships uses it.
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 libc                        = "0.2"
+
+# RFC 051 spike S2: the Windows probe (examples/sandbox_probe/windows.rs) calls the system through windows-sys, at a
+# version already in Cargo.lock. Dev-dependency of the example only; nothing that ships uses it.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Pipes",
+    "Win32_System_Registry",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# Temporary iteration gate for the S2 probes (removed before the spike is closed).
+[features]
+sandbox-os-probe = []
