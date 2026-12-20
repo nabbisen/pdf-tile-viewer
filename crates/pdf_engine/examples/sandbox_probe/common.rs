@@ -381,7 +381,15 @@ fn print_matrix<C>(
                     }
                     s
                 }
-                None => "(no row)".to_string(),
+                None => {
+                    if r == p.control && exp == 'A' && def.group != 'L' {
+                        control.push(format!(
+                            "{}: no row was reported (the run did not get that far)",
+                            def.id
+                        ));
+                    }
+                    "(no row)".to_string()
+                }
             };
             line.push_str(&format!(" {:<13}", cell));
         }

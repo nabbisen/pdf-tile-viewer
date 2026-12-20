@@ -57,7 +57,7 @@ struct Kevent {
 unsafe extern "C" {
     fn dup2(a: c_int, b: c_int) -> c_int;
     fn close(fd: c_int) -> c_int;
-    fn fcntl(fd: c_int, cmd: c_int, arg: c_int) -> c_int;
+    fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int; // variadic: Apple arm64 passes variadic arguments on the stack
     fn getppid() -> c_int;
     fn getpid() -> c_int;
     fn kill(pid: c_int, sig: c_int) -> c_int;
@@ -1197,7 +1197,17 @@ fn watcher(parent: c_int) -> Result<(), String> {
                 data: 0,
                 udata: null_mut(),
             };
-            unsafe { kevent(kq, null(), 0, &mut ev, 1, null()) };
+            // leave only when the kernel reports an event; a signal interrupting the wait is not one
+            loop {
+                let n = unsafe { kevent(kq, null(), 0, &mut ev, 1, null()) };
+                if n > 0 {
+                    break;
+                }
+                if n < 0 && errno_of(&io::Error::last_os_error()) != 4 {
+                    // the wait itself failed: do not leave (an early exit would be wrong); the lifecycle rows will show it
+                    std::thread::sleep(Duration::from_secs(3600));
+                }
+            }
         }
         unsafe { _exit(0) };
     });
@@ -1604,7 +1614,15 @@ fn environment() -> Vec<(String, String)> {
         "SIP (read-only query: csrutil status)".into(),
         run_text("csrutil", &["status"]),
     ));
-    v.push(("user and groups (id)".into(), run_text("id", &[])));
+    let id = run_text("id", &[]);
+    v.push((
+        "user (id; the group list is cut)".into(),
+        format!(
+            "{}; member of the admin group: {}",
+            id.split(" groups=").next().unwrap_or(""),
+            id.contains("(admin)")
+        ),
+    ));
     let sdk = run_text("xcrun", &["--show-sdk-path"]);
     let header = fs::read_to_string(format!("{sdk}/usr/include/sandbox.h")).unwrap_or_default();
     let deprecated = header

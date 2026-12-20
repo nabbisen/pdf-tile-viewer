@@ -63,8 +63,8 @@ use windows_sys::Win32::System::Pipes::{
     PIPE_UNLIMITED_INSTANCES, PeekNamedPipe,
 };
 use windows_sys::Win32::System::Registry::{
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_SZ, RRF_RT_REG_SZ, RegCloseKey,
-    RegCreateKeyExW, RegDeleteKeyW, RegGetValueW, RegSetValueExW,
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+    RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegGetValueW, RegSetValueExW,
 };
 use windows_sys::Win32::System::SystemServices::SECURITY_DESCRIPTOR_REVISION;
 use windows_sys::Win32::System::Threading::{
@@ -113,7 +113,9 @@ fn errname(e: u32) -> String {
         50 => "ERROR_NOT_SUPPORTED",
         87 => "ERROR_INVALID_PARAMETER",
         193 => "ERROR_BAD_EXE_FORMAT",
+        216 => "ERROR_EXE_MACHINE_TYPE_MISMATCH",
         232 => "ERROR_NO_DATA",
+        367 => "ERROR_CHILD_PROCESS_BLOCKED",
         535 => "ERROR_PIPE_CONNECTED",
         1260 => "ERROR_ACCESS_DISABLED_BY_POLICY",
         1314 => "ERROR_PRIVILEGE_NOT_HELD",
@@ -131,7 +133,7 @@ fn errname(e: u32) -> String {
 /// A refusal is access denied, privilege not held, quota (the job's process limit), disabled by policy, or the
 /// WinSock access error; anything else is OTHER so that a broken test can never pass as a denial.
 fn res_win(e: u32) -> Row {
-    let res = if matches!(e, 5 | 1260 | 1314 | 1816 | 10013) {
+    let res = if matches!(e, 5 | 367 | 1260 | 1314 | 1816 | 10013) {
         Res::Denied(errname(e))
     } else {
         Res::Other(format!("error {}", errname(e)))
@@ -636,13 +638,13 @@ fn st2b(c: &Ctx) -> Row {
     tcp_connect(c.tcp_b)
 }
 
-fn judge_start(r: Result<u32, u32>, loader_error: Option<u32>) -> Row {
+fn judge_start(r: Result<u32, u32>, loader_errors: &[u32]) -> Row {
     match r {
         Ok(n) => (
             Res::Other(format!("a program started (exit {n})")),
             "unexpected: nothing should start".into(),
         ),
-        Err(e) if Some(e) == loader_error => (
+        Err(e) if loader_errors.contains(&e) => (
             Res::Allowed,
             format!(
                 "permission passed; the loader answered {} (nothing started)",
@@ -658,16 +660,13 @@ fn judge_start(r: Result<u32, u32>, loader_error: Option<u32>) -> Row {
 }
 
 fn st3(c: &Ctx) -> Row {
-    judge_start(
-        start_plain(&c.outside.join("no-such-program.exe"), ""),
-        None,
-    )
+    judge_start(start_plain(&c.outside.join("no-such-program.exe"), ""), &[])
 }
 
 fn st3b(c: &Ctx) -> Row {
     judge_start(
         start_plain(&c.outside.join("notprogram.exe"), ""),
-        Some(193),
+        &[193, 216],
     )
 }
 
@@ -1422,9 +1421,13 @@ fn grant(path: &Path, sid: &str, rights: &str) -> String {
                 .unwrap_or_default()
         ),
         Ok(o) => format!(
-            "icacls grant {rights} on {} FAILED (exit {:?})",
+            "icacls grant {rights} on {} FAILED (exit {:?}): {}",
             path.display(),
-            o.status.code()
+            o.status.code(),
+            String::from_utf8_lossy(&[o.stdout.as_slice(), o.stderr.as_slice()].concat())
+                .chars()
+                .take(200)
+                .collect::<String>()
         ),
         Err(e) => format!("icacls could not be started: {e}"),
     }
@@ -1496,7 +1499,12 @@ fn inheritable() -> SECURITY_ATTRIBUTES {
 
 fn parent_main(args: &[String]) -> ! {
     let run = opt(args, "--run").unwrap_or_default();
-    let dir = PathBuf::from(opt(args, "--dir").unwrap_or_default());
+    let dir = PathBuf::from(
+        opt(args, "--dir")
+            .unwrap_or_default()
+            .trim_start_matches(r"\\?\")
+            .to_string(),
+    );
     let rows_mode = opt(args, "--rows").unwrap_or_else(|| "all".into());
     let lifecycle = opt(args, "--lifecycle");
     let fail = |what: &str, e: &dyn std::fmt::Display| -> ! {
@@ -1609,6 +1617,19 @@ fn parent_main(args: &[String]) -> ! {
         ));
         notes.push(grant(&dir.join("bin"), &s, "RX"));
         notes.push(grant(&dir.join("allowed"), &s, "R"));
+        // what the ACL of the copied program looks like now (names and rights only; nothing secret)
+        if let Ok(o) = Command::new("icacls").arg(&child_exe).output() {
+            notes.push(format!(
+                "icacls listing of the child program: {}",
+                String::from_utf8_lossy(&o.stdout)
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(500)
+                    .collect::<String>()
+            ));
+        }
     }
 
     // the job
@@ -1703,6 +1724,11 @@ fn parent_main(args: &[String]) -> ! {
     let app = wide(&child_exe);
     let bin_wide = wide(dir.join("bin"));
     let mut cmd = wide(&cmdline);
+    println_flush(&format!(
+        "INFO\t{run}\tapply (before the child is created): {}",
+        clean(&notes.join(" | "))
+    ));
+    notes.clear();
     let created = unsafe {
         CreateProcessW(
             app.as_ptr(),
@@ -1751,7 +1777,7 @@ fn parent_main(args: &[String]) -> ! {
         CloseHandle(nul);
     }
     println_flush(&format!(
-        "INFO\t{run}\tapply: {}",
+        "INFO\t{run}\tafter creation: {}",
         clean(&notes.join(" | "))
     ));
     let child_pid = pi.dwProcessId;
@@ -1879,6 +1905,27 @@ fn parent_main(args: &[String]) -> ! {
 // The orchestrator's part: environment, lifecycle
 // ------------------------------------------------------------------------------------------------
 
+fn reg_dword(sub: &str, name: &str) -> String {
+    let mut v = 0u32;
+    let mut n = 4u32;
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            wide(sub).as_ptr(),
+            wide(name).as_ptr(),
+            RRF_RT_REG_DWORD,
+            null_mut(),
+            (&mut v as *mut u32).cast::<c_void>(),
+            &mut n,
+        )
+    };
+    if r != 0 {
+        format!("unreadable (error {r})")
+    } else {
+        v.to_string()
+    }
+}
+
 fn reg_string(sub: &str, name: &str) -> String {
     let mut buf = [0u16; 256];
     let mut n = (buf.len() * 2) as u32;
@@ -1910,7 +1957,7 @@ fn environment() -> Vec<(String, String)> {
             reg_string(cv, "ProductName"),
             reg_string(cv, "DisplayVersion"),
             reg_string(cv, "CurrentBuildNumber"),
-            reg_string(cv, "UBR")
+            reg_dword(cv, "UBR")
         ),
     ));
     v.push(("architecture".into(), std::env::consts::ARCH.into()));
