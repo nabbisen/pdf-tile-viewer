@@ -24,6 +24,12 @@ mod common;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "linux")]
+mod pdfium_docs;
+#[cfg(target_os = "linux")]
+mod pdfium_linux;
+#[cfg(target_os = "linux")]
+mod restrict_linux;
 #[cfg(windows)]
 mod windows;
 

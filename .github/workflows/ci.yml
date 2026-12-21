@@ -115,6 +115,34 @@ jobs:
         continue-on-error: true
         run: cargo run --locked -p pdf_engine --example sandbox_probe -- --world "$RUNNER_TEMP/ptv-sandbox-probe"
 
+      # RFC 051 spike S3 (informational, never fails the job): PDFium under the S1 restrictions, and what a second
+      # process costs. Synthetic documents only, made by the probe in a scratch folder; nothing leaves loopback.
+      - name: PDFium child probe (informational; RFC 051 spike S3)
+        continue-on-error: true
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+        run: |
+          status=0
+          cargo build --locked --release -p pdf_engine --example sandbox_probe
+          probe=target/release/examples/sandbox_probe
+          "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-pdfium-probe" | tee "$RUNNER_TEMP/ptv-pdfium-out.txt" || status=$?
+          # the calls PDFium makes under the restrictions: strace from the runner image, installed from its package source if missing
+          if ! command -v strace > /dev/null; then sudo apt-get install -y -qq strace > /dev/null || echo "strace could not be installed: the call summary is skipped"; fi
+          if command -v strace > /dev/null; then
+            strace -f -qq -o "$RUNNER_TEMP/ptv-pdfium-strace.txt" "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-pdfium-probe-st" --q1 --runs P1 --mark > /dev/null || true
+            {
+              echo
+              echo "== strace summary (the P1 children) =="
+              "$probe" --pdfium-probe --strace-summary "$RUNNER_TEMP/ptv-pdfium-strace.txt" --only P1
+            } | tee -a "$RUNNER_TEMP/ptv-pdfium-out.txt"
+          fi
+          {
+            echo '```text'
+            cat "$RUNNER_TEMP/ptv-pdfium-out.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
   # macOS and Windows used to compile for the first time at tag time (RFC 036 G-06).
   # macOS Intel is covered by the release matrix only.
   cross-platform:
