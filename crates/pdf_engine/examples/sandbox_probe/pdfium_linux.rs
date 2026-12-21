@@ -38,6 +38,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+mod s3b;
+
 const SOCK_FD: RawFd = 3;
 const DOC_FD: RawFd = 4;
 /// Longest edge of a render (the engine's own cap, `render.rs`).
@@ -146,6 +148,7 @@ const A_SEARCHED: u8 = 3;
 const A_ACK: u8 = 4;
 const A_INFO: u8 = 5;
 const A_READY: u8 = 6;
+const A_TEXT: u8 = 7;
 
 enum Reply {
     Err(String),
@@ -167,6 +170,7 @@ enum Reply {
     },
     Ack,
     Info(String),
+    Text(String),
     Ready {
         t_main: u64,
         t_loaded: u64,
@@ -224,6 +228,7 @@ fn decode(frame: &[u8]) -> Option<Reply> {
         }
         A_ACK => Reply::Ack,
         A_INFO => Reply::Info(String::from_utf8_lossy(r.rest()).into_owned()),
+        A_TEXT => Reply::Text(String::from_utf8_lossy(r.rest()).into_owned()),
         A_READY => Reply::Ready {
             t_main: r.u64()?,
             t_loaded: r.u64()?,
@@ -255,8 +260,16 @@ type Sizes = Vec<(f32, f32)>;
 type PageCounts = Vec<(u32, u32)>;
 
 fn open_core<'a>(pdfium: &'a Pdfium, f: File) -> Result<(Doc<'a>, Sizes), String> {
+    open_core_pw(pdfium, f, None)
+}
+
+fn open_core_pw<'a>(
+    pdfium: &'a Pdfium,
+    f: File,
+    password: Option<&str>,
+) -> Result<(Doc<'a>, Sizes), String> {
     let doc = pdfium
-        .load_pdf_from_reader(f, None)
+        .load_pdf_from_reader(f, password)
         .map_err(|e| e.to_string())?;
     // as the engine does: the size of every page is read at open
     let mut sizes = Vec::new();
@@ -320,6 +333,8 @@ struct ChildCfg {
     tcp_b: u16,
     allow: Vec<PathBuf>,
     mark: bool,
+    /// S3b: an allow list of call names replaces the seccomp deny list
+    calls: Option<Vec<String>>,
 }
 
 /// What `run` applies, in S1's order; returns the lines of what each call answered.
@@ -343,7 +358,10 @@ fn apply_restrictions(cfg: &ChildCfg, with_landlock: bool) -> Vec<String> {
         };
         v.push(landlock_apply_rules(&refs, true, &text));
     }
-    v.push(seccomp_apply(true));
+    v.push(match &cfg.calls {
+        Some(c) => seccomp_apply_allow(c, true),
+        None => seccomp_apply(true),
+    });
     if cfg.mark {
         eprintln!("PTV-APPLIED-MARKER");
     }
@@ -419,6 +437,12 @@ pub fn child_main(args: &[String]) -> ! {
             .map(|p| PathBuf::from(&p[1]))
             .collect(),
         mark: flag(args, "--mark"),
+        calls: opt(args, "--calls").map(|s| {
+            s.split(',')
+                .filter(|x| !x.is_empty())
+                .map(str::to_string)
+                .collect()
+        }),
     };
     let sock = unsafe { UnixStream::from_raw_fd(SOCK_FD) };
     let mut w = match sock.try_clone() {
@@ -441,6 +465,19 @@ pub fn child_main(args: &[String]) -> ! {
     let (restricted, lines) = match run.as_str() {
         "P0" | "P1a" => (false, vec!["nothing applied yet".to_string()]),
         "P1" => (true, apply_restrictions(&cfg, true)),
+        "P1w" => {
+            // S3b: PDFium does its start-up work (the font scan) on a tiny in-memory document first
+            let t0 = Instant::now();
+            let how = s3b::prewarm(&pdfium);
+            send_info(
+                &mut w,
+                &format!(
+                    "PREWARM\t{how} in {:.2} ms",
+                    t0.elapsed().as_secs_f64() * 1e3
+                ),
+            );
+            (true, apply_restrictions(&cfg, true))
+        }
         "P4" => (true, apply_restrictions(&cfg, false)),
         _ => std::process::exit(5),
     };
@@ -477,7 +514,10 @@ pub fn child_main(args: &[String]) -> ! {
                 }
                 let f = unsafe { File::from_raw_fd(dup) };
                 let t0 = Instant::now();
-                match open_core(&pdfium, f) {
+                // S3b: a password travels as plain data after the tag (never logged); empty = none
+                let pw = String::from_utf8_lossy(rd.rest()).into_owned();
+                let pw = if pw.is_empty() { None } else { Some(pw) };
+                match open_core_pw(&pdfium, f, pw.as_deref()) {
                     Ok((d, sizes)) => {
                         let open_ns = t0.elapsed().as_nanos() as u64;
                         doc = Some(d);
@@ -564,6 +604,7 @@ pub fn child_main(args: &[String]) -> ! {
                 let _ = write_frame2(&mut w, &[A_ACK], &[]);
             }
             Some(Q_QUIT) => std::process::exit(0),
+            Some(t @ 7..=10) => s3b::child_request(t, &mut rd, doc.as_ref(), &mut w),
             _ => err(&mut w, "unknown request"),
         }
     }
@@ -582,6 +623,9 @@ struct World {
     tcp_b: TcpListener,
     docs: Vec<(String, PathBuf)>,
     skipped: Vec<(String, String)>,
+    /// S3b: the allow list the children of this session get (`--calls`), and the answer timeout
+    calls: std::cell::RefCell<Option<String>>,
+    timeout_s: std::cell::Cell<u64>,
 }
 
 fn make_world(base: &Path, lib: &Path) -> io::Result<World> {
@@ -651,6 +695,8 @@ fn make_world(base: &Path, lib: &Path) -> io::Result<World> {
         tcp_b,
         docs: list,
         skipped,
+        calls: std::cell::RefCell::new(None),
+        timeout_s: std::cell::Cell::new(120),
     })
 }
 
@@ -723,6 +769,9 @@ impl ChildProc {
         if mark {
             cmd.arg("--mark");
         }
+        if let Some(c) = w.calls.borrow().as_ref() {
+            cmd.arg("--calls").arg(c);
+        }
         cmd.stdin(Stdio::null()).stdout(Stdio::null());
         unsafe {
             cmd.pre_exec(move || {
@@ -751,7 +800,7 @@ impl ChildProc {
         drop(theirs);
         drop(docf);
         let pid = child.id() as i32;
-        let _ = mine.set_read_timeout(Some(Duration::from_secs(120)));
+        let _ = mine.set_read_timeout(Some(Duration::from_secs(w.timeout_s.get())));
         let mut cp = ChildProc {
             child,
             sock: mine,
@@ -817,7 +866,14 @@ impl ChildProc {
     }
 
     fn open(&mut self) -> Result<(u64, Vec<(f32, f32)>), String> {
-        match self.ask(&[Q_OPEN], &mut Vec::new())? {
+        self.open_pw(None)
+    }
+
+    /// Open with a password sent as plain data (S3b); the password is never printed.
+    fn open_pw(&mut self, password: Option<&str>) -> Result<(u64, Vec<(f32, f32)>), String> {
+        let mut q = vec![Q_OPEN];
+        q.extend_from_slice(password.unwrap_or("").as_bytes());
+        match self.ask(&q, &mut Vec::new())? {
             Reply::Opened { open_ns, sizes } => Ok((open_ns, sizes)),
             Reply::Err(e) => Err(e),
             _ => Err("unexpected answer to Open".into()),
@@ -861,6 +917,15 @@ impl ChildProc {
         }
     }
 
+    /// S3b: a request whose answer is one line of text (digest of a render, the text layer, the outline, the links)
+    fn ask_text(&mut self, req: &[u8]) -> Result<String, String> {
+        match self.ask(req, &mut Vec::new())? {
+            Reply::Text(t) => Ok(t),
+            Reply::Err(e) => Err(e),
+            _ => Err("unexpected answer".into()),
+        }
+    }
+
     fn apply(&mut self, st: &mut Started) -> Result<(), String> {
         let mut infos = Vec::new();
         match self.ask(&[Q_APPLY], &mut infos)? {
@@ -884,6 +949,13 @@ impl ChildProc {
 impl Drop for ChildProc {
     fn drop(&mut self) {
         let _ = write_frame2(&mut self.sock, &[Q_QUIT], &[]);
+        // a clean exit first (its last calls belong to the child's life in a strace), the kill only if it hangs
+        for _ in 0..100 {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -2010,7 +2082,123 @@ pub fn strace_summary(file: &str, only: &str) -> ! {
             .collect::<Vec<_>>()
             .join(", ")
     );
+    whole_life(&text, &chosen, only);
     std::process::exit(0);
+}
+
+/// S3b: the whole life of the chosen children (from their start to their exit): distinct calls, threads, and which
+/// font locations they looked at.
+fn whole_life(text: &str, chosen: &[u32], only: &str) {
+    use std::collections::{BTreeMap, BTreeSet};
+    let mut calls: BTreeSet<String> = BTreeSet::new();
+    let mut threads = 0usize;
+    let mut tids: BTreeSet<u32> = chosen.iter().copied().collect();
+    let mut font_roots: BTreeMap<String, usize> = BTreeMap::new();
+    let mut other_font_paths: BTreeMap<String, usize> = BTreeMap::new();
+    let mut font_files_opened = 0usize;
+    for l in text.lines() {
+        let mut it = l.splitn(2, ' ');
+        let (Some(p), Some(rest)) = (it.next(), it.next()) else {
+            continue;
+        };
+        let Ok(pid) = p.parse::<u32>() else { continue };
+        if !tids.contains(&pid) {
+            continue;
+        }
+        let rest = rest.trim_start();
+        let name = if let Some(r) = rest.strip_prefix("<... ") {
+            r.split_whitespace().next().unwrap_or("").to_string()
+        } else {
+            rest.split('(').next().unwrap_or("").to_string()
+        };
+        if name.is_empty() || name.starts_with('+') || name.starts_with('-') {
+            continue;
+        }
+        if (name == "clone" || name == "clone3")
+            && l.contains("CLONE_THREAD")
+            && let Some(ret) = l
+                .rsplit("= ")
+                .next()
+                .and_then(|r| r.split_whitespace().next())
+                .and_then(|r| r.parse::<u32>().ok())
+        {
+            tids.insert(ret);
+            threads += 1;
+        }
+        calls.insert(name.clone());
+        if matches!(
+            name.as_str(),
+            "openat"
+                | "open"
+                | "stat"
+                | "newfstatat"
+                | "access"
+                | "getdents64"
+                | "readlink"
+                | "statx"
+        ) && let Some(path) = l.split('"').nth(1)
+        {
+            let low = path.to_lowercase();
+            if low.contains("font") {
+                let root = [
+                    "/usr/share/fonts",
+                    "/usr/share/X11/fonts/Type1",
+                    "/usr/share/X11/fonts/TTF",
+                    "/usr/local/share/fonts",
+                ]
+                .iter()
+                .find(|r| path == **r || path.starts_with(&format!("{r}/")));
+                match root {
+                    Some(r) => {
+                        *font_roots.entry((*r).to_string()).or_default() += 1;
+                        if name == "openat"
+                            && !l.contains("O_DIRECTORY")
+                            && !l.contains("ENOENT")
+                            && !l.contains("EACCES")
+                        {
+                            font_files_opened += 1;
+                        }
+                    }
+                    None => *other_font_paths.entry(path.to_string()).or_default() += 1,
+                }
+            }
+        }
+    }
+    println!(
+        "\n== whole life of the children of run {only} (start to exit, startup before the restrictions included) =="
+    );
+    println!(
+        "WHOLE-LIFE SET {}",
+        calls.iter().cloned().collect::<Vec<_>>().join(" ")
+    );
+    println!("threads started over the whole life (clone with CLONE_THREAD): {threads}");
+    println!(
+        "font locations looked at (calls on a path with 'font' in it), by folder PDFium lists: {}",
+        if font_roots.is_empty() {
+            "none".to_string()
+        } else {
+            font_roots
+                .iter()
+                .map(|(k, v)| format!("{k} x{v}"))
+                .collect::<Vec<_>>()
+                .join("; ")
+        }
+    );
+    println!(
+        "font files opened for reading (openat that succeeded, not a directory): {font_files_opened}"
+    );
+    println!(
+        "font-looking paths OUTSIDE those four folders: {}",
+        if other_font_paths.is_empty() {
+            "none".to_string()
+        } else {
+            other_font_paths
+                .iter()
+                .map(|(k, v)| format!("{k} x{v}"))
+                .collect::<Vec<_>>()
+                .join("; ")
+        }
+    );
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -2075,7 +2263,10 @@ pub fn main(args: &[String]) -> ! {
             |a| a.to_string()
         )
     );
-    let all = !flag(args, "--q1") && !flag(args, "--q1b") && !flag(args, "--q2");
+    let s3b = ["--q4", "--q5", "--q5-ablate", "--q5-cost"]
+        .iter()
+        .any(|f| flag(args, f));
+    let all = !flag(args, "--q1") && !flag(args, "--q1b") && !flag(args, "--q2") && !s3b;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if all || flag(args, "--q1") {
             q1(&w, args);
@@ -2085,6 +2276,18 @@ pub fn main(args: &[String]) -> ! {
         }
         if all || flag(args, "--q2") {
             q2(&w, args);
+        }
+        if flag(args, "--q4") {
+            s3b::q4(&w, args);
+        }
+        if flag(args, "--q5") {
+            s3b::q5(&w, args);
+        }
+        if flag(args, "--q5-ablate") {
+            s3b::q5_ablate(&w, args);
+        }
+        if flag(args, "--q5-cost") {
+            s3b::q5_cost(&w, args);
         }
     }));
     if w.base.join(MARKER_FILE).exists() {

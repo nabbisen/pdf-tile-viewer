@@ -331,3 +331,293 @@ pub fn no_new_privs() -> String {
         format!("no_new_privs: failed ({})", errname(last_errno()))
     }
 }
+
+// ------------------------------------------------------------------------------------------------
+// S3b: an allow-list filter (default: refuse), built at run time from a list of call names
+// ------------------------------------------------------------------------------------------------
+
+/// Call names the probe can put on an allow list: the x86-64 numbers of the `libc` crate. (Per architecture: other
+/// architectures have a different table and different calls; this probe was only run on x86-64.)
+#[cfg(target_arch = "x86_64")]
+pub fn syscall_table() -> Vec<(&'static str, u32)> {
+    macro_rules! t {
+        ($($n:ident),* $(,)?) => { vec![$((&stringify!($n)[4..], libc::$n as u32)),*] };
+    }
+    t![
+        SYS_read,
+        SYS_write,
+        SYS_open,
+        SYS_close,
+        SYS_stat,
+        SYS_fstat,
+        SYS_lstat,
+        SYS_poll,
+        SYS_lseek,
+        SYS_mmap,
+        SYS_mprotect,
+        SYS_munmap,
+        SYS_brk,
+        SYS_rt_sigaction,
+        SYS_rt_sigprocmask,
+        SYS_rt_sigreturn,
+        SYS_ioctl,
+        SYS_pread64,
+        SYS_pwrite64,
+        SYS_readv,
+        SYS_writev,
+        SYS_access,
+        SYS_pipe,
+        SYS_select,
+        SYS_sched_yield,
+        SYS_mremap,
+        SYS_msync,
+        SYS_mincore,
+        SYS_madvise,
+        SYS_dup,
+        SYS_dup2,
+        SYS_nanosleep,
+        SYS_getpid,
+        SYS_sendfile,
+        SYS_socket,
+        SYS_connect,
+        SYS_accept,
+        SYS_sendto,
+        SYS_recvfrom,
+        SYS_sendmsg,
+        SYS_recvmsg,
+        SYS_shutdown,
+        SYS_bind,
+        SYS_listen,
+        SYS_getsockname,
+        SYS_getpeername,
+        SYS_socketpair,
+        SYS_setsockopt,
+        SYS_getsockopt,
+        SYS_clone,
+        SYS_fork,
+        SYS_vfork,
+        SYS_execve,
+        SYS_exit,
+        SYS_wait4,
+        SYS_kill,
+        SYS_uname,
+        SYS_fcntl,
+        SYS_flock,
+        SYS_fsync,
+        SYS_fdatasync,
+        SYS_ftruncate,
+        SYS_getdents,
+        SYS_getcwd,
+        SYS_chdir,
+        SYS_rename,
+        SYS_mkdir,
+        SYS_rmdir,
+        SYS_unlink,
+        SYS_readlink,
+        SYS_chmod,
+        SYS_umask,
+        SYS_gettimeofday,
+        SYS_getrlimit,
+        SYS_getrusage,
+        SYS_sysinfo,
+        SYS_times,
+        SYS_getuid,
+        SYS_getgid,
+        SYS_geteuid,
+        SYS_getegid,
+        SYS_getppid,
+        SYS_getpgrp,
+        SYS_setsid,
+        SYS_getgroups,
+        SYS_sigaltstack,
+        SYS_prctl,
+        SYS_arch_prctl,
+        SYS_setrlimit,
+        SYS_gettid,
+        SYS_time,
+        SYS_futex,
+        SYS_sched_setaffinity,
+        SYS_sched_getaffinity,
+        SYS_getdents64,
+        SYS_set_tid_address,
+        SYS_clock_gettime,
+        SYS_clock_getres,
+        SYS_clock_nanosleep,
+        SYS_exit_group,
+        SYS_epoll_wait,
+        SYS_epoll_ctl,
+        SYS_tgkill,
+        SYS_openat,
+        SYS_mkdirat,
+        SYS_newfstatat,
+        SYS_unlinkat,
+        SYS_renameat,
+        SYS_readlinkat,
+        SYS_fchmodat,
+        SYS_faccessat,
+        SYS_pselect6,
+        SYS_ppoll,
+        SYS_set_robust_list,
+        SYS_get_robust_list,
+        SYS_epoll_pwait,
+        SYS_eventfd2,
+        SYS_epoll_create1,
+        SYS_dup3,
+        SYS_pipe2,
+        SYS_prlimit64,
+        SYS_getrandom,
+        SYS_memfd_create,
+        SYS_statx,
+        SYS_rseq,
+        SYS_clone3,
+        SYS_faccessat2,
+        SYS_close_range,
+        SYS_pread64,
+        SYS_membarrier,
+        SYS_rt_sigtimedwait,
+        SYS_rt_sigpending,
+        SYS_rt_sigsuspend,
+        SYS_getpgid,
+        SYS_getsid,
+        SYS_capget,
+        SYS_statfs,
+        SYS_fstatfs,
+        SYS_mlock,
+        SYS_munlock,
+        SYS_set_mempolicy,
+        SYS_get_mempolicy,
+        SYS_mbind,
+        SYS_fadvise64,
+        SYS_getcpu,
+        SYS_userfaultfd,
+        SYS_pidfd_open,
+        SYS_landlock_create_ruleset,
+        SYS_landlock_add_rule,
+        SYS_landlock_restrict_self,
+        SYS_seccomp,
+        SYS_ptrace,
+        SYS_unshare,
+        SYS_mount,
+        SYS_io_uring_setup,
+        SYS_process_vm_readv,
+    ]
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+pub fn syscall_table() -> Vec<(&'static str, u32)> {
+    Vec::new()
+}
+
+/// Number of a call name (e.g. "openat"), or None when the table does not know it.
+pub fn syscall_nr(name: &str) -> Option<u32> {
+    syscall_table()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, nr)| nr)
+}
+
+/// A filter that allows exactly the listed calls and answers EPERM to everything else (also to a foreign
+/// architecture and the x32 range). EPERM, not a kill, so that a missing call shows up as an error.
+pub fn seccomp_allow_filter(nrs: &[u32]) -> Result<Vec<libc::sock_filter>, String> {
+    let arch: u32 = if cfg!(target_arch = "x86_64") {
+        0xC000_003E
+    } else {
+        return Err("architecture not covered by this probe".into());
+    };
+    let mut nrs: Vec<u32> = nrs.to_vec();
+    nrs.sort_unstable();
+    nrs.dedup();
+    if nrs.len() > 250 {
+        return Err("allow list too long for one-byte jumps".into());
+    }
+    const LD_ABS: u16 = 0x20;
+    const JEQ: u16 = 0x15;
+    const RET: u16 = 0x06;
+    const ALLOW: u32 = 0x7fff_0000;
+    const ERRNO: u32 = 0x0005_0000;
+    let ins = |code: u16, jt: u8, jf: u8, k: u32| libc::sock_filter { code, jt, jf, k };
+    let mut p: Vec<libc::sock_filter> = vec![
+        ins(LD_ABS, 0, 0, 4), // seccomp_data.arch
+        ins(JEQ, 1, 0, arch),
+        ins(RET, 0, 0, ERRNO | libc::EPERM as u32),
+        ins(LD_ABS, 0, 0, 0), // seccomp_data.nr
+    ];
+    let first = p.len();
+    for nr in &nrs {
+        p.push(ins(JEQ, 0, 0, *nr));
+    }
+    let deny_at = p.len();
+    p.push(ins(RET, 0, 0, ERRNO | libc::EPERM as u32));
+    let allow_at = p.len();
+    p.push(ins(RET, 0, 0, ALLOW));
+    for (i, f) in p.iter_mut().enumerate().take(deny_at).skip(first) {
+        f.jt = (allow_at - i - 1) as u8;
+    }
+    Ok(p)
+}
+
+/// Install the allow list on every thread (TSYNC when `sync`). Returns the line for the probe's output.
+pub fn seccomp_apply_allow(names: &[String], sync: bool) -> String {
+    let mut nrs = Vec::new();
+    for n in names {
+        match syscall_nr(n) {
+            Some(nr) => nrs.push(nr),
+            None => return format!("seccomp allow list: NOT APPLIED (unknown call name {n})"),
+        }
+    }
+    let mut prog = match seccomp_allow_filter(&nrs) {
+        Ok(p) => p,
+        Err(e) => return format!("seccomp allow list: NOT APPLIED ({e})"),
+    };
+    let fprog = libc::sock_fprog {
+        len: prog.len() as u16,
+        filter: prog.as_mut_ptr(),
+    };
+    let flags: c_long = if sync { 1 } else { 0 };
+    let r = unsafe {
+        libc::syscall(
+            libc::SYS_seccomp,
+            1 as c_long,
+            flags,
+            &fprog as *const libc::sock_fprog,
+        )
+    };
+    if r != 0 {
+        return format!(
+            "seccomp allow list: failed (r={r}, {})",
+            errname(last_errno())
+        );
+    }
+    format!(
+        "seccomp allow list: ok ({} calls allowed, everything else EPERM, {} instructions, {})",
+        names.len(),
+        prog.len(),
+        if sync {
+            "TSYNC: all threads"
+        } else {
+            "calling thread only, by choice"
+        }
+    )
+}
+
+/// The allow list of the S3b spike (names of calls), derived from the whole life of the PDFium child after its
+/// restrictions; filled in from the traces. Empty until then.
+pub const PDFIUM_ALLOW_LIST: &[&str] = &[
+    "brk",
+    "close",
+    "exit_group",
+    "fcntl",
+    "fstat",
+    "futex",
+    "getdents64",
+    "getrandom",
+    "lseek",
+    "mmap",
+    "munmap",
+    "openat",
+    "read",
+    "recvfrom",
+    "rt_sigprocmask",
+    "sendto",
+    "stat",
+];

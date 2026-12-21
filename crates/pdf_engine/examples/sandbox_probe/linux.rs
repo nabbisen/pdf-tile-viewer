@@ -346,7 +346,7 @@ static ROWS: &[RowDef<Ctx>] = &[
     ),
 ];
 
-const RUN_NAMES: [&str; 6] = ["R0", "R1", "R2", "R3", "R4", "R1n"];
+const RUN_NAMES: [&str; 7] = ["R0", "R1", "R2", "R3", "R4", "R1n", "R1al"];
 
 static PLATFORM: Platform<Ctx> = Platform {
     title: "RFC 051 spike S1: sandbox probe (Linux)",
@@ -365,6 +365,11 @@ static PLATFORM: Platform<Ctx> = Platform {
 /// applied the naive way, to the calling thread only (no thread sync): the rows of the two threads started before the
 /// restrictions are then expected to show ALLOWED; everything else is expected as in R1.
 fn expect_of(def: &RowDef<Ctx>, idx: usize) -> char {
+    // R1al (S3b, extra): R1 with the seccomp allow list of the PDFium child instead of the deny list. The letter shown
+    // is R1's, as a point of comparison; where the column differs from it, that is the finding.
+    if idx == 6 {
+        return def.expect.chars().nth(1).unwrap_or('?');
+    }
     if idx == 5 {
         return if def.group == 'T' {
             'A'
@@ -1473,6 +1478,7 @@ fn child_main(args: &[String]) -> ! {
         "R3" => (true, false, true),
         "R4" => (true, false, true),
         "R1n" => (true, true, true),
+        "R1al" => (true, true, true),
         _ => std::process::exit(5),
     };
     let sync = run != "R1n";
@@ -1487,7 +1493,10 @@ fn child_main(args: &[String]) -> ! {
     if ll {
         applied.push(landlock_apply(&ctx.allowed, sync));
     }
-    if sc {
+    if sc && run == "R1al" {
+        let names: Vec<String> = PDFIUM_ALLOW_LIST.iter().map(|x| x.to_string()).collect();
+        applied.push(seccomp_apply_allow(&names, sync));
+    } else if sc {
         applied.push(seccomp_apply(sync));
     }
     if !nnp {

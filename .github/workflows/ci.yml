@@ -143,6 +143,65 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      # RFC 051 spike S3b (informational, never fails the job): the font allowance and a pre-warmed child, and an
+      # allow-list seccomp filter on a corpus. Synthetic documents and the repository's fixtures only.
+      - name: PDFium child probe, fonts and allow list (informational; RFC 051 spike S3b)
+        continue-on-error: true
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+        run: |
+          status=0
+          cargo build --locked --release -p pdf_engine --example sandbox_probe
+          probe=target/release/examples/sandbox_probe
+          out="$RUNNER_TEMP/ptv-s3b-out.txt"
+          : > "$out"
+          {
+            echo "machine: kernel $(uname -r), nproc $(nproc), load average $(cut -d' ' -f1-3 /proc/loadavg)"
+            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s3b-q4" --q4
+          } 2>&1 | tee -a "$out" || status=$?
+          if ! command -v strace > /dev/null; then sudo apt-get install -y -qq strace > /dev/null || echo "strace could not be installed: the derivation is skipped"; fi
+          if command -v strace > /dev/null; then
+            {
+              echo
+              echo "== Q5 derivation on this runner: the calls of each configuration's child after its restrictions (S1 deny list, strace -f) =="
+              : > "$RUNNER_TEMP/ptv-s3b-all.txt"
+              for cfg in A0:P1 A7:P1 P1w:P1w; do
+                c="${cfg%%:*}"; r="${cfg##*:}"
+                strace -f -qq -s 512 -o "$RUNNER_TEMP/ptv-s3b-st.txt" "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s3b-d-$c" --q5 --configs "$c" --mark > "$RUNNER_TEMP/ptv-s3b-d-$c.txt" || true
+                "$probe" --pdfium-probe --strace-summary "$RUNNER_TEMP/ptv-s3b-st.txt" --only "$r" > "$RUNNER_TEMP/ptv-s3b-sum-$c.txt"
+                rm -f "$RUNNER_TEMP/ptv-s3b-st.txt"
+                grep -E '^(children|threads|WHOLE|SET|calls of|font)' "$RUNNER_TEMP/ptv-s3b-sum-$c.txt" | sed "s/^/$c: /"
+                sed -n '/^refused calls/,/^other failed/p' "$RUNNER_TEMP/ptv-s3b-sum-$c.txt" | sed "s/^/$c: /"
+                grep '^TOTAL\|TOTAL' "$RUNNER_TEMP/ptv-s3b-d-$c.txt" | sed "s/^/$c deny list: /"
+                grep '^SET ' "$RUNNER_TEMP/ptv-s3b-sum-$c.txt" | sed 's/^SET //' | tr ' ' '\n' >> "$RUNNER_TEMP/ptv-s3b-all.txt"
+              done
+              grep -vx write "$RUNNER_TEMP/ptv-s3b-all.txt" | sort -u | tr '\n' ',' | sed 's/,$//' > "$RUNNER_TEMP/ptv-s3b-list.txt"
+              echo "derived list on this runner (union of the three, without the probe's own marker write): $(cat "$RUNNER_TEMP/ptv-s3b-list.txt")"
+              echo
+              echo "== Q5 the corpus under the list derived on this runner =="
+              "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s3b-q5a" --q5 --calls "$(cat "$RUNNER_TEMP/ptv-s3b-list.txt")" | grep -E 'corpus|seccomp|config|TOTAL|differ|START|equal [0-9]+/[0-9]+ ;'
+              echo
+              echo "== Q5 the corpus under the list compiled into the probe (derived on the developer machine) =="
+              "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s3b-q5b" --q5 --calls const | tee "$RUNNER_TEMP/ptv-s3b-const.txt" | grep -E 'corpus|seccomp|config|TOTAL|differ|START|equal [0-9]+/[0-9]+ ;|error paths|^   fx-'
+              echo
+              echo "== Q5 ablation on this runner (configuration A7, compiled list) =="
+              "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s3b-ab" --q5-ablate --calls const --configs A7 | grep -E '^(ABLATE|baseline|corpus|--)'
+            } 2>&1 | tee -a "$out" || status=$?
+          fi
+          {
+            echo
+            echo "== S1's matrix with the allow-list column R1al =="
+            "$probe" --world "$RUNNER_TEMP/ptv-s3b-s1" --runs R0,R1,R1al | sed -n '/^row /,/^$/p;/R1al: expected/p;/^apply: run R1al/p'
+            echo
+            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s3b-cost" --q5-cost --calls const
+          } 2>&1 | tee -a "$out" || status=$?
+          {
+            echo '```text'
+            cat "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
   # macOS and Windows used to compile for the first time at tag time (RFC 036 G-06).
   # macOS Intel is covered by the release matrix only.
   cross-platform:
