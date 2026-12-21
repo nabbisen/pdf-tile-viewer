@@ -981,16 +981,15 @@ struct Cmp {
 }
 
 /// Two children (P0 and `run`) get the same requests on the same document; the parent compares what comes back.
-fn compare(
-    w: &World,
-    doc: &Path,
-    run: &str,
-    allow: &[PathBuf],
-    scales: &[(f32, u16)],
-    queries: &[&str],
+struct CmpOpts<'a> {
+    scales: &'a [(f32, u16)],
+    queries: &'a [&'a str],
     mark: bool,
-    dump: Option<&Path>,
-) -> Cmp {
+    dump: Option<&'a Path>,
+}
+
+fn compare(w: &World, doc: &Path, run: &str, allow: &[PathBuf], o: &CmpOpts<'_>) -> Cmp {
+    let (scales, queries, mark, dump) = (o.scales, o.queries, o.mark, o.dump);
     let mut out = Cmp {
         cells: Vec::new(),
         search: Vec::new(),
@@ -1251,10 +1250,12 @@ fn q1(w: &World, args: &[String]) {
                 doc,
                 run,
                 &p1_allow,
-                &SCALES,
-                queries,
-                mark,
-                dump.as_deref(),
+                &CmpOpts {
+                    scales: &SCALES,
+                    queries,
+                    mark,
+                    dump: dump.as_deref(),
+                },
             );
             let equal = r.cells.iter().filter(|(_, _, v)| v == "=").count();
             let search: Vec<String> = r.search.iter().map(|(k, v)| format!("{k}: {v}")).collect();
@@ -1346,7 +1347,18 @@ fn q1b(w: &World, args: &[String]) {
             "embedded",
         ] {
             let Some(doc) = w.doc(name) else { continue };
-            let r = compare(w, doc, "P1", allow, &scales, &["alpha"], mark, None);
+            let r = compare(
+                w,
+                doc,
+                "P1",
+                allow,
+                &CmpOpts {
+                    scales: &scales,
+                    queries: &["alpha"],
+                    mark,
+                    dump: None,
+                },
+            );
             let cells: Vec<String> = r
                 .cells
                 .iter()
@@ -2132,7 +2144,10 @@ mod tests {
         let mut b = a.clone();
         assert_eq!(diff_measure(&a, &b, (2, 1), (2, 1)), "=");
         b[4] = 13;
-        assert_eq!(diff_measure(&a, &b, (2, 1), (2, 1)), "DIFF 1/2 px, max 3");
+        assert!(
+            diff_measure(&a, &b, (2, 1), (2, 1))
+                .starts_with("DIFF 1/2 px, max 3; non-white px: P0 2 vs this run 2")
+        );
         assert!(diff_measure(&a, &b, (2, 1), (1, 2)).starts_with("SIZE"));
     }
 
