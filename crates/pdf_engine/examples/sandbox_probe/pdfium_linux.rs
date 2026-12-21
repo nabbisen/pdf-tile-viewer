@@ -954,7 +954,19 @@ fn diff_measure(a: &[u8], b: &[u8], wa: (u32, u32), wb: (u32, u32)) -> String {
             px += 1;
         }
     }
-    format!("DIFF {px}/{} px, max {maxd}", a.len() / 4)
+    let ink = |v: &[u8]| {
+        v.as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[0] != 255 || p[1] != 255 || p[2] != 255)
+            .count()
+    };
+    format!(
+        "DIFF {px}/{} px, max {maxd}; non-white px: P0 {} vs this run {}",
+        a.len() / 4,
+        ink(a),
+        ink(b)
+    )
 }
 
 fn pick_pages(n: usize) -> [u32; 3] {
@@ -977,6 +989,7 @@ fn compare(
     scales: &[(f32, u16)],
     queries: &[&str],
     mark: bool,
+    dump: Option<&Path>,
 ) -> Cmp {
     let mut out = Cmp {
         cells: Vec::new(),
@@ -1004,6 +1017,21 @@ fn compare(
             for &(s, bucket) in scales {
                 let (_, _, wa, ha, da) = a.render(pi, bucket, FMT_RAW)?;
                 let (_, _, wb, hb, db) = b.render(pi, bucket, FMT_RAW)?;
+                if let Some(dir) = dump
+                    && pi == 0
+                    && bucket == 100
+                {
+                    let stem = doc
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    for (who, wd, ht, d) in [("P0", wa, ha, &da), (run, wb, hb, &db)] {
+                        if let Ok(png) = encode_png(d, wd, ht) {
+                            let _ =
+                                fs::write(dir.join(format!("{stem}-{who}-first-page.png")), png);
+                        }
+                    }
+                }
                 out.cells.push((
                     format!("{label} (p{})", pi + 1),
                     s,
@@ -1148,6 +1176,7 @@ fn q1_selftests(w: &World, mark: bool, allow: &[PathBuf]) {
 
 fn q1(w: &World, args: &[String]) {
     let mark = flag(args, "--mark");
+    let dump: Option<PathBuf> = opt(args, "--dump").map(PathBuf::from);
     let runs: Vec<String> = opt(args, "--runs")
         .unwrap_or_else(|| "P1,P4,P1a".into())
         .split(',')
@@ -1217,7 +1246,16 @@ fn q1(w: &World, args: &[String]) {
             } else {
                 &["alpha", "Page 3 line"]
             };
-            let r = compare(w, doc, run, &p1_allow, &SCALES, queries, mark);
+            let r = compare(
+                w,
+                doc,
+                run,
+                &p1_allow,
+                &SCALES,
+                queries,
+                mark,
+                dump.as_deref(),
+            );
             let equal = r.cells.iter().filter(|(_, _, v)| v == "=").count();
             let search: Vec<String> = r.search.iter().map(|(k, v)| format!("{k}: {v}")).collect();
             println!(
@@ -1240,7 +1278,7 @@ fn q1(w: &World, args: &[String]) {
 fn q1b(w: &World, args: &[String]) {
     let mark = flag(args, "--mark");
     println!(
-        "\n== Q1.2 allowance trials: P1 with each allowance; first and last page at scale 1.0 compared with P0 =="
+        "\n== Q1.2 allowance trials: P1 with each allowance; first, middle and last page at scale 1.0 compared with P0 =="
     );
     let root = Path::new("/usr/share/fonts");
     let sub = |needle: &str| -> Option<PathBuf> {
@@ -1308,7 +1346,7 @@ fn q1b(w: &World, args: &[String]) {
             "embedded",
         ] {
             let Some(doc) = w.doc(name) else { continue };
-            let r = compare(w, doc, "P1", allow, &scales, &["alpha"], mark);
+            let r = compare(w, doc, "P1", allow, &scales, &["alpha"], mark, None);
             let cells: Vec<String> = r
                 .cells
                 .iter()

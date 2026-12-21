@@ -129,7 +129,7 @@ jobs:
           # the calls PDFium makes under the restrictions: strace from the runner image, installed from its package source if missing
           if ! command -v strace > /dev/null; then sudo apt-get install -y -qq strace > /dev/null || echo "strace could not be installed: the call summary is skipped"; fi
           if command -v strace > /dev/null; then
-            strace -f -qq -o "$RUNNER_TEMP/ptv-pdfium-strace.txt" "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-pdfium-probe-st" --q1 --runs P1 --mark > /dev/null || true
+            strace -f -qq -s 512 -o "$RUNNER_TEMP/ptv-pdfium-strace.txt" "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-pdfium-probe-st" --q1 --runs P1 --mark > /dev/null || true
             {
               echo
               echo "== strace summary (the P1 children) =="
