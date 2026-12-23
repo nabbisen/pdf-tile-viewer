@@ -1399,6 +1399,7 @@ fn verify_parent(expected: i32) -> bool {
 }
 
 fn child_main(args: &[String]) -> ! {
+    crate::pdfium_linux::core_guard_if_asked();
     let run = opt(args, "--run").unwrap_or_default();
     let rows_mode = opt(args, "--rows").unwrap_or_else(|| "all".into());
     let lifecycle = opt(args, "--lifecycle");

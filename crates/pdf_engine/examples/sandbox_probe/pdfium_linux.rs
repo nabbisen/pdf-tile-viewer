@@ -156,7 +156,17 @@ fn run_selftests(cfg: &ChildCfg, w: &mut impl Write) {
     }
 }
 
+/// S4a2, Part C: when the parent's environment has `PTV_PROBE_CORE_GUARD=1`, the child sets its core limit to 0 and
+/// "not dumpable" first thing, so that S1's matrix and S3's Q1 can be rerun with the switch on and compared. Without
+/// the variable nothing happens.
+pub(crate) fn core_guard_if_asked() {
+    if std::env::var_os("PTV_PROBE_CORE_GUARD").is_some_and(|v| v == "1") {
+        let _ = s4a::core_guard();
+    }
+}
+
 pub fn child_main(args: &[String]) -> ! {
+    core_guard_if_asked();
     let t_main = mono_ns();
     let run = opt(args, "--run").unwrap_or_default();
     let lib = PathBuf::from(opt(args, "--lib").unwrap_or_default());
@@ -1531,7 +1541,10 @@ pub fn main(args: &[String]) -> ! {
     let s3b = ["--q4", "--q5", "--q5-ablate", "--q5-cost"]
         .iter()
         .any(|f| flag(args, f));
-    let s4a = flag(args, "--s4a") || args.iter().any(|a| a.starts_with("--s4a-"));
+    let s4a = flag(args, "--s4a")
+        || args
+            .iter()
+            .any(|a| a.starts_with("--s4a-") || a.starts_with("--s4a2"));
     let all = !flag(args, "--q1") && !flag(args, "--q1b") && !flag(args, "--q2") && !s3b && !s4a;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if all || flag(args, "--q1") {

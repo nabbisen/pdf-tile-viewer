@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::os::unix::process::ExitStatusExt;
 
+mod policy;
 mod proto;
 use proto::*;
 
@@ -127,6 +128,10 @@ enum Point {
     Render,
     Search,
     Ping,
+    /// S4a2: a render of one given page (`n` is the page index), every time it is asked
+    RenderPage,
+    /// S4a2: every request except Open and Close
+    Any,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -180,6 +185,8 @@ impl Fault {
             "render" => Point::Render,
             "search" => Point::Search,
             "ping" => Point::Ping,
+            "renderpage" => Point::RenderPage,
+            "any" => Point::Any,
             _ => return None,
         };
         let act = match a {
@@ -397,8 +404,50 @@ fn st2a() -> Row {
 
 /// The S4a child: the S3 child (PDFium loaded first, then the S1 restrictions, then the self-test forms, then the
 /// requests of protocol v1) plus the fault switch given as `--fault SPEC`.
+/// S4a2: no core dump of this process: core limit 0 and "not dumpable"; the values are read back from the process's own
+/// `/proc/self` entries (and the call that reads the flag).
+pub(crate) fn core_guard() -> String {
+    let z = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    let r1 = unsafe { libc::setrlimit(libc::RLIMIT_CORE, &z) };
+    let r2 = unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) };
+    let limits = fs::read_to_string("/proc/self/limits").unwrap_or_default();
+    let lim = limits
+        .lines()
+        .find(|l| l.starts_with("Max core file size"))
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_else(|| "(no line)".into());
+    let status = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let coredumping = status
+        .lines()
+        .find_map(|l| l.strip_prefix("CoreDumping:"))
+        .map_or("(no field)".to_string(), |v| v.trim().to_string());
+    let dumpable = unsafe { libc::prctl(libc::PR_GET_DUMPABLE, 0, 0, 0, 0) };
+    let owner =
+        fs::metadata("/proc/self").map_or(u32::MAX, |m| std::os::unix::fs::MetadataExt::uid(&m));
+    format!(
+        "setrlimit={r1} set_dumpable={r2}; /proc/self/limits: [{lim}]; /proc/self/status CoreDumping: {coredumping}; prctl(PR_GET_DUMPABLE)={dumpable}; owner uid of /proc/self: {owner}"
+    )
+}
+
 pub fn child(args: &[String]) -> ! {
     let t_main = Instant::now();
+    // S4a2: the core-dump guard comes before anything else (before PDFium is loaded, before any document)
+    let core_line = (opt(args, "--core-guard").as_deref() == Some("1")).then(core_guard);
+    let delay_render = opt(args, "--delay-render")
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(Duration::from_millis);
+    // `--flaky SEED:DENOMINATOR:GENERATION`: every render crashes this child with probability 1/DENOMINATOR
+    let mut flaky = opt(args, "--flaky").and_then(|s| {
+        let mut it = s.split(':').map(|x| x.parse::<u64>().ok());
+        let (seed, den, generation) = (it.next()??, it.next()??, it.next()??);
+        Some((
+            Rng((seed ^ (generation + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15)) | 1),
+            den,
+        ))
+    });
     if flag(args, "--no-core") {
         let z = libc::rlimit {
             rlim_cur: 0,
@@ -442,6 +491,9 @@ pub fn child(args: &[String]) -> ! {
         "LOAD\t{load_ns}\nAPPLY\t{apply_ns}\nRESTRICT\t{}\n",
         clean(&lines.join(" | "))
     );
+    if let Some(c) = &core_line {
+        hello.push_str(&format!("CORE\t{}\n", clean(c)));
+    }
     let t = Instant::now();
     let mut forms = 0u64;
     forms += time_form("ST1", || st_read(&cfg.outside), &mut hello);
@@ -478,8 +530,20 @@ pub fn child(args: &[String]) -> ! {
             K_PING => Some(Point::Ping),
             _ => None,
         };
-        let fnow =
-            fault.filter(|f| Some(f.point) == point && (f.point == Point::Search || f.n == count));
+        let fnow = fault.filter(|f| match f.point {
+            Point::RenderPage => kind == K_RENDER && Rd { b: &payload, p: 0 }.u32() == Some(f.n),
+            Point::Any => matches!(
+                kind,
+                K_RENDER | K_SEARCH | K_TEXT | K_OUTLINE | K_LINKS | K_PING
+            ),
+            p => Some(p) == point && (p == Point::Search || f.n == count),
+        });
+        if kind == K_RENDER
+            && let Some((rng, den)) = flaky.as_mut()
+            && rng.below(*den) == 0
+        {
+            act_now(Act::Abort);
+        }
         if let Some(f) = fnow
             && f.point != Point::Search
             && f.act.before_answer()
@@ -577,6 +641,9 @@ pub fn child(args: &[String]) -> ! {
                         p.extend_from_slice(&iw.to_le_bytes());
                         p.extend_from_slice(&ih.to_le_bytes());
                         p.extend_from_slice(&data);
+                        if let Some(d) = delay_render {
+                            std::thread::sleep(d); // a child that is merely slow (S4a2)
+                        }
                         send_answer(&mut w, ans_act, A_OK, id, &p);
                     }
                     Err(e) => send_answer(&mut w, ans_act, A_ERROR, id, &err_payload(E_FAILED, &e)),
@@ -668,6 +735,29 @@ pub struct SupCfg {
     pub restrict: bool,
     /// the child sets its core-dump limit to 0 first (`--no-core`)
     pub no_core: bool,
+    /// S4a2: the child's core-dump guard (core limit 0 and not dumpable), first thing it does
+    pub core_guard: bool,
+    /// S4a2: the child delays every render answer by this many ms (a slow but healthy child)
+    pub delay_render: Option<u64>,
+    /// S4a2: (seed, denominator): every render crashes the child with probability 1/denominator
+    pub flaky: Option<(u64, u64)>,
+    /// S4a2: the restart policy (A is the S4a behaviour)
+    pub policy: Policy,
+    /// S4a2: P-B and P-C: the document is refused after this many consecutive failed requests
+    pub consec_cap: u32,
+    /// S4a2: P-C: the retry after a watchdog kill gets this many times the watchdog
+    pub retry_factor: u32,
+}
+
+/// S4a2: how the supervisor limits restarts of one document
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Policy {
+    /// a cumulative cap of restarts per document, never reset (as built in S4a)
+    A,
+    /// a memory of requests that failed on two children, and a cap on consecutive failures reset by any answer
+    B,
+    /// B, and the retry after a watchdog kill gets a longer deadline
+    C,
 }
 
 impl Default for SupCfg {
@@ -682,6 +772,12 @@ impl Default for SupCfg {
             persistent: false,
             restrict: true,
             no_core: false,
+            core_guard: false,
+            delay_render: None,
+            flaky: None,
+            policy: Policy::A,
+            consec_cap: 3,
+            retry_factor: 2,
         }
     }
 }
@@ -717,6 +813,8 @@ pub struct Timeline {
     pub finished: u64,
     pub how: String,
     pub attempts: u32,
+    /// S4a2: answered at once from the memory of failed requests (no child touched)
+    pub from_memory: bool,
 }
 
 pub enum SupErr {
@@ -774,6 +872,14 @@ pub struct Sup<'w> {
     pub last_hello: String,
     pub last_start_ns: u64,
     buf: Vec<u8>,
+    /// S4a2: requests that failed on two children (keys), policies B and C
+    memory: std::collections::HashSet<String>,
+    /// S4a2: failed requests in a row, reset by any answer
+    consec: u32,
+    pub from_memory: u32,
+    /// S4a2: the time every child was started (monotonic ns)
+    pub start_log: Vec<u64>,
+    deadline_mul: u32,
 }
 
 fn spawn_raw(
@@ -830,6 +936,21 @@ fn spawn_raw(
     Ok((child?, pair.map(|(m, _)| m)))
 }
 
+/// S4a2: what makes two requests "the same" for the memory of failed requests: kind, page, scale bucket and format;
+/// for a search the query text.
+fn request_key(req: &Req) -> String {
+    match req {
+        Req::Open { .. } => "open".into(),
+        Req::Render { page, bucket, png } => format!("render:{page}:{bucket}:{png}"),
+        Req::Search { query } => format!("search:{query}"),
+        Req::Text { page } => format!("text:{page}"),
+        Req::Outline => "outline".into(),
+        Req::Links { page } => format!("links:{page}"),
+        Req::Close => "close".into(),
+        Req::Ping => "ping".into(),
+    }
+}
+
 impl<'w> Sup<'w> {
     pub fn new(w: &'w World, doc: &Path, cfg: SupCfg) -> Sup<'w> {
         Sup {
@@ -847,6 +968,11 @@ impl<'w> Sup<'w> {
             last_hello: String::new(),
             last_start_ns: 0,
             buf: vec![0u8; 256 * 1024],
+            memory: std::collections::HashSet::new(),
+            consec: 0,
+            from_memory: 0,
+            start_log: Vec::new(),
+            deadline_mul: 1,
         }
     }
 
@@ -875,6 +1001,18 @@ impl<'w> Sup<'w> {
         if self.cfg.no_core {
             extra.push("--no-core".into());
         }
+        if self.cfg.core_guard {
+            extra.push("--core-guard".into());
+            extra.push("1".into());
+        }
+        if let Some(d) = self.cfg.delay_render {
+            extra.push("--delay-render".into());
+            extra.push(d.to_string());
+        }
+        if let Some((seed, den)) = self.cfg.flaky {
+            extra.push("--flaky".into());
+            extra.push(format!("{seed}:{den}:{generation}"));
+        }
         if let Some(f) = fault {
             extra.push("--fault".into());
             extra.push(f);
@@ -885,6 +1023,7 @@ impl<'w> Sup<'w> {
         let _ = sock.set_write_timeout(Some(Duration::from_secs(2)));
         let pid = child.id() as i32;
         self.started += 1;
+        self.start_log.push(mono_ns());
         self.table.new_child();
         self.table.expect_hello();
         self.chd = Some(Chd {
@@ -1037,7 +1176,7 @@ impl<'w> Sup<'w> {
     fn attempt(&mut self, req: &Req, tl: &mut Timeline) -> Result<Frame, (Fail, Option<String>)> {
         if self.chd.is_none() {
             if self.started > 0 {
-                if self.restarts >= self.cfg.cap {
+                if self.cfg.policy == Policy::A && self.restarts >= self.cfg.cap {
                     self.refused = true;
                     return Err((Fail::Io("restart cap reached".into()), Some("cap".into())));
                 }
@@ -1057,7 +1196,7 @@ impl<'w> Sup<'w> {
         let dl = if matches!(req, Req::Open { .. }) {
             self.cfg.open_deadline
         } else {
-            self.cfg.watchdog
+            self.cfg.watchdog * self.deadline_mul
         };
         let f = self.read_until_final(id, dl, None).map_err(|f| (f, None))?;
         self.drain_trailing().map_err(|f| (f, None))?;
@@ -1074,6 +1213,20 @@ impl<'w> Sup<'w> {
         if let Req::Open { password } = req {
             self.opened = Some(password.clone());
         }
+        self.deadline_mul = 1;
+        let key = request_key(req);
+        if self.cfg.policy != Policy::A && !self.refused && self.memory.contains(&key) {
+            // S4a2: this request failed on two children before: answered at once, no child is touched
+            self.from_memory += 1;
+            tl.from_memory = true;
+            tl.finished = mono_ns();
+            return Outcome {
+                result: Err(SupErr::ChildFailed(
+                    "answered from memory: the same request failed on two children".into(),
+                )),
+                tl,
+            };
+        }
         loop {
             if self.refused {
                 tl.finished = mono_ns();
@@ -1088,6 +1241,7 @@ impl<'w> Sup<'w> {
                 Ok(f) => {
                     tl.delivered = Some(mono_ns());
                     tl.finished = mono_ns();
+                    self.consec = 0; // any complete valid answer resets the count (policies B and C)
                     if matches!(req, Req::Close) {
                         self.opened = None;
                     }
@@ -1114,7 +1268,17 @@ impl<'w> Sup<'w> {
                         tl.how = format!("{}; {st}", fail.text());
                     }
                     tl.attempts += 1;
+                    if self.cfg.policy == Policy::C && matches!(fail, Fail::Timeout) {
+                        self.deadline_mul = self.cfg.retry_factor.max(1);
+                    }
                     if tl.attempts >= 2 {
+                        if self.cfg.policy != Policy::A {
+                            self.memory.insert(key);
+                            self.consec += 1;
+                            if self.consec >= self.cfg.consec_cap {
+                                self.refused = true;
+                            }
+                        }
                         tl.finished = mono_ns();
                         return Outcome {
                             result: Err(SupErr::ChildFailed(fail.text())),
@@ -2071,6 +2235,10 @@ fn fuzz_section() {
 }
 
 pub fn run(w: &World, args: &[String]) {
+    if args.iter().any(|a| a.starts_with("--s4a2")) {
+        policy::run(w, args);
+        return;
+    }
     let o = Opts {
         quick: flag(args, "--quick"),
         n: opt(args, "--n")
