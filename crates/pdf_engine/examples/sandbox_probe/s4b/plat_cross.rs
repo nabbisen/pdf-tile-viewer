@@ -667,16 +667,33 @@ fn parent_death(h: &CrossHost<'_>, run: &str) {
     #[cfg(target_os = "macos")]
     {
         println!(
-            "macOS: a helper process (a stand-in for the app) starts two sleeping children, one with the kqueue watcher on its parent (`EVFILT_PROC`, `NOTE_EXIT`; the same function the real children use) and one without (negative control)."
+            "macOS: a helper process (a stand-in for the app) starts two sleeping children, one with the kqueue watcher on its parent (`EVFILT_PROC`, `NOTE_EXIT`; the same function the real children use; it watches `getppid()` read when the child has started) and one without (negative control). The helper ends in three ways; for the kill, the delay between reading the children's pids and the kill is a parameter."
         );
-        for (label, mode, kill_helper) in [
-            ("the helper ends normally (exit 0)", "exit", false),
-            ("the helper is killed with SIGKILL", "wait", true),
+        for (label, mode, kill_helper, delay_ms) in [
+            (
+                "the helper ends normally (exit 0, 300 ms after the children started)",
+                "exit",
+                false,
+                0u64,
+            ),
+            (
+                "the helper is killed with SIGKILL 600 ms after the children were started",
+                "wait",
+                true,
+                600,
+            ),
+            (
+                "the helper is killed with SIGKILL at once after its pids were read (the children may not have started their watcher)",
+                "wait",
+                true,
+                0,
+            ),
         ] {
             let Some((mut c, pids)) = helper(mode) else {
                 println!("   {label}: helper did not start");
                 continue;
             };
+            std::thread::sleep(Duration::from_millis(delay_ms));
             let t = Instant::now();
             if kill_helper {
                 let _ = c.kill();

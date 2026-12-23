@@ -1678,6 +1678,43 @@ fn selftest(h: &dyn Host, run: &str, o: &Opts) {
     h.extras("selftest", o);
 }
 
+/// How late a timed wait ends on this machine, idle and with one busy thread (the watchdog of the supervisor is such a wait).
+fn timer(o: &Opts) {
+    println!(
+        "\n== S4b 8: how late a timed wait ends (the supervisor's watchdog is `recv_timeout` on a channel that stays silent) =="
+    );
+    let n = if o.quick { 10 } else { 20 };
+    for (label, busy) in [
+        ("no other thread of this probe is running", false),
+        ("one thread of this probe spinning", true),
+    ] {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let th = busy.then(|| {
+            let s2 = stop.clone();
+            std::thread::spawn(move || {
+                while !s2.load(std::sync::atomic::Ordering::Relaxed) {
+                    std::hint::black_box(0u64);
+                }
+            })
+        });
+        for ms in [50u64, 200] {
+            let (tx, rx) = mpsc::channel::<u8>();
+            let mut over = Vec::new();
+            for _ in 0..n {
+                let t = Instant::now();
+                let _ = rx.recv_timeout(Duration::from_millis(ms));
+                over.push(t.elapsed().as_secs_f64() * 1e3 - ms as f64);
+            }
+            drop(tx);
+            println!("   {label}; wait {ms} ms: lateness in ms {}", stats(&over));
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(t) = th {
+            let _ = t.join();
+        }
+    }
+}
+
 fn fuzz() {
     println!("\n== S4b 7: the decoder alone, seeded random test (the same code as S4a) ==");
     let seed = 0x0051_5441_0000_0001u64;
@@ -1779,6 +1816,10 @@ pub fn run(h: &dyn Host, args: &[String]) {
             "pdeath",
             std::panic::AssertUnwindSafe(|| h.extras(&format!("pdeath:{run}"), &oo)),
         );
+    }
+    if want("timer") {
+        let oo = o.clone();
+        section("timer", std::panic::AssertUnwindSafe(|| timer(&oo)));
     }
     if want("fuzz") {
         section("fuzz", fuzz);
