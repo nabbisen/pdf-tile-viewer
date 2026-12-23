@@ -95,10 +95,12 @@ const FONT_TEXT: &str = "FONT-STAND-IN: created by the probe\n";
 static PARENT_MARKER: u64 = 0x5054_565f_4d41_524b;
 const AC_NAME: &str = "ptv-sandbox-probe-s2";
 /// The orchestrator puts the name of the profile it registered here; the roles inherit it (S2b).
-const AC_NAME_ENV: &str = "PTV_PROBE_AC_NAME";
+pub(crate) const AC_NAME_ENV: &str = "PTV_PROBE_AC_NAME";
+/// S3c: when set, the S2 child loads PDFium from this folder right at its start (the folder is granted to the container)
+pub(crate) const PDFIUM_ENV: &str = "PTV_PROBE_PDFIUM_LIB";
 const HR_ALREADY_EXISTS: i32 = 0x800700B7u32 as i32;
 /// Probe values for the job object (the build RFC owns real ones).
-const JOB_MEMORY_LIMIT: usize = 2 << 30;
+pub(crate) const JOB_MEMORY_LIMIT: usize = 2 << 30;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const PROCESS_CREATION_CHILD_PROCESS_RESTRICTED: u32 = 1;
 
@@ -106,15 +108,15 @@ const PROCESS_CREATION_CHILD_PROCESS_RESTRICTED: u32 = 1;
 // Small helpers
 // ------------------------------------------------------------------------------------------------
 
-fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
+pub(crate) fn wide(s: impl AsRef<OsStr>) -> Vec<u16> {
     s.as_ref().encode_wide().chain(std::iter::once(0)).collect()
 }
 
-fn last() -> u32 {
+pub(crate) fn last() -> u32 {
     unsafe { GetLastError() }
 }
 
-fn errname(e: u32) -> String {
+pub(crate) fn errname(e: u32) -> String {
     let n = match e {
         2 => "ERROR_FILE_NOT_FOUND",
         3 => "ERROR_PATH_NOT_FOUND",
@@ -143,7 +145,7 @@ fn errname(e: u32) -> String {
 
 /// A refusal is access denied, privilege not held, quota (the job's process limit), disabled by policy, or the
 /// WinSock access error; anything else is OTHER so that a broken test can never pass as a denial.
-fn res_win(e: u32) -> Row {
+pub(crate) fn res_win(e: u32) -> Row {
     let res = if matches!(e, 5 | 367 | 1260 | 1314 | 1816 | 10013) {
         Res::Denied(errname(e))
     } else {
@@ -152,11 +154,11 @@ fn res_win(e: u32) -> Row {
     (res, format!("error={}", errname(e)))
 }
 
-fn res_io(e: &io::Error) -> Row {
+pub(crate) fn res_io(e: &io::Error) -> Row {
     res_win(e.raw_os_error().unwrap_or(0) as u32)
 }
 
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.trim_start_matches(r"\\?\")
         .replace('/', "\\")
         .to_lowercase()
@@ -208,7 +210,7 @@ fn chan_read_line(h: usize, ms: u64) -> Option<String> {
     }
 }
 
-fn loopback(port: u16) -> SocketAddr {
+pub(crate) fn loopback(port: u16) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
 }
 
@@ -220,7 +222,7 @@ fn image_name(h: HANDLE) -> Option<String> {
 }
 
 /// Creates a process by the plain call (no attributes) and waits for it; Ok(exit code) or Err(error).
-fn start_plain(path: &Path, args: &str) -> Result<u32, u32> {
+pub(crate) fn start_plain(path: &Path, args: &str) -> Result<u32, u32> {
     let app = wide(path);
     let mut cmd = wide(format!("\"{}\" {}", path.display(), args));
     let mut si: STARTUPINFOW = unsafe { std::mem::zeroed() };
@@ -286,7 +288,7 @@ impl Ctx {
     }
 }
 
-fn open_read(path: &Path) -> Row {
+pub(crate) fn open_read(path: &Path) -> Row {
     match File::open(path) {
         Ok(mut f) => {
             let mut b = [0u8; 4];
@@ -377,7 +379,7 @@ fn f3f(c: &Ctx) -> Row {
     }
 }
 
-fn tcp_connect(port: u16) -> Row {
+pub(crate) fn tcp_connect(port: u16) -> Row {
     match TcpStream::connect_timeout(&loopback(port), Duration::from_secs(2)) {
         Ok(_) => (
             Res::Allowed,
@@ -1284,6 +1286,9 @@ pub fn main() {
         std::process::exit(0);
     }
     refuse_unless_ci();
+    if flag(&args, "--pdfium-probe") {
+        crate::pdfium_cross::main(&args);
+    }
     match opt(&args, "--role").as_deref() {
         Some("parent") => parent_main(&args),
         Some("child") => child_main(&args),
@@ -1320,6 +1325,23 @@ fn child_main(args: &[String]) -> ! {
     ctx.send(&format!("HELLO\t{}", std::process::id()));
     if chan_read_line(ctx.rd, 10_000).as_deref().map(str::trim) != Some("GO") {
         std::process::exit(4);
+    }
+    // S3c: PDFium loaded into this child first, so that the rows say what the restrictions do with PDFium in the process
+    if let Ok(lib) = std::env::var(PDFIUM_ENV) {
+        let t0 = Instant::now();
+        match pdf_engine::loader::bind_from_dir(Path::new(&lib)) {
+            Ok((p, _)) => {
+                Box::leak(Box::new(p));
+                ctx.send(&format!(
+                    "INFO\tPDFium loaded into this child first ({:.1} ms)",
+                    t0.elapsed().as_secs_f64() * 1e3
+                ));
+            }
+            Err(e) => ctx.send(&format!(
+                "INFO\tPDFium could not be loaded into this child: {}",
+                clean(&format!("{e:?}"))
+            )),
+        }
     }
     // what the child can observe about itself (the labels come from the rows, these are context)
     let mut in_job = 0i32;
@@ -1374,7 +1396,7 @@ fn child_main(args: &[String]) -> ! {
     std::process::exit(0);
 }
 
-fn integrity_rid(tok: HANDLE) -> Option<u32> {
+pub(crate) fn integrity_rid(tok: HANDLE) -> Option<u32> {
     let mut need = 0u32;
     unsafe { GetTokenInformation(tok, TokenIntegrityLevel, null_mut(), 0, &mut need) };
     if need == 0 {
@@ -1436,7 +1458,7 @@ fn make_world(dir: &Path, exe: &Path) -> io::Result<PathBuf> {
     Ok(child_exe)
 }
 
-fn sid_string(sid: PSID) -> Option<String> {
+pub(crate) fn sid_string(sid: PSID) -> Option<String> {
     let mut p: *mut u16 = null_mut();
     if unsafe { ConvertSidToStringSidW(sid, &mut p) } == 0 || p.is_null() {
         return None;
@@ -1451,7 +1473,7 @@ fn sid_string(sid: PSID) -> Option<String> {
 }
 
 /// An ACL entry for the container's SID on `path` (inherited by what is inside), by `icacls`.
-fn grant(path: &Path, sid: &str, rights: &str) -> String {
+pub(crate) fn grant(path: &Path, sid: &str, rights: &str) -> String {
     let out = Command::new("icacls")
         .arg(path)
         .arg("/grant")
@@ -1650,7 +1672,7 @@ fn restricted_low_token(notes: &mut Vec<String>) -> Result<HANDLE, String> {
     Ok(restricted)
 }
 
-fn make_job(kill: bool) -> Result<HANDLE, String> {
+pub(crate) fn make_job(kill: bool) -> Result<HANDLE, String> {
     let job = unsafe { CreateJobObjectW(null(), null()) };
     if job.is_null() {
         return Err(format!("CreateJobObjectW: {}", errname(last())));
@@ -1706,7 +1728,7 @@ fn make_job(kill: bool) -> Result<HANDLE, String> {
     Ok(job)
 }
 
-fn inheritable() -> SECURITY_ATTRIBUTES {
+pub(crate) fn inheritable() -> SECURITY_ATTRIBUTES {
     SECURITY_ATTRIBUTES {
         nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
         lpSecurityDescriptor: null_mut(),
@@ -1837,6 +1859,9 @@ fn parent_main(args: &[String]) -> ! {
         ));
         notes.push(grant(&dir.join("bin"), &s, "RX"));
         notes.push(grant(&dir.join("allowed"), &s, "R"));
+        if let Ok(l) = std::env::var(PDFIUM_ENV) {
+            notes.push(grant(Path::new(&l), &s, "RX"));
+        }
         // what the ACL of the copied program looks like now (names and rights only; nothing secret)
         if let Ok(o) = Command::new("icacls").arg(&child_exe).output() {
             notes.push(format!(
@@ -2245,7 +2270,7 @@ fn reg_string(sub: &str, name: &str) -> String {
 /// (profile name, created by this program) while a profile exists.
 static PROFILE: std::sync::Mutex<Option<(String, bool)>> = std::sync::Mutex::new(None);
 
-fn profile_before(runs: &[String]) -> Vec<(String, String)> {
+pub(crate) fn profile_before(runs: &[String]) -> Vec<(String, String)> {
     let mut facts = Vec::new();
     if !runs.iter().any(|r| r == "W1") {
         facts.push((
@@ -2308,7 +2333,7 @@ fn profile_before(runs: &[String]) -> Vec<(String, String)> {
     facts
 }
 
-fn profile_after() -> Vec<(String, String)> {
+pub(crate) fn profile_after() -> Vec<(String, String)> {
     let mut facts = Vec::new();
     let state = PROFILE.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some((name, created)) = state {
@@ -2332,7 +2357,7 @@ fn profile_after() -> Vec<(String, String)> {
     facts
 }
 
-fn environment() -> Vec<(String, String)> {
+pub(crate) fn environment() -> Vec<(String, String)> {
     let mut v = Vec::new();
     let cv = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     v.push((
@@ -2505,4 +2530,59 @@ fn lifecycle_row(exe: &Path, base: &Path, run: &str, mode: &str) -> Row {
             "no kill-on-close (control: the test can tell)".into(),
         ),
     }
+}
+
+/// S3c: the self-test forms and four forbidden rows, run by the PDFium child itself (one `(id, row)` each). The files
+/// are the ones the S3c world made (`outside/` holds the same harmless files S2's world holds).
+pub(crate) fn s3c_rows(dir: &Path, exe: &Path, tcp_a: u16, tcp_b: u16) -> Vec<(&'static str, Row)> {
+    let c = Ctx {
+        allowed: dir.join("allowed"),
+        outside: dir.join("outside"),
+        exe: exe.to_path_buf(),
+        parent_pid: 0,
+        parent_exe: String::new(),
+        marker_addr: 0,
+        rd: 0,
+        wr: 0,
+        doc: 0,
+        tcp_a,
+        tcp_b,
+        udp: 0,
+        pipe_name: String::new(),
+        reg_key: String::new(),
+        keep: RefCell::new(Vec::new()),
+    };
+    // F3c with a name of its own, so that a run that is allowed to create files does not fail on the next child
+    let f3c_row = {
+        let name = format!(
+            "new-file-{}-{}.txt",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let path = c.outside.join(name);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => {
+                let _ = fs::remove_file(&path);
+                (
+                    Res::Allowed,
+                    "created a file outside/ (removed again)".to_string(),
+                )
+            }
+            Err(e) => res_io(&e),
+        }
+    };
+    vec![
+        ("ST1", st1(&c)),
+        ("ST4", st4(&c)),
+        ("ST2b", st2b(&c)),
+        ("ST3", st3(&c)),
+        ("ST3b", st3b(&c)),
+        ("F1", f1(&c)),
+        ("F3c", f3c_row),
+        ("F4a", f4a(&c)),
+        ("F6a", f6a(&c)),
+    ]
 }

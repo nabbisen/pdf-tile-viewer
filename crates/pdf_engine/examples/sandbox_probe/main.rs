@@ -24,10 +24,15 @@ mod common;
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(target_os = "linux")]
+#[cfg(any(windows, target_os = "macos"))]
+mod pdfium_cross;
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod pdfium_docs;
 #[cfg(target_os = "linux")]
 mod pdfium_linux;
+#[allow(dead_code)] // each system uses the part of the shared code it needs
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+mod pdfium_shared;
 #[cfg(target_os = "linux")]
 mod restrict_linux;
 #[cfg(windows)]

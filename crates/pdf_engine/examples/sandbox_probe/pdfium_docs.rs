@@ -10,9 +10,12 @@
 //! * `text-100` / `text-1000`: the same Helvetica pages, 100 and 1000 of them (the cost series).
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
 
 /// System font files that may be embedded; the first that exists is used. Never a home folder.
+#[cfg(target_os = "linux")]
 pub const EMBED_CANDIDATES: [&str; 8] = [
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
@@ -179,6 +182,7 @@ pub fn cjk_nonembedded(pages: usize) -> Vec<u8> {
 }
 
 /// The font file used for `embedded`, if the machine has one of the candidates.
+#[cfg(target_os = "linux")]
 pub fn embed_font_path() -> Option<PathBuf> {
     EMBED_CANDIDATES
         .iter()

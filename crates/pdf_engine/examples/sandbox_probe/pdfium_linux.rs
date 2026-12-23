@@ -24,11 +24,12 @@ use crate::linux::{
     st_read, tcp_connect,
 };
 use crate::pdfium_docs as docs;
+use crate::pdfium_shared::*;
 use crate::restrict_linux::*;
 use pdfium_render::prelude::*;
 use std::ffi::c_long;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::net::TcpListener;
 use std::os::fd::{FromRawFd, RawFd};
 use std::os::unix::fs::PermissionsExt;
@@ -42,13 +43,6 @@ mod s3b;
 
 const SOCK_FD: RawFd = 3;
 const DOC_FD: RawFd = 4;
-/// Longest edge of a render (the engine's own cap, `render.rs`).
-const MAX_PIXEL_EDGE: i32 = 8192;
-/// No frame of the channel is longer than this (an 8192 x 8192 RGBA image is 256 MiB).
-const MAX_FRAME: usize = 300 * 1024 * 1024;
-const REPEATS: usize = 15;
-const SCALES: [(f32, u16); 3] = [(1.0, 100), (0.2, 20), (5.0, 500)];
-
 // ------------------------------------------------------------------------------------------------
 // Expectations, written before the first run (printed with every output; the letters/words never change)
 // ------------------------------------------------------------------------------------------------
@@ -70,257 +64,6 @@ const S1_FORBIDDEN: [(&str, [char; 4]); 3] = [
     ("P1", ['D', 'D', 'D', 'D']),
     ("P4", ['A', 'A', 'D', 'D']),
 ];
-
-// ------------------------------------------------------------------------------------------------
-// The channel: frames of u32 length + payload; first payload byte = tag
-// ------------------------------------------------------------------------------------------------
-
-fn write_frame2(w: &mut impl Write, head: &[u8], tail: &[u8]) -> io::Result<()> {
-    let len = (head.len() + tail.len()) as u32;
-    w.write_all(&len.to_le_bytes())?;
-    w.write_all(head)?;
-    w.write_all(tail)
-}
-
-fn read_frame(r: &mut impl Read, max: usize) -> io::Result<Vec<u8>> {
-    let mut l = [0u8; 4];
-    r.read_exact(&mut l)?;
-    let n = u32::from_le_bytes(l) as usize;
-    if n > max {
-        return Err(io::Error::other(format!(
-            "frame of {n} bytes is longer than the bound {max}"
-        )));
-    }
-    let mut v = vec![0u8; n];
-    r.read_exact(&mut v)?;
-    Ok(v)
-}
-
-struct Rd<'a> {
-    b: &'a [u8],
-    p: usize,
-}
-
-impl<'a> Rd<'a> {
-    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
-        let s = self.b.get(self.p..self.p + n)?;
-        self.p += n;
-        Some(s)
-    }
-    fn u8(&mut self) -> Option<u8> {
-        self.take(1).map(|s| s[0])
-    }
-    fn u16(&mut self) -> Option<u16> {
-        self.take(2).map(|s| u16::from_le_bytes([s[0], s[1]]))
-    }
-    fn u32(&mut self) -> Option<u32> {
-        self.take(4)
-            .map(|s| u32::from_le_bytes(s.try_into().unwrap_or([0; 4])))
-    }
-    fn u64(&mut self) -> Option<u64> {
-        self.take(8)
-            .map(|s| u64::from_le_bytes(s.try_into().unwrap_or([0; 8])))
-    }
-    fn f32(&mut self) -> Option<f32> {
-        self.u32().map(f32::from_bits)
-    }
-    fn rest(&mut self) -> &'a [u8] {
-        let s = &self.b[self.p..];
-        self.p = self.b.len();
-        s
-    }
-}
-
-// requests (parent -> child)
-const Q_OPEN: u8 = 1;
-const Q_RENDER: u8 = 2;
-const Q_SEARCH: u8 = 3;
-const Q_CLOSE: u8 = 4;
-const Q_APPLY: u8 = 5;
-const Q_QUIT: u8 = 6;
-const FMT_RAW: u8 = 0;
-const FMT_PNG: u8 = 1;
-// answers (child -> parent)
-const A_ERR: u8 = 0;
-const A_OPENED: u8 = 1;
-const A_IMAGE: u8 = 2;
-const A_SEARCHED: u8 = 3;
-const A_ACK: u8 = 4;
-const A_INFO: u8 = 5;
-const A_READY: u8 = 6;
-const A_TEXT: u8 = 7;
-
-enum Reply {
-    Err(String),
-    Opened {
-        open_ns: u64,
-        sizes: Vec<(f32, f32)>,
-    },
-    Image {
-        render_ns: u64,
-        encode_ns: u64,
-        w: u32,
-        h: u32,
-        data: Vec<u8>,
-    },
-    Searched {
-        search_ns: u64,
-        total: u32,
-        pages: Vec<(u32, u32)>,
-    },
-    Ack,
-    Info(String),
-    Text(String),
-    Ready {
-        t_main: u64,
-        t_loaded: u64,
-        t_applied: u64,
-        t_tests: u64,
-        restricted: bool,
-    },
-}
-
-fn decode(frame: &[u8]) -> Option<Reply> {
-    let mut r = Rd { b: frame, p: 0 };
-    Some(match r.u8()? {
-        A_ERR => Reply::Err(String::from_utf8_lossy(r.rest()).into_owned()),
-        A_OPENED => {
-            let open_ns = r.u64()?;
-            let n = r.u32()? as usize;
-            if n > 1_000_000 {
-                return None;
-            }
-            let mut sizes = Vec::with_capacity(n);
-            for _ in 0..n {
-                sizes.push((r.f32()?, r.f32()?));
-            }
-            Reply::Opened { open_ns, sizes }
-        }
-        A_IMAGE => {
-            let render_ns = r.u64()?;
-            let encode_ns = r.u64()?;
-            let w = r.u32()?;
-            let h = r.u32()?;
-            Reply::Image {
-                render_ns,
-                encode_ns,
-                w,
-                h,
-                data: r.rest().to_vec(),
-            }
-        }
-        A_SEARCHED => {
-            let search_ns = r.u64()?;
-            let total = r.u32()?;
-            let n = r.u32()? as usize;
-            if n > 1_000_000 {
-                return None;
-            }
-            let mut pages = Vec::with_capacity(n);
-            for _ in 0..n {
-                pages.push((r.u32()?, r.u32()?));
-            }
-            Reply::Searched {
-                search_ns,
-                total,
-                pages,
-            }
-        }
-        A_ACK => Reply::Ack,
-        A_INFO => Reply::Info(String::from_utf8_lossy(r.rest()).into_owned()),
-        A_TEXT => Reply::Text(String::from_utf8_lossy(r.rest()).into_owned()),
-        A_READY => Reply::Ready {
-            t_main: r.u64()?,
-            t_loaded: r.u64()?,
-            t_applied: r.u64()?,
-            t_tests: r.u64()?,
-            restricted: r.u8()? == 1,
-        },
-        _ => return None,
-    })
-}
-
-fn mono_ns() -> u64 {
-    let mut ts = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
-    ts.tv_sec as u64 * 1_000_000_000 + ts.tv_nsec as u64
-}
-
-// ------------------------------------------------------------------------------------------------
-// What PDFium is asked to do (the same code in the child and in the in-process baseline)
-// ------------------------------------------------------------------------------------------------
-
-type Doc<'a> = PdfDocument<'a>;
-/// width and height in points of every page
-type Sizes = Vec<(f32, f32)>;
-/// (page index, matches on it)
-type PageCounts = Vec<(u32, u32)>;
-
-fn open_core<'a>(pdfium: &'a Pdfium, f: File) -> Result<(Doc<'a>, Sizes), String> {
-    open_core_pw(pdfium, f, None)
-}
-
-fn open_core_pw<'a>(
-    pdfium: &'a Pdfium,
-    f: File,
-    password: Option<&str>,
-) -> Result<(Doc<'a>, Sizes), String> {
-    let doc = pdfium
-        .load_pdf_from_reader(f, password)
-        .map_err(|e| e.to_string())?;
-    // as the engine does: the size of every page is read at open
-    let mut sizes = Vec::new();
-    for page in doc.pages().iter() {
-        sizes.push((page.width().value, page.height().value));
-    }
-    Ok((doc, sizes))
-}
-
-fn render_core(doc: &Doc<'_>, page: u32, bucket: u16) -> Result<(u32, u32, Vec<u8>, u64), String> {
-    let p = doc.pages().get(page as i32).map_err(|e| e.to_string())?;
-    let scale = f32::from(bucket) / 100.0;
-    let target_w = ((p.width().value * scale).round() as i32).clamp(1, MAX_PIXEL_EDGE);
-    let cfg = PdfRenderConfig::new()
-        .set_target_width(target_w)
-        .set_maximum_height(MAX_PIXEL_EDGE);
-    let t0 = Instant::now();
-    let bitmap = p.render_with_config(&cfg).map_err(|e| e.to_string())?;
-    let (w, h) = (bitmap.width() as u32, bitmap.height() as u32);
-    let rgba = bitmap.as_rgba_bytes();
-    Ok((w, h, rgba, t0.elapsed().as_nanos() as u64))
-}
-
-fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut out, width, height);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        let mut w = enc.write_header().map_err(|e| e.to_string())?;
-        w.write_image_data(rgba).map_err(|e| e.to_string())?;
-    }
-    Ok(out)
-}
-
-fn search_core(doc: &Doc<'_>, query: &str) -> Result<(u32, PageCounts, u64), String> {
-    let t0 = Instant::now();
-    let options = PdfSearchOptions::new();
-    let mut pages = Vec::new();
-    let mut total = 0u32;
-    for (i, page) in doc.pages().iter().enumerate() {
-        let text = page.text().map_err(|e| e.to_string())?;
-        let s = text.search(query, &options).map_err(|e| e.to_string())?;
-        let n = s.iter(PdfSearchDirection::SearchForward).count() as u32;
-        if n > 0 {
-            pages.push((i as u32, n));
-            total += n;
-        }
-    }
-    Ok((total, pages, t0.elapsed().as_nanos() as u64))
-}
 
 // ------------------------------------------------------------------------------------------------
 // The child
@@ -366,12 +109,6 @@ fn apply_restrictions(cfg: &ChildCfg, with_landlock: bool) -> Vec<String> {
         eprintln!("PTV-APPLIED-MARKER");
     }
     v
-}
-
-fn send_info(w: &mut impl Write, text: &str) {
-    let mut h = vec![A_INFO];
-    h.extend_from_slice(text.replace(['\n', '\r'], " ").as_bytes());
-    let _ = write_frame2(w, &h, &[]);
 }
 
 /// The harmless forms of S1 (ST1, ST2b, ST3, ST3b, ST4) and four of the forbidden rows (F1, F3c, F4a, F6a),
@@ -500,98 +237,23 @@ pub fn child_main(args: &[String]) -> ! {
             Err(_) => std::process::exit(0),
         };
         let mut rd = Rd { b: &frame, p: 0 };
-        let err = |w: &mut UnixStream, m: &str| {
-            let mut h = vec![A_ERR];
-            h.extend_from_slice(clean(m).as_bytes());
-            let _ = write_frame2(w, &h, &[]);
+        let Some(tag) = rd.u8() else {
+            send_err(&mut w, "unknown request");
+            continue;
         };
-        match rd.u8() {
-            Some(Q_OPEN) => {
-                let dup = unsafe { libc::fcntl(DOC_FD, libc::F_DUPFD_CLOEXEC, 10 as c_long) };
-                if dup < 0 {
-                    err(&mut w, "descriptor 4 is not open");
-                    continue;
-                }
-                let f = unsafe { File::from_raw_fd(dup) };
-                let t0 = Instant::now();
-                // S3b: a password travels as plain data after the tag (never logged); empty = none
-                let pw = String::from_utf8_lossy(rd.rest()).into_owned();
-                let pw = if pw.is_empty() { None } else { Some(pw) };
-                match open_core_pw(&pdfium, f, pw.as_deref()) {
-                    Ok((d, sizes)) => {
-                        let open_ns = t0.elapsed().as_nanos() as u64;
-                        doc = Some(d);
-                        let mut h = vec![A_OPENED];
-                        h.extend_from_slice(&open_ns.to_le_bytes());
-                        h.extend_from_slice(&(sizes.len() as u32).to_le_bytes());
-                        for (a, b) in sizes {
-                            h.extend_from_slice(&a.to_bits().to_le_bytes());
-                            h.extend_from_slice(&b.to_bits().to_le_bytes());
-                        }
-                        let _ = write_frame2(&mut w, &h, &[]);
-                    }
-                    Err(e) => err(&mut w, &format!("open failed: {e}")),
-                }
+        let mut open_file = || -> Result<File, String> {
+            let dup = unsafe { libc::fcntl(DOC_FD, libc::F_DUPFD_CLOEXEC, 10 as c_long) };
+            if dup < 0 {
+                return Err("descriptor 4 is not open".into());
             }
-            Some(Q_RENDER) => {
-                let (Some(page), Some(bucket), Some(fmt)) = (rd.u32(), rd.u16(), rd.u8()) else {
-                    err(&mut w, "bad render request");
-                    continue;
-                };
-                let Some(d) = doc.as_ref() else {
-                    err(&mut w, "no document open");
-                    continue;
-                };
-                match render_core(d, page, bucket) {
-                    Ok((iw, ih, rgba, render_ns)) => {
-                        let (data, encode_ns) = if fmt == FMT_PNG {
-                            let t0 = Instant::now();
-                            match encode_png(&rgba, iw, ih) {
-                                Ok(p) => (p, t0.elapsed().as_nanos() as u64),
-                                Err(e) => {
-                                    err(&mut w, &format!("encode failed: {e}"));
-                                    continue;
-                                }
-                            }
-                        } else {
-                            (rgba, 0)
-                        };
-                        let mut h = vec![A_IMAGE];
-                        h.extend_from_slice(&render_ns.to_le_bytes());
-                        h.extend_from_slice(&encode_ns.to_le_bytes());
-                        h.extend_from_slice(&iw.to_le_bytes());
-                        h.extend_from_slice(&ih.to_le_bytes());
-                        let _ = write_frame2(&mut w, &h, &data);
-                    }
-                    Err(e) => err(&mut w, &format!("render failed: {e}")),
-                }
-            }
-            Some(Q_SEARCH) => {
-                let q = String::from_utf8_lossy(rd.rest()).into_owned();
-                let Some(d) = doc.as_ref() else {
-                    err(&mut w, "no document open");
-                    continue;
-                };
-                match search_core(d, &q) {
-                    Ok((total, pages, ns)) => {
-                        let mut h = vec![A_SEARCHED];
-                        h.extend_from_slice(&ns.to_le_bytes());
-                        h.extend_from_slice(&total.to_le_bytes());
-                        h.extend_from_slice(&(pages.len() as u32).to_le_bytes());
-                        for (p, n) in pages {
-                            h.extend_from_slice(&p.to_le_bytes());
-                            h.extend_from_slice(&n.to_le_bytes());
-                        }
-                        let _ = write_frame2(&mut w, &h, &[]);
-                    }
-                    Err(e) => err(&mut w, &format!("search failed: {e}")),
-                }
-            }
-            Some(Q_CLOSE) => {
-                doc = None;
-                let _ = write_frame2(&mut w, &[A_ACK], &[]);
-            }
-            Some(Q_APPLY) => {
+            Ok(unsafe { File::from_raw_fd(dup) })
+        };
+        if let Served::Done = serve_common(tag, &mut rd, &pdfium, &mut doc, &mut w, &mut open_file)
+        {
+            continue;
+        }
+        match tag {
+            Q_APPLY => {
                 let lines = apply_restrictions(&cfg, true);
                 send_info(
                     &mut w,
@@ -603,9 +265,8 @@ pub fn child_main(args: &[String]) -> ! {
                 run_selftests(&cfg, &mut w);
                 let _ = write_frame2(&mut w, &[A_ACK], &[]);
             }
-            Some(Q_QUIT) => std::process::exit(0),
-            Some(t @ 7..=10) => s3b::child_request(t, &mut rd, doc.as_ref(), &mut w),
-            _ => err(&mut w, "unknown request"),
+            Q_QUIT => std::process::exit(0),
+            _ => send_err(&mut w, "unknown request"),
         }
     }
 }
@@ -648,40 +309,23 @@ fn make_world(base: &Path, lib: &Path) -> io::Result<World> {
         outside.join("notprogram"),
         fs::Permissions::from_mode(0o700),
     )?;
-    let mut list: Vec<(String, PathBuf)> = Vec::new();
-    let mut skipped = Vec::new();
-    let mut put = |name: &str, bytes: Vec<u8>| -> io::Result<()> {
-        let p = dd.join(format!("{name}.pdf"));
-        fs::write(&p, bytes)?;
-        list.push((name.to_string(), p));
-        Ok(())
+    let plan = FontPlan {
+        nonembedded: [
+            ("ne-arial", "Arial"),
+            ("ne-georgia", "Georgia"),
+            ("ne-dejavu", "DejaVuSans"),
+            ("ne-dejavu-sp", "DejaVu#20Sans"),
+            ("ne-libserif", "Liberation#20Serif"),
+        ]
+        .iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect(),
+        embed_candidates: docs::EMBED_CANDIDATES
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
     };
-    put("plain", docs::plain(6))?;
-    for (doc, font) in [
-        ("ne-arial", "Arial"),
-        ("ne-georgia", "Georgia"),
-        ("ne-dejavu", "DejaVuSans"),
-        ("ne-dejavu-sp", "DejaVu#20Sans"),
-        ("ne-libserif", "Liberation#20Serif"),
-    ] {
-        put(doc, docs::nonembedded(6, font))?;
-    }
-    put("ne-cjk", docs::cjk_nonembedded(6))?;
-    match docs::embed_font_path().and_then(|f| docs::embedded(6, &f)) {
-        Some(b) => put("embedded", b)?,
-        None => skipped.push((
-            "embedded".to_string(),
-            "no TrueType file at the candidate system paths".to_string(),
-        )),
-    }
-    // the repository's own synthetic fixture
-    let fx = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/multi-page-search.pdf");
-    match fs::read(&fx) {
-        Ok(b) => put("fixture-search", b)?,
-        Err(e) => skipped.push(("fixture-search".to_string(), e.to_string())),
-    }
-    put("text-100", docs::plain(100))?;
-    put("text-1000", docs::plain(1000))?;
+    let (list, skipped) = make_docs(&dd, &plan)?;
     let tcp_a = TcpListener::bind("127.0.0.1:0")?;
     let tcp_b = TcpListener::bind("127.0.0.1:0")?;
     tcp_a.set_nonblocking(true)?;
@@ -854,78 +498,6 @@ impl ChildProc {
         }
     }
 
-    /// send a request, return the first answer that is not an Info line (those go to `infos`)
-    fn ask(&mut self, req: &[u8], infos: &mut Vec<String>) -> Result<Reply, String> {
-        write_frame2(&mut self.sock, req, &[]).map_err(|e| format!("send: {e}"))?;
-        loop {
-            match self.read_reply()? {
-                Reply::Info(t) => infos.push(t),
-                other => return Ok(other),
-            }
-        }
-    }
-
-    fn open(&mut self) -> Result<(u64, Vec<(f32, f32)>), String> {
-        self.open_pw(None)
-    }
-
-    /// Open with a password sent as plain data (S3b); the password is never printed.
-    fn open_pw(&mut self, password: Option<&str>) -> Result<(u64, Vec<(f32, f32)>), String> {
-        let mut q = vec![Q_OPEN];
-        q.extend_from_slice(password.unwrap_or("").as_bytes());
-        match self.ask(&q, &mut Vec::new())? {
-            Reply::Opened { open_ns, sizes } => Ok((open_ns, sizes)),
-            Reply::Err(e) => Err(e),
-            _ => Err("unexpected answer to Open".into()),
-        }
-    }
-
-    fn render(
-        &mut self,
-        page: u32,
-        bucket: u16,
-        fmt: u8,
-    ) -> Result<(u64, u64, u32, u32, Vec<u8>), String> {
-        let mut q = vec![Q_RENDER];
-        q.extend_from_slice(&page.to_le_bytes());
-        q.extend_from_slice(&bucket.to_le_bytes());
-        q.push(fmt);
-        match self.ask(&q, &mut Vec::new())? {
-            Reply::Image {
-                render_ns,
-                encode_ns,
-                w,
-                h,
-                data,
-            } => Ok((render_ns, encode_ns, w, h, data)),
-            Reply::Err(e) => Err(e),
-            _ => Err("unexpected answer to Render".into()),
-        }
-    }
-
-    fn search(&mut self, query: &str) -> Result<(u64, u32, PageCounts), String> {
-        let mut q = vec![Q_SEARCH];
-        q.extend_from_slice(query.as_bytes());
-        match self.ask(&q, &mut Vec::new())? {
-            Reply::Searched {
-                search_ns,
-                total,
-                pages,
-            } => Ok((search_ns, total, pages)),
-            Reply::Err(e) => Err(e),
-            _ => Err("unexpected answer to Search".into()),
-        }
-    }
-
-    /// S3b: a request whose answer is one line of text (digest of a render, the text layer, the outline, the links)
-    fn ask_text(&mut self, req: &[u8]) -> Result<String, String> {
-        match self.ask(req, &mut Vec::new())? {
-            Reply::Text(t) => Ok(t),
-            Reply::Err(e) => Err(e),
-            _ => Err("unexpected answer".into()),
-        }
-    }
-
     fn apply(&mut self, st: &mut Started) -> Result<(), String> {
         let mut infos = Vec::new();
         match self.ask(&[Q_APPLY], &mut infos)? {
@@ -943,6 +515,19 @@ impl ChildProc {
 
     fn rss(&self) -> (u64, u64) {
         rss_of(&format!("/proc/{}/status", self.pid))
+    }
+}
+
+impl Peer for ChildProc {
+    /// send a request, return the first answer that is not an Info line (those go to `infos`)
+    fn ask(&mut self, req: &[u8], infos: &mut Vec<String>) -> Result<Reply, String> {
+        write_frame2(&mut self.sock, req, &[]).map_err(|e| format!("send: {e}"))?;
+        loop {
+            match self.read_reply()? {
+                Reply::Info(t) => infos.push(t),
+                other => return Ok(other),
+            }
+        }
     }
 }
 
@@ -993,145 +578,44 @@ fn rss_of(path: &str) -> (u64, u64) {
     (get("VmRSS:"), get("VmHWM:"))
 }
 
-fn loadavg() -> String {
-    fs::read_to_string("/proc/loadavg")
-        .ok()
-        .and_then(|s| s.split_whitespace().next().map(str::to_string))
-        .unwrap_or_else(|| "?".into())
-}
-
 // ------------------------------------------------------------------------------------------------
 // Q1: does it work, and what had to be allowed?
 // ------------------------------------------------------------------------------------------------
 
-fn diff_measure(a: &[u8], b: &[u8], wa: (u32, u32), wb: (u32, u32)) -> String {
-    if wa != wb {
-        return format!("SIZE {}x{} vs {}x{}", wa.0, wa.1, wb.0, wb.1);
-    }
-    if a == b {
-        return "=".to_string();
-    }
-    let mut px = 0usize;
-    let mut maxd = 0u8;
-    for (ca, cb) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0.iter()) {
-        let mut d = false;
-        for k in 0..4 {
-            let dd = ca[k].abs_diff(cb[k]);
-            if dd > 0 {
-                d = true;
-                maxd = maxd.max(dd);
-            }
-        }
-        if d {
-            px += 1;
-        }
-    }
-    let ink = |v: &[u8]| {
-        v.as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|p| p[0] != 255 || p[1] != 255 || p[2] != 255)
-            .count()
-    };
-    format!(
-        "DIFF {px}/{} px, max {maxd}; non-white px: P0 {} vs this run {}",
-        a.len() / 4,
-        ink(a),
-        ink(b)
-    )
-}
-
-fn pick_pages(n: usize) -> [u32; 3] {
-    [0, (n / 2) as u32, (n.saturating_sub(1)) as u32]
-}
-
-struct Cmp {
-    /// (page label, scale, result)
-    cells: Vec<(String, f32, String)>,
-    search: Vec<(String, String)>,
-    error: Option<String>,
-}
-
-/// Two children (P0 and `run`) get the same requests on the same document; the parent compares what comes back.
-struct CmpOpts<'a> {
-    scales: &'a [(f32, u16)],
-    queries: &'a [&'a str],
-    mark: bool,
-    dump: Option<&'a Path>,
-}
-
 fn compare(w: &World, doc: &Path, run: &str, allow: &[PathBuf], o: &CmpOpts<'_>) -> Cmp {
-    let (scales, queries, mark, dump) = (o.scales, o.queries, o.mark, o.dump);
-    let mut out = Cmp {
-        cells: Vec::new(),
-        search: Vec::new(),
-        error: None,
+    let mark = o.mark;
+    let started = (|| -> Result<_, String> {
+        let (a, _) = ChildProc::start(w, "P0", doc, &[], false)?;
+        let (b, sb) = ChildProc::start(w, run, doc, allow, mark)?;
+        Ok((a, b, sb))
+    })();
+    let (mut a, mut b, mut sb) = match started {
+        Ok(x) => x,
+        Err(e) => {
+            return Cmp {
+                cells: Vec::new(),
+                search: Vec::new(),
+                error: Some(e),
+            };
+        }
     };
-    let mut go = || -> Result<(), String> {
-        let (mut a, _) = ChildProc::start(w, "P0", doc, &[], false)?;
-        let (mut b, mut sb) = ChildProc::start(w, run, doc, allow, mark)?;
-        let (_, sizes) = a.open()?;
-        let (_, sizes_b) = b.open()?;
-        if sizes != sizes_b {
-            out.search
-                .push(("page sizes".into(), "DIFFER between the runs".into()));
-        }
-        if run == "P1a" {
-            // the first render happens before the restrictions
-            let _ = b.render(0, 100, FMT_RAW)?;
-            b.apply(&mut sb)?;
-        }
-        for (pi, label) in pick_pages(sizes.len())
-            .into_iter()
-            .zip(["first", "middle", "last"])
-        {
-            for &(s, bucket) in scales {
-                let (_, _, wa, ha, da) = a.render(pi, bucket, FMT_RAW)?;
-                let (_, _, wb, hb, db) = b.render(pi, bucket, FMT_RAW)?;
-                if let Some(dir) = dump
-                    && pi == 0
-                    && bucket == 100
-                {
-                    let stem = doc
-                        .file_stem()
-                        .map(|s| s.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    for (who, wd, ht, d) in [("P0", wa, ha, &da), (run, wb, hb, &db)] {
-                        if let Ok(png) = encode_png(d, wd, ht) {
-                            let _ =
-                                fs::write(dir.join(format!("{stem}-{who}-first-page.png")), png);
-                        }
-                    }
-                }
-                out.cells.push((
-                    format!("{label} (p{})", pi + 1),
-                    s,
-                    diff_measure(&da, &db, (wa, ha), (wb, hb)),
-                ));
+    let is_p1a = run == "P1a";
+    compare_peers(
+        &mut a,
+        &mut b,
+        doc,
+        "P0",
+        run,
+        o,
+        &mut |b: &mut ChildProc| {
+            if is_p1a {
+                // the first render happens before the restrictions
+                let _ = b.render(0, 100, FMT_RAW)?;
+                b.apply(&mut sb)?;
             }
-        }
-        for q in queries {
-            let (_, ta, pa) = a.search(q)?;
-            let (_, tb, pb) = b.search(q)?;
-            out.search.push((
-                format!("search \"{q}\""),
-                if (ta, &pa) == (tb, &pb) {
-                    format!("equal ({ta} matches on {} pages)", pa.len())
-                } else {
-                    format!(
-                        "DIFFER: P0 {ta} on {} pages, {run} {tb} on {} pages",
-                        pa.len(),
-                        pb.len()
-                    )
-                },
-            ));
-        }
-        Ok(())
-    };
-    if let Err(e) = go() {
-        out.error = Some(e);
-    }
-    out
+            Ok(())
+        },
+    )
 }
 
 fn label_of(res: &str) -> &'static str {
@@ -1451,58 +935,7 @@ fn q1b(w: &World, args: &[String]) {
 // Q2: what does it cost?
 // ------------------------------------------------------------------------------------------------
 
-fn pct(v: &mut [f64]) -> (f64, f64, f64) {
-    v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-    let n = v.len();
-    let med = if n % 2 == 1 {
-        v[n / 2]
-    } else {
-        (v[n / 2 - 1] + v[n / 2]) / 2.0
-    };
-    (med, v[0], v[n - 1])
-}
-
-/// One uncounted warm-up, then up to REPEATS timed runs (3 if a single run takes over 2 s); one line per metric.
-/// `f(i)` returns one value per metric name; names ending `_bytes` are sizes, all others milliseconds.
-fn run_series(label: &str, names: &[&str], mut f: impl FnMut(usize) -> Result<Vec<f64>, String>) {
-    let l0 = loadavg();
-    let t = Instant::now();
-    if let Err(e) = f(usize::MAX) {
-        println!("{label}: ERROR in the warm-up: {e}");
-        return;
-    }
-    let one = t.elapsed().as_secs_f64();
-    let n = if one > 2.0 { 3 } else { REPEATS };
-    let mut cols: Vec<Vec<f64>> = vec![Vec::new(); names.len()];
-    for i in 0..n {
-        match f(i) {
-            Ok(v) => {
-                for (c, x) in cols.iter_mut().zip(v) {
-                    c.push(x);
-                }
-            }
-            Err(e) => {
-                println!("{label}: ERROR in run {i}: {e}");
-                return;
-            }
-        }
-    }
-    for (name, col) in names.iter().zip(cols.iter_mut()) {
-        let (med, lo, hi) = pct(col);
-        if name.ends_with("_bytes") {
-            println!("{label} / {name}, n={n}, median {med:.0}, min {lo:.0}, max {hi:.0}");
-        } else {
-            println!("{label} / {name}, n={n}, median_ms {med:.2}, min_ms {lo:.2}, max_ms {hi:.2}");
-        }
-    }
-    println!("{label} / load average {l0} -> {}", loadavg());
-}
-
-fn ms(ns: u64) -> f64 {
-    ns as f64 / 1e6
-}
-
-/// The cost series for one configuration of a child (or, with `inproc`, for PDFium inside the process).
+/// The cost series for one configuration of a child.
 fn q2_child(w: &World, run: &str, allow: &[PathBuf]) {
     let tag = format!("child {run}");
     let d100 = w.doc("text-100").map(Path::to_path_buf).unwrap_or_default();
@@ -1510,122 +943,15 @@ fn q2_child(w: &World, run: &str, allow: &[PathBuf]) {
         .doc("text-1000")
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    // document open: a fresh child per sample (the descriptor is inherited at start); only Open -> answer is timed
-    for (name, doc) in [("text-100", &d100), ("text-1000", &d1000)] {
-        run_series(
-            &format!("open {name} {tag}"),
-            &["open_request_to_answer_ms", "open_inside_child_ms"],
-            |_| {
-                let (mut cp, _) = ChildProc::start(w, run, doc, allow, false)?;
-                let t = Instant::now();
-                let (ns, _) = cp.open()?;
-                Ok(vec![t.elapsed().as_secs_f64() * 1e3, ms(ns)])
-            },
+    let start = |doc: &Path| ChildProc::start(w, run, doc, allow, false).map(|(cp, _)| cp);
+    let mem = |cp: &mut ChildProc, s: &str| {
+        let (pr, ph) = rss_of("/proc/self/status");
+        let (cr, ch) = cp.rss();
+        println!(
+            "memory {tag} {s}: parent VmRSS {pr} kB (peak {ph}), child VmRSS {cr} kB (peak {ch})"
         );
-    }
-    // per-tile round trip: text-100, pages cycled so that no page is rendered twice in a row
-    let (mut cp, _) = match ChildProc::start(w, run, &d100, allow, false) {
-        Ok(x) => x,
-        Err(e) => {
-            println!("{tag}: ERROR {e}");
-            return;
-        }
     };
-    let pages = match cp.open() {
-        Ok((_, s)) => s.len() as u32,
-        Err(e) => {
-            println!("{tag}: ERROR {e}");
-            return;
-        }
-    };
-    for &(s, bucket) in &SCALES {
-        for (fmt_name, fmt) in [
-            ("raw pixels", FMT_RAW),
-            ("PNG made in the child", FMT_PNG),
-            ("PNG made in the parent", FMT_RAW),
-        ] {
-            let parent_png = fmt_name.contains("parent");
-            run_series(
-                &format!("tile scale {s} {tag}, {fmt_name}"),
-                &[
-                    "request_to_usable_ms",
-                    "render_in_child_ms",
-                    "encode_ms",
-                    "channel_bytes",
-                ],
-                |i| {
-                    let page = if i == usize::MAX {
-                        0
-                    } else {
-                        ((i * 7 + 3) as u32) % pages
-                    };
-                    let t = Instant::now();
-                    let (rn, en, iw, ih, data) = cp.render(page, bucket, fmt)?;
-                    let mut enc = ms(en);
-                    let bytes = data.len();
-                    if parent_png {
-                        let t2 = Instant::now();
-                        let p = encode_png(&data, iw, ih)?;
-                        enc = t2.elapsed().as_secs_f64() * 1e3;
-                        let _ = p.len();
-                    }
-                    Ok(vec![
-                        t.elapsed().as_secs_f64() * 1e3,
-                        ms(rn),
-                        enc,
-                        bytes as f64,
-                    ])
-                },
-            );
-        }
-    }
-    // search on the same child after the tile series (a warm process), then on fresh children
-    run_series(
-        &format!(
-            "search text-100 {tag} after the tile series, same child (one reply with all pages)"
-        ),
-        &["request_to_answer_ms", "search_inside_child_ms"],
-        |_| {
-            let t = Instant::now();
-            let (ns, _, _) = cp.search("alpha")?;
-            Ok(vec![t.elapsed().as_secs_f64() * 1e3, ms(ns)])
-        },
-    );
-    drop(cp);
-    for (name, doc) in [("text-100", &d100), ("text-1000", &d1000)] {
-        if let Ok((mut cp, _)) = ChildProc::start(w, run, doc, allow, false) {
-            if cp.open().is_err() {
-                continue;
-            }
-            run_series(
-                &format!("search {name} {tag} (one reply with all pages)"),
-                &["request_to_answer_ms", "search_inside_child_ms"],
-                |_| {
-                    let t = Instant::now();
-                    let (ns, _, _) = cp.search("alpha")?;
-                    Ok(vec![t.elapsed().as_secs_f64() * 1e3, ms(ns)])
-                },
-            );
-        }
-    }
-    // memory after open and after 20 renders
-    if let Ok((mut cp, _)) = ChildProc::start(w, run, &d100, allow, false) {
-        let pr = |s: &str, cp: &ChildProc| {
-            let (pr, ph) = rss_of("/proc/self/status");
-            let (cr, ch) = cp.rss();
-            println!(
-                "memory {tag} {s}: parent VmRSS {pr} kB (peak {ph}), child VmRSS {cr} kB (peak {ch})"
-            );
-        };
-        pr("after start", &cp);
-        if cp.open().is_ok() {
-            pr("after open (text-100)", &cp);
-            for i in 0..20u32 {
-                let _ = cp.render((i * 7 + 3) % 100, 100, FMT_RAW);
-            }
-            pr("after 20 renders at scale 1.0", &cp);
-        }
-    }
+    cost_series(&tag, &d100, &d1000, &start, &mem);
 }
 
 fn q2(w: &World, args: &[String]) {
@@ -1810,81 +1136,14 @@ pub fn inproc_main(args: &[String]) -> ! {
         println!("{:.3}", t.elapsed().as_secs_f64() * 1e3);
         std::process::exit(0);
     }
-    let tag = "in-process";
-    let open_doc = |name: &str| -> Result<(Doc<'_>, Sizes, f64), String> {
-        let f = File::open(dir.join(format!("{name}.pdf"))).map_err(|e| e.to_string())?;
-        let t = Instant::now();
-        let (d, s) = open_core(&pdfium, f)?;
-        Ok((d, s, t.elapsed().as_secs_f64() * 1e3))
+    let mem = |s: &str| {
+        let (r, h) = rss_of("/proc/self/status");
+        println!("memory in-process {s}: VmRSS {r} kB (peak {h})");
     };
-    for name in ["text-100", "text-1000"] {
-        run_series(
-            &format!("open {name} {tag}"),
-            &["open_request_to_answer_ms", "open_inside_child_ms"],
-            |_| {
-                let (_d, _s, t) = open_doc(name)?;
-                Ok(vec![t, t])
-            },
-        );
+    if let Err(e) = inproc_series(&pdfium, &dir, &mem) {
+        println!("in-process: ERROR {e}");
+        std::process::exit(2);
     }
-    let (doc100, sizes, _) = match open_doc("text-100") {
-        Ok(x) => x,
-        Err(e) => {
-            println!("{tag}: ERROR {e}");
-            std::process::exit(2);
-        }
-    };
-    let pages = sizes.len() as u32;
-    for &(s, bucket) in &SCALES {
-        run_series(
-            &format!("tile scale {s} {tag}, PNG made in the process"),
-            &[
-                "request_to_usable_ms",
-                "render_in_child_ms",
-                "encode_ms",
-                "channel_bytes",
-            ],
-            |i| {
-                let page = if i == usize::MAX {
-                    0
-                } else {
-                    ((i * 7 + 3) as u32) % pages
-                };
-                let t = Instant::now();
-                let (iw, ih, rgba, rn) = render_core(&doc100, page, bucket)?;
-                let t2 = Instant::now();
-                let p = encode_png(&rgba, iw, ih)?;
-                let enc = t2.elapsed().as_secs_f64() * 1e3;
-                Ok(vec![
-                    t.elapsed().as_secs_f64() * 1e3,
-                    ms(rn),
-                    enc,
-                    p.len() as f64,
-                ])
-            },
-        );
-    }
-    for name in ["text-100", "text-1000"] {
-        if let Ok((d, _, _)) = open_doc(name) {
-            run_series(
-                &format!("search {name} {tag} (one reply with all pages)"),
-                &["request_to_answer_ms", "search_inside_child_ms"],
-                |_| {
-                    let t = Instant::now();
-                    let (_, _, ns) = search_core(&d, "alpha")?;
-                    Ok(vec![t.elapsed().as_secs_f64() * 1e3, ms(ns)])
-                },
-            );
-        }
-    }
-    let (r0, h0) = rss_of("/proc/self/status");
-    println!("memory {tag} after open (text-100) and the series above: VmRSS {r0} kB (peak {h0})");
-    // 20 renders at scale 1.0 on a fresh open, measured against the process as it is now
-    for i in 0..20u32 {
-        let _ = render_core(&doc100, (i * 7 + 3) % 100, 100);
-    }
-    let (r1, h1) = rss_of("/proc/self/status");
-    println!("memory {tag} after 20 more renders at scale 1.0: VmRSS {r1} kB (peak {h1})");
     std::process::exit(0);
 }
 
@@ -2345,13 +1604,13 @@ mod tests {
     fn the_pixel_comparison_tells_equal_from_different_and_sizes() {
         let a = vec![0u8, 0, 0, 255, 10, 10, 10, 255];
         let mut b = a.clone();
-        assert_eq!(diff_measure(&a, &b, (2, 1), (2, 1)), "=");
+        assert_eq!(diff_measure(&a, &b, (2, 1), (2, 1), "P0"), "=");
         b[4] = 13;
         assert!(
-            diff_measure(&a, &b, (2, 1), (2, 1))
+            diff_measure(&a, &b, (2, 1), (2, 1), "P0")
                 .starts_with("DIFF 1/2 px, max 3; non-white px: P0 2 vs this run 2")
         );
-        assert!(diff_measure(&a, &b, (2, 1), (1, 2)).starts_with("SIZE"));
+        assert!(diff_measure(&a, &b, (2, 1), (1, 2), "P0").starts_with("SIZE"));
     }
 
     #[test]

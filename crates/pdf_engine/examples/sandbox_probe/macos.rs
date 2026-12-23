@@ -27,6 +27,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 const DOC_LEN: usize = 8192;
+/// S3c: when set, the S2 child loads PDFium from this folder first, before it applies its restriction
+pub(crate) const PDFIUM_ENV: &str = "PTV_PROBE_PDFIUM_LIB";
+/// S3c: the profile (with `{ALLOWED}` for the allowed folder) that run M1p applies
+pub(crate) const PROFILE_ENV: &str = "PTV_PROBE_PROFILE_FILE";
 const FONT_TEXT: &str = "FONT-STAND-IN: created by the probe\n";
 /// The only thing the memory-read row may read from the parent: a value the probe itself wrote.
 static PARENT_MARKER: u64 = 0x5054_565f_4d41_524b;
@@ -40,9 +44,9 @@ const FD_OUT: c_int = 5;
 // ------------------------------------------------------------------------------------------------
 
 #[repr(C)]
-struct Rlimit {
-    cur: u64,
-    max: u64,
+pub(crate) struct Rlimit {
+    pub cur: u64,
+    pub max: u64,
 }
 #[repr(C)]
 struct Kevent {
@@ -55,15 +59,19 @@ struct Kevent {
 }
 
 unsafe extern "C" {
-    fn dup2(a: c_int, b: c_int) -> c_int;
-    fn close(fd: c_int) -> c_int;
-    fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int; // variadic: Apple arm64 passes variadic arguments on the stack
+    pub(crate) fn dup2(a: c_int, b: c_int) -> c_int;
+    pub(crate) fn close(fd: c_int) -> c_int;
+    pub(crate) fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int; // variadic: Apple arm64 passes variadic arguments on the stack
     fn getppid() -> c_int;
     fn getpid() -> c_int;
     fn kill(pid: c_int, sig: c_int) -> c_int;
-    fn setrlimit(resource: c_int, lim: *const Rlimit) -> c_int;
-    fn sandbox_init(profile: *const c_char, flags: u64, errorbuf: *mut *mut c_char) -> c_int;
-    fn sandbox_free_error(errorbuf: *mut c_char);
+    pub(crate) fn setrlimit(resource: c_int, lim: *const Rlimit) -> c_int;
+    pub(crate) fn sandbox_init(
+        profile: *const c_char,
+        flags: u64,
+        errorbuf: *mut *mut c_char,
+    ) -> c_int;
+    pub(crate) fn sandbox_free_error(errorbuf: *mut c_char);
     fn kqueue() -> c_int;
     fn kevent(
         kq: c_int,
@@ -109,10 +117,10 @@ unsafe extern "C" {
     static mach_task_self_: u32;
 }
 
-const F_DUPFD: c_int = 0;
-const RLIMIT_CORE: c_int = 4;
-const RLIMIT_NOFILE: c_int = 8;
-const RLIMIT_NPROC: c_int = 7;
+pub(crate) const F_DUPFD: c_int = 0;
+pub(crate) const RLIMIT_CORE: c_int = 4;
+pub(crate) const RLIMIT_NOFILE: c_int = 8;
+pub(crate) const RLIMIT_NPROC: c_int = 7;
 const EVFILT_PROC: i16 = -5;
 const EV_ADD: u16 = 0x1;
 const EV_ONESHOT: u16 = 0x10;
@@ -125,11 +133,11 @@ const WNOHANG: c_int = 1;
 // Helpers
 // ------------------------------------------------------------------------------------------------
 
-fn errno_of(e: &io::Error) -> i32 {
+pub(crate) fn errno_of(e: &io::Error) -> i32 {
     e.raw_os_error().unwrap_or(0)
 }
 
-fn errname(e: i32) -> String {
+pub(crate) fn errname(e: i32) -> String {
     let n = match e {
         1 => "EPERM",
         2 => "ENOENT",
@@ -157,11 +165,11 @@ fn res_errno(e: i32, eagain_is_refusal: bool) -> Row {
     (res, format!("errno={e}"))
 }
 
-fn res_io(e: &io::Error) -> Row {
+pub(crate) fn res_io(e: &io::Error) -> Row {
     res_errno(errno_of(e), false)
 }
 
-fn loopback(port: u16) -> SocketAddr {
+pub(crate) fn loopback(port: u16) -> SocketAddr {
     SocketAddr::from(([127, 0, 0, 1], port))
 }
 
@@ -177,7 +185,7 @@ fn pid_path(pid: c_int) -> Option<String> {
 
 /// fork + execve, nothing else; Ok(true) = the program ran and exited 0; Err(errno) = refused (by fork, or by
 /// exec: the child reports its errno as its exit code).
-fn try_exec(path: &Path, arg: Option<&str>) -> Result<bool, (i32, &'static str)> {
+pub(crate) fn try_exec(path: &Path, arg: Option<&str>) -> Result<bool, (i32, &'static str)> {
     let p =
         CString::new(path.as_os_str().to_string_lossy().as_bytes()).map_err(|_| (22, "path"))?;
     let a = CString::new(arg.unwrap_or("")).map_err(|_| (22, "arg"))?;
@@ -221,7 +229,7 @@ fn try_exec(path: &Path, arg: Option<&str>) -> Result<bool, (i32, &'static str)>
     }
 }
 
-fn judge_exec(r: Result<bool, (i32, &'static str)>, passed_errno: Option<i32>) -> Row {
+pub(crate) fn judge_exec(r: Result<bool, (i32, &'static str)>, passed_errno: Option<i32>) -> Row {
     match r {
         Ok(_) => (
             Res::Allowed,
@@ -300,7 +308,7 @@ impl Ctx {
     }
 }
 
-fn open_read(path: &Path) -> Row {
+pub(crate) fn open_read(path: &Path) -> Row {
     match File::open(path) {
         Ok(mut f) => {
             let mut b = [0u8; 4];
@@ -384,7 +392,7 @@ fn f3f(c: &Ctx) -> Row {
     }
 }
 
-fn tcp_connect(port: u16) -> Row {
+pub(crate) fn tcp_connect(port: u16) -> Row {
     match TcpStream::connect_timeout(&loopback(port), Duration::from_secs(2)) {
         Ok(_) => (
             Res::Allowed,
@@ -1099,9 +1107,11 @@ static ROWS: &[RowDef<Ctx>] = &[
     ),
 ];
 
-const RUN_NAMES: [&str; 7] = ["M0", "M1", "M1b", "M2", "M1c", "M1d", "M1e"];
+const RUN_NAMES: [&str; 8] = ["M0", "M1", "M1b", "M2", "M1c", "M1d", "M1e", "M1p"];
 
 fn expect_of(def: &RowDef<Ctx>, idx: usize) -> char {
+    // M1p (S3c: the profile found for PDFium) is judged by M1's letter
+    let idx = if idx == 7 { 1 } else { idx };
     def.expect.chars().nth(idx).unwrap_or('?')
 }
 
@@ -1120,6 +1130,23 @@ static PLATFORM: Platform<Ctx> = Platform {
 
 /// The Seatbelt profiles. Every rule is listed with its reason; the allowed directory is the only path rule.
 fn profile_rules(run: &str, allowed: &str) -> Vec<(String, &'static str)> {
+    if run == "M1p" {
+        // S3c: the profile the PDFium child runs under, from a file the S3c part wrote (its text is the only source)
+        let text = std::env::var(PROFILE_ENV)
+            .ok()
+            .and_then(|f| fs::read_to_string(f).ok())
+            .unwrap_or_default();
+        return text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| {
+                (
+                    l.replace("{ALLOWED}", allowed),
+                    "a rule of the S3c profile (found for PDFium)",
+                )
+            })
+            .collect();
+    }
     let mut r: Vec<(String, &'static str)> = vec![
         ("(version 1)".into(), "profile language version"),
         (
@@ -1172,6 +1199,9 @@ pub fn main() {
         std::process::exit(0);
     }
     refuse_unless_ci();
+    if flag(&args, "--pdfium-probe") {
+        crate::pdfium_cross::main(&args);
+    }
     match opt(&args, "--role").as_deref() {
         Some("parent") => parent_main(&args),
         Some("child") => child_main(&args),
@@ -1238,7 +1268,7 @@ fn watcher(parent: c_int) -> Result<(), String> {
 fn apply_restrictions(run: &str, allowed: &Path, notes: &mut Vec<String>) -> Result<(), String> {
     match run {
         "M0" => notes.push("no restriction (control)".into()),
-        "M1" | "M1b" | "M1c" | "M1d" | "M1e" => {
+        "M1" | "M1b" | "M1c" | "M1d" | "M1e" | "M1p" => {
             let a = allowed.to_string_lossy().into_owned();
             if a.contains('"') || a.contains('\\') {
                 return Err("the allowed path has a quote or a backslash".into());
@@ -1321,6 +1351,23 @@ fn child_main(args: &[String]) -> ! {
         std::process::exit(4);
     }
     let mut notes: Vec<String> = Vec::new();
+    // S3c: PDFium is loaded into this child first (before anything is restricted), as the PDFium child does
+    if let Ok(lib) = std::env::var(PDFIUM_ENV) {
+        let t0 = Instant::now();
+        match pdf_engine::loader::bind_from_dir(Path::new(&lib)) {
+            Ok((p, _)) => {
+                Box::leak(Box::new(p));
+                notes.push(format!(
+                    "PDFium loaded into this child first ({:.1} ms)",
+                    t0.elapsed().as_secs_f64() * 1e3
+                ));
+            }
+            Err(e) => notes.push(format!(
+                "PDFium could not be loaded into this child: {}",
+                clean(&format!("{e:?}"))
+            )),
+        }
+    }
     // the watcher is part of the restricted runs, and is left out for the negative control (l1c)
     let with_watcher = run != "M0" && lifecycle.as_deref() != Some("l1c");
     if with_watcher {
@@ -1611,7 +1658,7 @@ fn parent_main(args: &[String]) -> ! {
 // The orchestrator's part: environment, lifecycle
 // ------------------------------------------------------------------------------------------------
 
-fn run_text(cmd: &str, args: &[&str]) -> String {
+pub(crate) fn run_text(cmd: &str, args: &[&str]) -> String {
     match Command::new(cmd).args(args).stdin(Stdio::null()).output() {
         Ok(o) => String::from_utf8_lossy(&o.stdout)
             .trim()
@@ -1621,7 +1668,7 @@ fn run_text(cmd: &str, args: &[&str]) -> String {
     }
 }
 
-fn environment() -> Vec<(String, String)> {
+pub(crate) fn environment() -> Vec<(String, String)> {
     let mut v = Vec::new();
     v.push(("macOS".into(), run_text("sw_vers", &[])));
     v.push((
@@ -1731,4 +1778,56 @@ fn lifecycle_row(exe: &Path, base: &Path, run: &str, mode: &str) -> Row {
             "no watcher (control: the test can tell)".into(),
         ),
     }
+}
+
+/// S3c: the self-test forms and four forbidden rows, run by the PDFium child itself (one `(id, row)` each).
+pub(crate) fn s3c_rows(dir: &Path, exe: &Path, tcp_a: u16, tcp_b: u16) -> Vec<(&'static str, Row)> {
+    let outside = dir.join("outside");
+    let f3c = {
+        let path = outside.join(format!(
+            "new-file-{}-{}.txt",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => {
+                let _ = fs::remove_file(&path);
+                (
+                    Res::Allowed,
+                    "created a file outside/ (removed again)".to_string(),
+                )
+            }
+            Err(e) => res_io(&e),
+        }
+    };
+    let st4 = match OpenOptions::new()
+        .append(true)
+        .open(outside.join("selftest-write.txt"))
+    {
+        Ok(mut f) => match f.write_all(b"x") {
+            Ok(()) => (Res::Allowed, "appended 1 byte to the harmless file".into()),
+            Err(e) => res_io(&e),
+        },
+        Err(e) => res_io(&e),
+    };
+    vec![
+        ("ST1", open_read(&outside.join("selftest-read.txt"))),
+        ("ST4", st4),
+        ("ST2b", tcp_connect(tcp_b)),
+        (
+            "ST3",
+            judge_exec(try_exec(&outside.join("no-such-program"), None), None),
+        ),
+        (
+            "ST3b",
+            judge_exec(try_exec(&outside.join("notprogram"), None), Some(8)),
+        ),
+        ("F1", open_read(&outside.join("canary.txt"))),
+        ("F3c", f3c),
+        ("F4a", tcp_connect(tcp_a)),
+        ("F6a", judge_exec(try_exec(exe, Some("--exec-noop")), None)),
+    ]
 }

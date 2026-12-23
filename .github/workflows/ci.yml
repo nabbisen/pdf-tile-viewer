@@ -272,6 +272,42 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      # RFC 051 spike S3c (informational, never fails the job): PDFium inside the Windows / macOS restrictions of the
+      # sandbox probe, and what a second process costs there. Uses the PDFium fetched above (copied into the probe's
+      # scratch folder, which is below RUNNER_TEMP and removed by the probe). Loopback only; no runner setting is
+      # changed. The output goes to the log and to the job summary.
+      - name: Sandbox probe with PDFium (informational; RFC 051 spike S3c)
+        shell: bash
+        timeout-minutes: 45
+        continue-on-error: true
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+        run: |
+          status=0
+          out="$RUNNER_TEMP/ptv-s3c-out.txt"
+          cargo build --locked --release -p pdf_engine --example sandbox_probe
+          started=$(date '+%Y-%m-%d %H:%M:%S')
+          # the probe is run through the shell's own path to the build output (no cargo around the probe process)
+          if [ "$RUNNER_OS" = Windows ]; then exe=target/release/examples/sandbox_probe.exe; else exe=target/release/examples/sandbox_probe; fi
+          "$exe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s3c" > "$out" 2>&1 || status=$?
+          echo "probe exit status: $status" >> "$out"
+          if [ "$RUNNER_OS" = macOS ]; then
+            # best effort, read only: the sandbox denials the system logged while the probe ran (the probe's own
+            # processes only); empty or an error is a result too
+            {
+              echo
+              echo "== macOS: sandbox denial lines of the unified log since $started (best effort; process name sandbox_probe) =="
+              log show --style compact --start "$started" --predicate 'eventMessage CONTAINS "deny(" AND eventMessage CONTAINS "sandbox_probe"' 2>&1 | head -n 600 || true
+            } >> "$out" || true
+          fi
+          cat "$out"
+          {
+            echo '```text'
+            cat "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
   # Release tooling: shell lint, version consistency, and the self-tests of every
   # ci/*.sh guard (RFC 036 § 5.1, 5.2, 5.4a, 5.7).
   release-tooling:
