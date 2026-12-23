@@ -398,20 +398,6 @@ pub fn child_doc(_args: &[String]) -> File {
 // Q1.4 the allowance: iterate from S2's strict profile
 // ------------------------------------------------------------------------------------------------
 
-struct Cand {
-    id: &'static str,
-    rule: String,
-    why: &'static str,
-}
-
-fn cand(id: &'static str, rule: &str, why: &'static str) -> Cand {
-    Cand {
-        id,
-        rule: rule.to_string(),
-        why,
-    }
-}
-
 fn spec(name: &str, run: &str, what: &str, v: Variant) -> RunSpec {
     RunSpec {
         name: name.to_string(),
@@ -419,12 +405,6 @@ fn spec(name: &str, run: &str, what: &str, v: Variant) -> RunSpec {
         variant: v,
         what: what.to_string(),
     }
-}
-
-fn as_rules(c: &[&Cand]) -> Vec<(String, String)> {
-    c.iter()
-        .map(|c| (c.rule.clone(), format!("[{}] {}", c.id, c.why)))
-        .collect()
 }
 
 /// The local time as the system's `log show --start` wants it.
@@ -438,7 +418,7 @@ fn local_stamp() -> String {
 
 /// The lines of `log show` output that report a sandbox denial, as "operation target" with a count; what the probe's
 /// own self-test forms are denied on purpose (the outside folder, connect, fork, exec) is left out.
-fn parse_denials(text: &str) -> Vec<String> {
+fn parse_denials(text: &str) -> Vec<(String, usize)> {
     let mut m: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for line in text.lines() {
         let Some(at) = line.find("deny(1) ") else {
@@ -455,12 +435,12 @@ fn parse_denials(text: &str) -> Vec<String> {
         }
         *m.entry(rest.to_string()).or_default() += 1;
     }
-    m.into_iter().map(|(k, n)| format!("{n}x {k}")).collect()
+    m.into_iter().collect()
 }
 
-/// What the system logged as denials of this probe's processes since `since` (best effort: empty when the log cannot
-/// be read; says so).
-fn denials_since(since: &str) -> Vec<String> {
+/// What the system logged as denials of this probe's processes since `since` (best effort: when the log cannot be
+/// read, the answer says so in its error).
+fn denials_since(since: &str) -> Result<Vec<(String, usize)>, String> {
     std::thread::sleep(Duration::from_millis(1500));
     match Command::new("log")
         .args([
@@ -474,30 +454,34 @@ fn denials_since(since: &str) -> Vec<String> {
         ])
         .output()
     {
-        Ok(o) if o.status.success() => parse_denials(&String::from_utf8_lossy(&o.stdout)),
-        Ok(o) => vec![format!("(log show failed: {})", o.status)],
-        Err(e) => vec![format!("(log show could not be started: {e})")],
+        Ok(o) if o.status.success() => Ok(parse_denials(&String::from_utf8_lossy(&o.stdout))),
+        Ok(o) => Err(format!("log show failed: {}", o.status)),
+        Err(e) => Err(format!("log show could not be started: {e}")),
     }
 }
 
 fn print_denials(since: &str) {
-    let d = denials_since(since);
-    if d.is_empty() {
-        println!("      denied (system log, own self-test denials left out): nothing");
-    }
-    for l in d {
-        println!("      denied (system log): {l}");
+    match denials_since(since) {
+        Ok(d) if d.is_empty() => {
+            println!("      denied (system log, own self-test denials left out): nothing");
+        }
+        Ok(d) => {
+            for (l, n) in d {
+                println!("      denied (system log): {n}x {l}");
+            }
+        }
+        Err(e) => println!("      denied (system log): ({e})"),
     }
 }
 
-/// `passes`, and the system log's denials of the trial printed under it when `show`.
+/// `passes`, and with `show` the system log's denials of the trial: printed, and returned as "operation target".
 fn trial(
     w: &World,
     control: &RunSpec,
     variant: &Variant,
     only: &[&str],
     show: bool,
-) -> Result<(), String> {
+) -> (Result<(), String>, Vec<String>) {
     let since = if show {
         std::thread::sleep(Duration::from_millis(1100));
         local_stamp()
@@ -505,10 +489,22 @@ fn trial(
         String::new()
     };
     let r = passes(w, control, variant, only);
+    let mut out = Vec::new();
     if show {
-        print_denials(&since);
+        match denials_since(&since) {
+            Ok(d) if d.is_empty() => {
+                println!("      denied (system log, own self-test denials left out): nothing");
+            }
+            Ok(d) => {
+                for (l, n) in d {
+                    println!("      denied (system log): {n}x {l}");
+                    out.push(l);
+                }
+            }
+            Err(e) => println!("      denied (system log): ({e})"),
+        }
     }
-    r
+    (r, out)
 }
 
 /// Does a child of `variant` answer the corpus walk of `docs` equal to the control's?
@@ -527,7 +523,65 @@ fn passes(w: &World, control: &RunSpec, variant: &Variant, only: &[&str]) -> Res
     Ok(())
 }
 
-/// The profile rules found for PDFium and the runs of the comparison.
+/// One rule of the allowance with the reason it was added.
+type Rule = (String, String);
+
+/// A rule that answers a denial, or why none is made. Reads of a folder are allowed as the whole folder only for a
+/// folder outside the runner user's home; inside the home nothing is allowed (the user's own font folder must stay
+/// out), except the metadata of the home folder itself.
+fn rule_for(denial: &str, home: &str) -> Result<Rule, String> {
+    let (op, target) = denial.split_once(' ').unwrap_or((denial, ""));
+    let why = format!("the profile denied: {op} {target}");
+    let under_home =
+        !home.is_empty() && (target == home || target.starts_with(&format!("{home}/")));
+    match op {
+        "file-read-metadata" => {
+            if under_home && target != home {
+                return Err(format!(
+                    "not allowed (inside the runner's home folder): {denial}"
+                ));
+            }
+            Ok((
+                format!("(allow file-read-metadata (literal \"{target}\"))"),
+                why,
+            ))
+        }
+        "file-read-data" | "file-map-executable" => {
+            if under_home {
+                return Err(format!(
+                    "not allowed (inside the runner's home folder): {denial}"
+                ));
+            }
+            if Path::new(target).is_dir() {
+                Ok((format!("(allow file-read* (subpath \"{target}\"))"), why))
+            } else if op == "file-map-executable" {
+                Ok((
+                    format!("(allow file-map-executable (literal \"{target}\"))"),
+                    why,
+                ))
+            } else {
+                Ok((
+                    format!("(allow file-read-data (literal \"{target}\"))"),
+                    why,
+                ))
+            }
+        }
+        "mach-lookup" => Ok((
+            format!("(allow mach-lookup (global-name \"{target}\"))"),
+            why,
+        )),
+        "sysctl-read" => Ok((
+            format!("(allow sysctl-read (sysctl-name \"{target}\"))"),
+            why,
+        )),
+        _ => Err(format!("no rule is made for: {denial}")),
+    }
+}
+
+/// The profile rules found for PDFium and the runs of the comparison. The strict profile of S2 is the start; a trial
+/// runs the corpus walk of the synthetic documents under it, the system's sandbox denial log says what the child was
+/// refused, one rule is made for each refusal (narrowest form, see `rule_for`), and the trial is repeated; when the
+/// answers are equal to the control's, every rule is taken out once to see whether it is needed.
 pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
     let control = spec("M0", "M0", "no restrictions (control)", Variant::default());
     let m2 = spec(
@@ -540,117 +594,28 @@ pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
         "\n== Q1.4 the allowance: every profile rule that was added to S2's strict profile, and why (found by iterating) =="
     );
     println!(
-        "S2's strict profile: (version 1) (deny default) (allow file-read* (subpath <the allowed folder of the world>)); plus, as the last line, the explicit (deny process-info*) of S2's M1e. A rule is added only if a trial shows it is needed."
+        "S2's strict profile: (version 1) (deny default) (allow file-read* (subpath <the allowed folder of the world>)); plus, as the last line, the explicit (deny process-info*) of S2's M1e. A rule is added only after a trial showed the system refusing something; the profile of each trial is the strict one plus the rules so far."
     );
-    let lib = w.lib.to_string_lossy().into_owned();
-    let base_cands = vec![
-        cand(
-            "B1",
-            "(allow sysctl-read (sysctl-name \"hw.ncpu\" \"hw.activecpu\" \"hw.logicalcpu\" \"hw.physicalcpu\" \"hw.pagesize\" \"hw.memsize\" \"hw.cachelinesize\" \"kern.osrelease\" \"kern.ostype\" \"kern.osversion\"))",
-            "narrow sysctl read: CPU count, page size, memory size, OS version (libc and PDFium ask at first use)",
-        ),
-        cand(
-            "B3",
-            "(allow file-read-metadata)",
-            "stat() of any path (existence checks of fonts and libraries)",
-        ),
-        cand(
-            "B4",
-            "(allow mach-lookup)",
-            "Mach service lookups (logging, notification centre) that system libraries make at first use",
-        ),
-        cand(
-            "B5",
-            "(allow file-read* (subpath \"/usr/lib\") (subpath \"/System/Library/Frameworks\") (subpath \"/System/Library/PrivateFrameworks\") (subpath \"/private/var/db/dyld\") (subpath \"/System/Volumes/Preboot/Cryptexes\") (subpath \"/System/Cryptexes\"))",
-            "system libraries and the dyld cache: a library that is loaded lazily after the profile is applied",
-        ),
-        Cand {
-            id: "B6",
-            rule: format!("(allow file-read* file-map-executable (subpath \"{lib}\"))"),
-            why: "the PDFium folder: mapping more of the library after the profile is applied",
-        },
-        cand(
-            "B7",
-            "(allow file-read* (literal \"/dev/urandom\") (literal \"/dev/random\") (literal \"/dev/null\"))",
-            "random bytes and the null device",
-        ),
-        cand(
-            "B8",
-            "(allow ipc-posix-shm*)",
-            "POSIX shared memory (some system libraries)",
-        ),
-        cand("B9", "(allow signal (target self))", "signals to itself"),
-        cand(
-            "B10",
-            "(allow user-preference-read)",
-            "preference reads of CoreFoundation",
-        ),
-    ];
-    let broad = cand(
-        "B2",
-        "(allow sysctl-read)",
-        "BROAD sysctl read (used only when the narrow list B1 is not enough)",
-    );
-    let font_cands = [
-        cand(
-            "F1",
-            "(allow file-read* (subpath \"/System/Library/Fonts\"))",
-            "system font folder (PDFium lists it)",
-        ),
-        cand(
-            "F2",
-            "(allow file-read* (subpath \"/Library/Fonts\"))",
-            "local font folder (PDFium lists it)",
-        ),
-    ];
-    // validation: a rule that the profile compiler refuses is dropped, with its message
-    let mut valid_base: Vec<&Cand> = Vec::new();
-    let mut valid_fonts: Vec<&Cand> = Vec::new();
-    let plain = w.doc("plain").map(Path::to_path_buf).unwrap_or_default();
-    println!(
-        "\n-- validation: each candidate alone on top of the strict profile (does the profile compile and does the child start?)"
-    );
-    for c in base_cands
-        .iter()
-        .chain(font_cands.iter())
-        .chain(std::iter::once(&broad))
-    {
-        let v = Variant {
-            rules: as_rules(&[c]),
-            label: c.id.to_string(),
-        };
-        let s = spec("M1", "M1", "validation", v);
-        match w.start(&s, &plain) {
-            Ok(_) => {
-                println!("   {}: {}  -> compiles, child starts", c.id, c.rule);
-                if base_cands.iter().any(|b| b.id == c.id) {
-                    valid_base.push(c);
-                } else if font_cands.iter().any(|b| b.id == c.id) {
-                    valid_fonts.push(c);
-                }
-            }
-            Err(e) => println!(
-                "   {}: {}  -> REJECTED or the child did not start: {e}",
-                c.id, c.rule
-            ),
-        }
-    }
-    // C1 documents: ones whose fonts are inside the document, so that a missing system font cannot be mistaken for a
-    // missing rule of the base (the first iteration used documents that name Helvetica and could not tell)
-    let c1_docs = ["embedded"];
-    let fonts_docs: Vec<String> = w
+    let home = std::env::var("HOME").unwrap_or_default();
+    // documents whose fonts are inside the document: a missing system font cannot be mistaken for a missing rule
+    let embedded_docs = ["embedded"];
+    let all_docs: Vec<String> = w
         .docs
         .iter()
         .map(|(n, _)| n.clone())
         .filter(|n| n != "text-100" && n != "text-1000" && n != "ne-standin")
         .collect();
-    let fonts_docs_ref: Vec<&str> = fonts_docs.iter().map(String::as_str).collect();
+    let all_ref: Vec<&str> = all_docs.iter().map(String::as_str).collect();
+    let variant = |rules: &[Rule], label: &str| Variant {
+        rules: rules.to_vec(),
+        label: label.to_string(),
+    };
 
     println!(
         "\n-- trial T0: S2's strict profile and nothing else (documents: {})",
-        c1_docs.join(", ")
+        embedded_docs.join(", ")
     );
-    let t0 = trial(w, &control, &Variant::default(), &c1_docs, true);
+    let t0 = trial(w, &control, &Variant::default(), &embedded_docs, true).0;
     println!(
         "   T0 result: {}",
         match &t0 {
@@ -658,180 +623,79 @@ pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
             Err(e) => format!("DOES NOT WORK: {e}"),
         }
     );
+
     println!(
-        "\n-- trial T0f: S2's strict profile and nothing else, every synthetic document (what PDFium asks for that the profile denies)"
+        "\n-- derivation: the strict profile, then one rule per refusal, on every synthetic document ({})",
+        all_ref.join(", ")
     );
-    let t0f = trial(w, &control, &Variant::default(), &fonts_docs_ref, true);
-    println!(
-        "   T0f result: {}",
-        match &t0f {
-            Ok(()) => "all documents equal to M0".to_string(),
-            Err(e) => format!("first difference: {e}"),
-        }
-    );
-    let mut chosen: Vec<&Cand> = Vec::new();
-    if t0.is_err() {
-        let all = |extra_broad: bool| -> Vec<&Cand> {
-            let mut v: Vec<&Cand> = valid_base
-                .iter()
-                .copied()
-                .filter(|c| !(extra_broad && c.id == "B1"))
-                .collect();
-            if extra_broad {
-                v.insert(0, &broad);
-            }
-            v
-        };
-        let mut start_set = all(false);
-        let t_all = passes(
-            w,
-            &control,
-            &Variant {
-                rules: as_rules(&start_set),
-                label: "all base candidates".into(),
-            },
-            &c1_docs,
-        );
+    let mut rules: Vec<Rule> = Vec::new();
+    let mut converged = false;
+    for round in 0..=10 {
+        let (res, denied) = trial(w, &control, &variant(&rules, "round"), &all_ref, true);
         println!(
-            "   T_all (strict + every valid base candidate): {}",
-            match &t_all {
-                Ok(()) => "works".to_string(),
-                Err(e) => format!("DOES NOT WORK: {e}"),
+            "   round {round}: {} rule(s) added so far; answers: {}",
+            rules.len(),
+            match &res {
+                Ok(()) => "all documents equal to M0".to_string(),
+                Err(e) => format!("first difference: {e}"),
             }
         );
-        if t_all.is_err() {
-            start_set = all(true);
-            let t_broad = passes(
-                w,
-                &control,
-                &Variant {
-                    rules: as_rules(&start_set),
-                    label: "all base candidates, broad sysctl".into(),
-                },
-                &c1_docs,
-            );
-            println!(
-                "   T_all with the broad sysctl-read instead of the narrow list: {}",
-                match &t_broad {
-                    Ok(()) => "works".to_string(),
-                    Err(e) => format!("DOES NOT WORK: {e}"),
+        if res.is_ok() {
+            converged = true;
+            break;
+        }
+        let mut added = 0;
+        for d in &denied {
+            match rule_for(d, &home) {
+                Ok(r) => {
+                    if !rules.iter().any(|x| x.0 == r.0) {
+                        println!("      rule: {}   -- {}", r.0, r.1);
+                        rules.push(r);
+                        added += 1;
+                    }
                 }
-            );
-            if t_broad.is_err() {
-                println!(
-                    "   no allowance within the candidate list makes PDFium work; the denial lines of the runner's log (printed after this output by the workflow) say what is missing. The comparison goes on with the strict profile plus every valid candidate."
-                );
+                Err(e) => println!("      {e}"),
             }
         }
-        // greedy removal, one rule at a time
-        chosen = start_set.clone();
-        for c in start_set {
-            let without: Vec<&Cand> = chosen.iter().copied().filter(|x| x.id != c.id).collect();
-            let r = passes(
-                w,
-                &control,
-                &Variant {
-                    rules: as_rules(&without),
-                    label: format!("without {}", c.id),
-                },
-                &c1_docs,
+        if added == 0 {
+            println!(
+                "   no new rule can be made from the denials of this round: the derivation stops"
             );
-            match r {
+            break;
+        }
+    }
+    let mut final_rules: Vec<Rule> = rules.clone();
+    if converged {
+        println!(
+            "\n-- minimisation: every rule is taken out once; it stays only if the answers then differ from M0"
+        );
+        for r in rules.clone() {
+            let without: Vec<Rule> = final_rules.iter().filter(|x| x.0 != r.0).cloned().collect();
+            let (res, _) = trial(w, &control, &variant(&without, "without"), &all_ref, false);
+            match res {
                 Ok(()) => {
-                    println!(
-                        "   {}: NOT needed (the answers stay equal without it)",
-                        c.id
-                    );
-                    chosen = without;
+                    println!("   NOT needed: {}", r.0);
+                    final_rules = without;
                 }
-                Err(e) => println!("   {}: NEEDED (without it: {e})", c.id),
+                Err(e) => println!("   NEEDED: {}   (without it: {e})", r.0),
             }
         }
     } else {
-        println!("   the strict profile is enough for these documents: no base rule is added");
+        println!(
+            "\nthe derivation did not reach answers equal to M0; the rules found so far stay in M1"
+        );
     }
-    println!(
-        "base rules kept: {}",
-        if chosen.is_empty() {
-            "none".to_string()
-        } else {
-            chosen.iter().map(|c| c.id).collect::<Vec<_>>().join(", ")
-        }
-    );
-
-    // the fonts
-    println!(
-        "\n-- fonts: the two font folders PDFium lists, on top of the base rules (documents: every synthetic document)"
-    );
-    let a0 = Variant {
-        rules: as_rules(&chosen),
-        label: "A0".into(),
-    };
-    let a0_res = trial(w, &control, &a0, &fonts_docs_ref, !chosen.is_empty());
-    println!(
-        "   base rules only (no font folder): {}",
-        match &a0_res {
-            Ok(()) => "all documents equal to M0".to_string(),
-            Err(e) => format!("first difference: {e}"),
-        }
-    );
-    let mut with_fonts: Vec<&Cand> = chosen.clone();
-    with_fonts.extend(valid_fonts.iter().copied());
-    let mut fonts_kept: Vec<&Cand> = valid_fonts.clone();
-    let a7_res = passes(
-        w,
-        &control,
-        &Variant {
-            rules: as_rules(&with_fonts),
-            label: "A7".into(),
-        },
-        &fonts_docs_ref,
-    );
-    println!(
-        "   base rules + both font folders: {}",
-        match &a7_res {
-            Ok(()) => "all documents equal to M0".to_string(),
-            Err(e) => format!("DIFFERENCE: {e}"),
-        }
-    );
-    if a7_res.is_ok() {
-        for f in &valid_fonts {
-            let without: Vec<&Cand> = chosen
-                .iter()
-                .copied()
-                .chain(fonts_kept.iter().copied().filter(|x| x.id != f.id))
-                .collect();
-            let r = passes(
-                w,
-                &control,
-                &Variant {
-                    rules: as_rules(&without),
-                    label: format!("fonts without {}", f.id),
-                },
-                &fonts_docs_ref,
-            );
-            match r {
-                Ok(()) => {
-                    println!("   {}: NOT needed for these documents", f.id);
-                    fonts_kept.retain(|x| x.id != f.id);
-                }
-                Err(e) => println!("   {}: NEEDED (without it: {e})", f.id),
-            }
-        }
-    }
-    let mut final_rules: Vec<&Cand> = chosen.clone();
-    final_rules.extend(fonts_kept.iter().copied());
     println!("\nfinal M1 rules (added to the strict profile), with the reason of each:");
-    for c in &final_rules {
-        println!("   [{}] {}   -- {}", c.id, c.rule, c.why);
+    for (r, why) in &final_rules {
+        println!("   {r}   -- {why}");
     }
     if final_rules.is_empty() {
         println!("   (none)");
     }
-    let final_text = profile_text(&w.sys.allowed.to_string_lossy(), &as_rules(&final_rules));
+    let final_text = profile_text(&w.sys.allowed.to_string_lossy(), &final_rules);
     println!("\nthe complete final profile text:\n{final_text}\n");
     // the template for the S2 re-run (the allowed folder is a placeholder there)
-    let template = profile_text("{ALLOWED}", &as_rules(&final_rules));
+    let template = profile_text("{ALLOWED}", &final_rules);
     let tf = w.sys.profiles.join("s2-m1p.sb");
     let _ = fs::write(&tf, template);
     *w.sys.final_profile_template.borrow_mut() = Some(tf);
@@ -839,18 +703,15 @@ pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
         "M1",
         "M1",
         "S2's strict profile + (deny process-info*) + the rules found above",
-        Variant {
-            rules: as_rules(&final_rules),
-            label: "final".into(),
-        },
+        variant(&final_rules, "final"),
     );
-    let m1_a0 = spec(
+    let m1_strict = spec(
         "M1-A0",
         "M1",
-        "the same without the font folders (the base rules only)",
-        a0,
+        "S2's strict profile + (deny process-info*) and nothing else",
+        Variant::default(),
     );
-    vec![control, m1, m1_a0, m2]
+    vec![control, m1, m1_strict, m2]
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1097,7 +958,35 @@ mod tests {
 not a denial line\n";
         assert_eq!(
             parse_denials(log),
-            vec!["2x file-read-data /System/Library/Fonts/Helvetica.ttc".to_string()]
+            vec![(
+                "file-read-data /System/Library/Fonts/Helvetica.ttc".to_string(),
+                2
+            )]
         );
+    }
+}
+
+#[cfg(test)]
+mod rule_tests {
+    use super::rule_for;
+
+    #[test]
+    fn a_denial_becomes_the_narrowest_rule_and_the_home_folder_stays_closed() {
+        let r = rule_for("file-read-metadata /Library", "/Users/runner").unwrap();
+        assert_eq!(r.0, "(allow file-read-metadata (literal \"/Library\"))");
+        let r = rule_for("mach-lookup com.apple.x", "/Users/runner").unwrap();
+        assert_eq!(r.0, "(allow mach-lookup (global-name \"com.apple.x\"))");
+        let r = rule_for("sysctl-read hw.ncpu", "/Users/runner").unwrap();
+        assert_eq!(r.0, "(allow sysctl-read (sysctl-name \"hw.ncpu\"))");
+        assert!(
+            rule_for(
+                "file-read-data /Users/runner/Library/Fonts",
+                "/Users/runner"
+            )
+            .is_err()
+        );
+        assert!(rule_for("file-read-metadata /Users/runner/Library", "/Users/runner").is_err());
+        assert!(rule_for("file-read-metadata /Users/runner", "/Users/runner").is_ok());
+        assert!(rule_for("signal 1", "/Users/runner").is_err());
     }
 }
