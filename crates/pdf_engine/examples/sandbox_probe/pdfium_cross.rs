@@ -300,6 +300,9 @@ impl Drop for ChildProc {
 
 impl World {
     pub fn start(&self, spec: &RunSpec, doc: &Path) -> Result<(ChildProc, Started), String> {
+        // what earlier children connected to the two listeners is taken off the queue first (an unanswered queue fills
+        // up and makes a later child's connect wait for its timeout; the first iteration showed 4 s starts)
+        let _ = self.accepts();
         let raw = sys::spawn(self, &spec.run, doc, &spec.variant)?;
         let (mut cp, t_spawn, extra) =
             ChildProc::new(raw, Duration::from_secs(self.timeout_s.get()));
@@ -995,6 +998,35 @@ fn sec_cost(w: &World, specs: &[RunSpec]) {
                 "start {} warm / {name} (part of the system's process creation), n={n}, median_ms {m:.3}, min_ms {lo:.3}, max_ms {hi:.3}",
                 spec.name
             );
+        }
+    }
+    println!(
+        "\n-- end of life after a document was opened (start, open, quit request, wait until the child is gone)"
+    );
+    for spec in specs {
+        for name in ["text-100", "text-1000"] {
+            if let Ok(mut v) = ENDS.lock() {
+                v.clear();
+            }
+            let d = doc_path(w, name);
+            for _ in 0..5 {
+                if let Ok((mut cp, _)) = w.start(spec, &d) {
+                    let _ = cp.open();
+                }
+            }
+            if let Ok(mut v) = ENDS.lock() {
+                let killed = v.iter().filter(|x| x.1).count();
+                let mut ms_: Vec<f64> = v.iter().map(|x| x.0).collect();
+                if !ms_.is_empty() {
+                    let n = ms_.len();
+                    let (m, lo, hi) = pct(&mut ms_);
+                    println!(
+                        "end of life {} after open {name} / quit request until the child is gone, n={n}, median_ms {m:.3}, min_ms {lo:.3}, max_ms {hi:.3}; terminated by the parent after 500 ms: {killed} of {n}",
+                        spec.name
+                    );
+                }
+                v.clear();
+            }
         }
     }
     println!("\n-- once per session (not per child)");

@@ -427,6 +427,90 @@ fn as_rules(c: &[&Cand]) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The local time as the system's `log show --start` wants it.
+fn local_stamp() -> String {
+    Command::new("date")
+        .arg("+%Y-%m-%d %H:%M:%S")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+/// The lines of `log show` output that report a sandbox denial, as "operation target" with a count; what the probe's
+/// own self-test forms are denied on purpose (the outside folder, connect, fork, exec) is left out.
+fn parse_denials(text: &str) -> Vec<String> {
+    let mut m: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for line in text.lines() {
+        let Some(at) = line.find("deny(1) ") else {
+            continue;
+        };
+        let rest = line[at + "deny(1) ".len()..].trim();
+        if rest.is_empty()
+            || rest.starts_with("network-outbound")
+            || rest.starts_with("process-fork")
+            || rest.starts_with("process-exec")
+            || rest.contains("/outside/")
+        {
+            continue;
+        }
+        *m.entry(rest.to_string()).or_default() += 1;
+    }
+    m.into_iter().map(|(k, n)| format!("{n}x {k}")).collect()
+}
+
+/// What the system logged as denials of this probe's processes since `since` (best effort: empty when the log cannot
+/// be read; says so).
+fn denials_since(since: &str) -> Vec<String> {
+    std::thread::sleep(Duration::from_millis(1500));
+    match Command::new("log")
+        .args([
+            "show",
+            "--style",
+            "compact",
+            "--start",
+            since,
+            "--predicate",
+            "eventMessage CONTAINS \"deny(\" AND eventMessage CONTAINS \"sandbox_probe\"",
+        ])
+        .output()
+    {
+        Ok(o) if o.status.success() => parse_denials(&String::from_utf8_lossy(&o.stdout)),
+        Ok(o) => vec![format!("(log show failed: {})", o.status)],
+        Err(e) => vec![format!("(log show could not be started: {e})")],
+    }
+}
+
+fn print_denials(since: &str) {
+    let d = denials_since(since);
+    if d.is_empty() {
+        println!("      denied (system log, own self-test denials left out): nothing");
+    }
+    for l in d {
+        println!("      denied (system log): {l}");
+    }
+}
+
+/// `passes`, and the system log's denials of the trial printed under it when `show`.
+fn trial(
+    w: &World,
+    control: &RunSpec,
+    variant: &Variant,
+    only: &[&str],
+    show: bool,
+) -> Result<(), String> {
+    let since = if show {
+        std::thread::sleep(Duration::from_millis(1100));
+        local_stamp()
+    } else {
+        String::new()
+    };
+    let r = passes(w, control, variant, only);
+    if show {
+        print_denials(&since);
+    }
+    r
+}
+
 /// Does a child of `variant` answer the corpus walk of `docs` equal to the control's?
 fn passes(w: &World, control: &RunSpec, variant: &Variant, only: &[&str]) -> Result<(), String> {
     let (corpus, _) = corpus_from(&w.docs, true);
@@ -551,7 +635,9 @@ pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
             ),
         }
     }
-    let c1_docs = ["plain", "fixture-search"];
+    // C1 documents: ones whose fonts are inside the document, so that a missing system font cannot be mistaken for a
+    // missing rule of the base (the first iteration used documents that name Helvetica and could not tell)
+    let c1_docs = ["embedded"];
     let fonts_docs: Vec<String> = w
         .docs
         .iter()
@@ -564,12 +650,23 @@ pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
         "\n-- trial T0: S2's strict profile and nothing else (documents: {})",
         c1_docs.join(", ")
     );
-    let t0 = passes(w, &control, &Variant::default(), &c1_docs);
+    let t0 = trial(w, &control, &Variant::default(), &c1_docs, true);
     println!(
         "   T0 result: {}",
         match &t0 {
             Ok(()) => "works (answers equal to M0)".to_string(),
             Err(e) => format!("DOES NOT WORK: {e}"),
+        }
+    );
+    println!(
+        "\n-- trial T0f: S2's strict profile and nothing else, every synthetic document (what PDFium asks for that the profile denies)"
+    );
+    let t0f = trial(w, &control, &Variant::default(), &fonts_docs_ref, true);
+    println!(
+        "   T0f result: {}",
+        match &t0f {
+            Ok(()) => "all documents equal to M0".to_string(),
+            Err(e) => format!("first difference: {e}"),
         }
     );
     let mut chosen: Vec<&Cand> = Vec::new();
@@ -670,7 +767,7 @@ pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
         rules: as_rules(&chosen),
         label: "A0".into(),
     };
-    let a0_res = passes(w, &control, &a0, &fonts_docs_ref);
+    let a0_res = trial(w, &control, &a0, &fonts_docs_ref, !chosen.is_empty());
     println!(
         "   base rules only (no font folder): {}",
         match &a0_res {
@@ -834,7 +931,7 @@ pub fn fonts_extra(w: &World, specs: &[RunSpec]) {
         }
     );
     println!(
-        "method: the folders PDFium looks at are what the profile trials above need (the rules F1/F2 and what the trials without them lose), plus the user-folder experiment below; no file-access tracing tool is used (`fs_usage` needs root, `dtruss` needs SIP off)."
+        "method: the folders PDFium looks at are what the strict profile denies (the system's sandbox denial log, read with `log show` as the runner user, no setting changed: lines under the trials above) and what the profile trials need (the rules F1/F2 and what the trials without them lose), plus the user-folder experiment below; `fs_usage` and `dtruss` are not used (they need root)."
     );
     // ---- the user-folder experiment
     println!("\n-- the user font folder: a font that exists only in ~/Library/Fonts");
@@ -900,6 +997,12 @@ pub fn fonts_extra(w: &World, specs: &[RunSpec]) {
         same(&before, &after)
     );
     for spec in specs.iter().skip(1) {
+        let since = if spec.run == "M1" {
+            std::thread::sleep(Duration::from_millis(1100));
+            local_stamp()
+        } else {
+            String::new()
+        };
         let r = digest(spec);
         println!(
             "   {} with the file present, against M0 before the file existed (the stand-in): {}; against M0 with the file: {}",
@@ -907,6 +1010,9 @@ pub fn fonts_extra(w: &World, specs: &[RunSpec]) {
             same(&before, &r),
             same(&after, &r)
         );
+        if spec.run == "M1" {
+            print_denials(&since);
+        }
     }
     println!(
         "   reading: if M0 changed, PDFium looks at the user font folder and uses a font that is only there; if M1 equals 'M0 before', the profile keeps that font out (silently: the page shows the stand-in) and the user folder is not allowed."
@@ -974,5 +1080,24 @@ pub fn cleanup(w: &World) {
     }
     if let Some(d) = w.sys.user_font_dir_created.borrow_mut().take() {
         let _ = fs::remove_dir(&d);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_denials;
+
+    #[test]
+    fn denial_lines_are_summed_and_the_self_tests_are_left_out() {
+        let log = "2026-12-23 03:38:13.089 E  kernel[0:4212] [com.apple.sandbox.reporting:violation] Sandbox: sandbox_probe(4047) deny(1) file-read-data /System/Library/Fonts/Helvetica.ttc\n\
+2026-12-23 03:38:13.090 E  kernel[0:4212] [com.apple.sandbox.reporting:violation] Sandbox: sandbox_probe(4048) deny(1) file-read-data /System/Library/Fonts/Helvetica.ttc\n\
+2026-12-23 03:38:13.091 E  kernel[0:4212] [com.apple.sandbox.reporting:violation] Sandbox: sandbox_probe(4048) deny(1) process-fork\n\
+2026-12-23 03:38:13.092 E  kernel[0:4212] [com.apple.sandbox.reporting:violation] Sandbox: sandbox_probe(4048) deny(1) file-read-data /x/ptv-s3c/outside/canary.txt\n\
+2026-12-23 03:38:13.093 E  kernel[0:4212] [com.apple.sandbox.reporting:violation] Sandbox: sandbox_probe(4048) deny(1) network-outbound remote:*:49235\n\
+not a denial line\n";
+        assert_eq!(
+            parse_denials(log),
+            vec!["2x file-read-data /System/Library/Fonts/Helvetica.ttc".to_string()]
+        );
     }
 }
