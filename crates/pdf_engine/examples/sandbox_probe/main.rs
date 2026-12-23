@@ -35,6 +35,8 @@ mod pdfium_linux;
 mod pdfium_shared;
 #[cfg(target_os = "linux")]
 mod restrict_linux;
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+mod s4b;
 #[cfg(windows)]
 mod windows;
 

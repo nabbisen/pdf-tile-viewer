@@ -16,8 +16,9 @@ use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::os::unix::process::ExitStatusExt;
 
+pub(crate) mod host_b;
 mod policy;
-mod proto;
+pub(crate) mod proto;
 use proto::*;
 
 /// Expectations of S4a, written before the first run; the words never change.
@@ -439,6 +440,10 @@ pub fn child(args: &[String]) -> ! {
     let delay_render = opt(args, "--delay-render")
         .and_then(|s| s.parse::<u64>().ok())
         .map(Duration::from_millis);
+    let delay_ramp = opt(args, "--delay-ramp").and_then(|s| {
+        let (a, b) = s.split_once(':')?;
+        Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok()?))
+    });
     // `--flaky SEED:DENOMINATOR:GENERATION`: every render crashes this child with probability 1/DENOMINATOR
     let mut flaky = opt(args, "--flaky").and_then(|s| {
         let mut it = s.split(':').map(|x| x.parse::<u64>().ok());
@@ -644,6 +649,11 @@ pub fn child(args: &[String]) -> ! {
                         if let Some(d) = delay_render {
                             std::thread::sleep(d); // a child that is merely slow (S4a2)
                         }
+                        if let Some((base, step)) = delay_ramp {
+                            // a delay that grows with the page index (S4b)
+                            let pg = u64::from(page);
+                            std::thread::sleep(Duration::from_millis(base + step * pg));
+                        }
                         send_answer(&mut w, ans_act, A_OK, id, &p);
                     }
                     Err(e) => send_answer(&mut w, ans_act, A_ERROR, id, &err_payload(E_FAILED, &e)),
@@ -747,6 +757,12 @@ pub struct SupCfg {
     pub consec_cap: u32,
     /// S4a2: P-C: the retry after a watchdog kill gets this many times the watchdog
     pub retry_factor: u32,
+    /// S4b: the parameters of policy D
+    pub d: DCfg,
+    /// S4b: the fault is given to the first N children (instead of `persistent` / the first only)
+    pub fault_gens: Option<u32>,
+    /// S4b: the child delays the render of page P by BASE + STEP x P ms (a delay that grows with the page index)
+    pub delay_ramp: Option<(u64, u64)>,
 }
 
 /// S4a2: how the supervisor limits restarts of one document
@@ -758,6 +774,52 @@ pub enum Policy {
     B,
     /// B, and the retry after a watchdog kill gets a longer deadline
     C,
+    /// S4b: failure classes (crash, violation, timeout), a learned deadline, optional expiry of the memory
+    D,
+}
+
+/// S4b: when a remembered failure is forgotten (policy D variants)
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Expiry {
+    Never,
+    /// after this many seconds
+    Secs(f64),
+    /// after this many further requests were answered by a child
+    Answers(u64),
+}
+
+/// S4b: the parameters of policy D; every value is a test parameter
+#[derive(Clone, Copy, Debug)]
+pub struct DCfg {
+    /// the deadline never goes below this (ms)
+    pub floor_ms: u64,
+    /// deadline = max(floor, k x the largest successful answer time among the last `n` of the class)
+    pub k: f64,
+    pub n: usize,
+    /// before any answer of a render class: floor + c x pixels (ns per pixel)
+    pub c_ns_per_px: f64,
+    /// initial deadline of the classes that have no picture size (open, search, text, links, outline, ping), ms
+    pub initial_other_ms: u64,
+    /// the deadline of the retry after a timeout is doubled, up to this (ms)
+    pub retry_max_ms: u64,
+    /// the document is refused after this many consecutive requests that ended in a timeout
+    pub timeout_cap: u32,
+    pub expiry: Expiry,
+}
+
+impl Default for DCfg {
+    fn default() -> Self {
+        DCfg {
+            floor_ms: 20,
+            k: 3.0,
+            n: 20,
+            c_ns_per_px: 165.0,
+            initial_other_ms: 500,
+            retry_max_ms: 2000,
+            timeout_cap: 5,
+            expiry: Expiry::Never,
+        }
+    }
 }
 
 impl Default for SupCfg {
@@ -778,6 +840,9 @@ impl Default for SupCfg {
             policy: Policy::A,
             consec_cap: 3,
             retry_factor: 2,
+            d: DCfg::default(),
+            fault_gens: None,
+            delay_ramp: None,
         }
     }
 }
@@ -815,6 +880,8 @@ pub struct Timeline {
     pub attempts: u32,
     /// S4a2: answered at once from the memory of failed requests (no child touched)
     pub from_memory: bool,
+    /// S4b: the deadline of the first attempt, ms (policy D)
+    pub deadline_ms: u64,
 }
 
 pub enum SupErr {
@@ -873,9 +940,18 @@ pub struct Sup<'w> {
     pub last_start_ns: u64,
     buf: Vec<u8>,
     /// S4a2: requests that failed on two children (keys), policies B and C
-    memory: std::collections::HashSet<String>,
+    memory: std::collections::HashMap<String, (Instant, u64)>,
     /// S4a2: failed requests in a row, reset by any answer
     consec: u32,
+    /// S4b: watchdog kills (timeouts) in all, and in a row (reset by any answer)
+    pub timeouts: u32,
+    consec_to: u32,
+    /// S4b: requests answered by a child (not from memory)
+    answers: u64,
+    /// S4b: the successful answer times (ms) of the last N requests of each class
+    hist: std::collections::HashMap<String, std::collections::VecDeque<f64>>,
+    /// S4b: the deadline of the retry after a timeout (policy D)
+    retry_dl: Option<Duration>,
     pub from_memory: u32,
     /// S4a2: the time every child was started (monotonic ns)
     pub start_log: Vec<u64>,
@@ -968,8 +1044,13 @@ impl<'w> Sup<'w> {
             last_hello: String::new(),
             last_start_ns: 0,
             buf: vec![0u8; 256 * 1024],
-            memory: std::collections::HashSet::new(),
+            memory: std::collections::HashMap::new(),
             consec: 0,
+            timeouts: 0,
+            consec_to: 0,
+            answers: 0,
+            hist: std::collections::HashMap::new(),
+            retry_dl: None,
             from_memory: 0,
             start_log: Vec::new(),
             deadline_mul: 1,
@@ -987,7 +1068,10 @@ impl<'w> Sup<'w> {
             .cfg
             .fault
             .clone()
-            .filter(|_| self.cfg.persistent || generation == 0);
+            .filter(|_| match self.cfg.fault_gens {
+                Some(n) => generation < n,
+                None => self.cfg.persistent || generation == 0,
+            });
         let mut extra: Vec<String> = vec![
             "--lib".into(),
             self.w.lib.display().to_string(),
@@ -1008,6 +1092,10 @@ impl<'w> Sup<'w> {
         if let Some(d) = self.cfg.delay_render {
             extra.push("--delay-render".into());
             extra.push(d.to_string());
+        }
+        if let Some((base, step)) = self.cfg.delay_ramp {
+            extra.push("--delay-ramp".into());
+            extra.push(format!("{base}:{step}"));
         }
         if let Some((seed, den)) = self.cfg.flaky {
             extra.push("--flaky".into());
@@ -1173,6 +1261,75 @@ impl<'w> Sup<'w> {
         Ok(())
     }
 
+    /// S4b: is this request remembered as failed (and not yet forgotten)?
+    fn remembered(&mut self, key: &str) -> bool {
+        let Some((t, a)) = self.memory.get(key).copied() else {
+            return false;
+        };
+        if self.cfg.policy == Policy::D {
+            let gone = match self.cfg.d.expiry {
+                Expiry::Never => false,
+                Expiry::Secs(s) => t.elapsed().as_secs_f64() >= s,
+                Expiry::Answers(m) => self.answers.saturating_sub(a) >= m,
+            };
+            if gone {
+                self.memory.remove(key);
+                return false;
+            }
+        }
+        true
+    }
+
+    /// S4b: the class of a request for the learned deadline
+    fn class_of(req: &Req) -> String {
+        match req {
+            Req::Render { bucket, png, .. } => format!("render:{bucket}:{png}"),
+            Req::Open { .. } => "open".into(),
+            Req::Search { .. } => "search".into(),
+            Req::Text { .. } => "text".into(),
+            Req::Links { .. } => "links".into(),
+            Req::Outline => "outline".into(),
+            Req::Close => "close".into(),
+            Req::Ping => "ping".into(),
+        }
+    }
+
+    /// S4b: deadline = max(floor, k x the largest of the last N successful times of the class); before any: floor + c x
+    /// pixels (renders), the initial value of the class (others)
+    pub fn learned_deadline(&self, req: &Req) -> Duration {
+        let d = &self.cfg.d;
+        let floor = d.floor_ms as f64;
+        if let Some(h) = self.hist.get(&Self::class_of(req))
+            && let Some(m) = h.iter().copied().reduce(f64::max)
+        {
+            return Duration::from_secs_f64((floor.max(d.k * m)) / 1e3);
+        }
+        let ms = match req {
+            Req::Render { page, bucket, .. } => {
+                let (w, h) = self
+                    .table
+                    .sizes
+                    .get(*page as usize)
+                    .copied()
+                    .unwrap_or((612.0, 792.0));
+                let (pw, ph) = render_bounds(w, h, *bucket);
+                floor + d.c_ns_per_px * (f64::from(pw) * f64::from(ph)) / 1e6
+            }
+            Req::Open { .. } => self.cfg.open_deadline.as_secs_f64() * 1e3,
+            _ => d.initial_other_ms as f64,
+        };
+        Duration::from_secs_f64(ms / 1e3)
+    }
+
+    fn record_time(&mut self, req: &Req, ms: f64) {
+        let n = self.cfg.d.n.max(1);
+        let h = self.hist.entry(Self::class_of(req)).or_default();
+        h.push_back(ms);
+        while h.len() > n {
+            h.pop_front();
+        }
+    }
+
     fn attempt(&mut self, req: &Req, tl: &mut Timeline) -> Result<Frame, (Fail, Option<String>)> {
         if self.chd.is_none() {
             if self.started > 0 {
@@ -1192,14 +1349,26 @@ impl<'w> Sup<'w> {
         if let Err(m) = self.table.expect(id, req) {
             return Err((Fail::Io(m.clone()), Some(format!("bad:{m}"))));
         }
+        let t_send = Instant::now();
         self.send(id, req).map_err(|f| (f, None))?;
-        let dl = if matches!(req, Req::Open { .. }) {
+        let dl = if self.cfg.policy == Policy::D {
+            match self.retry_dl {
+                Some(d) => d,
+                None => self.learned_deadline(req),
+            }
+        } else if matches!(req, Req::Open { .. }) {
             self.cfg.open_deadline
         } else {
             self.cfg.watchdog * self.deadline_mul
         };
+        if tl.deadline_ms == 0 {
+            tl.deadline_ms = dl.as_millis() as u64;
+        }
         let f = self.read_until_final(id, dl, None).map_err(|f| (f, None))?;
         self.drain_trailing().map_err(|f| (f, None))?;
+        if self.cfg.policy == Policy::D && f.kind == A_OK {
+            self.record_time(req, t_send.elapsed().as_secs_f64() * 1e3);
+        }
         Ok(f)
     }
 
@@ -1214,8 +1383,9 @@ impl<'w> Sup<'w> {
             self.opened = Some(password.clone());
         }
         self.deadline_mul = 1;
+        self.retry_dl = None;
         let key = request_key(req);
-        if self.cfg.policy != Policy::A && !self.refused && self.memory.contains(&key) {
+        if self.cfg.policy != Policy::A && !self.refused && self.remembered(&key) {
             // S4a2: this request failed on two children before: answered at once, no child is touched
             self.from_memory += 1;
             tl.from_memory = true;
@@ -1241,7 +1411,9 @@ impl<'w> Sup<'w> {
                 Ok(f) => {
                     tl.delivered = Some(mono_ns());
                     tl.finished = mono_ns();
-                    self.consec = 0; // any complete valid answer resets the count (policies B and C)
+                    self.consec = 0; // any complete valid answer resets the count (policies B, C and D)
+                    self.consec_to = 0;
+                    self.answers += 1;
                     if matches!(req, Req::Close) {
                         self.opened = None;
                     }
@@ -1268,12 +1440,27 @@ impl<'w> Sup<'w> {
                         tl.how = format!("{}; {st}", fail.text());
                     }
                     tl.attempts += 1;
-                    if self.cfg.policy == Policy::C && matches!(fail, Fail::Timeout) {
+                    let is_timeout = matches!(fail, Fail::Timeout);
+                    if is_timeout {
+                        self.timeouts += 1;
+                    }
+                    if self.cfg.policy == Policy::C && is_timeout {
                         self.deadline_mul = self.cfg.retry_factor.max(1);
                     }
+                    if self.cfg.policy == Policy::D && is_timeout {
+                        let first = Duration::from_millis(tl.deadline_ms.max(1));
+                        self.retry_dl =
+                            Some((first * 2).min(Duration::from_millis(self.cfg.d.retry_max_ms)));
+                    }
                     if tl.attempts >= 2 {
-                        if self.cfg.policy != Policy::A {
-                            self.memory.insert(key);
+                        if self.cfg.policy == Policy::D && is_timeout {
+                            // a timeout is a guess, not a fact: it is not remembered and not counted with the crashes
+                            self.consec_to += 1;
+                            if self.consec_to >= self.cfg.d.timeout_cap {
+                                self.refused = true;
+                            }
+                        } else if self.cfg.policy != Policy::A {
+                            self.memory.insert(key, (Instant::now(), self.answers));
                             self.consec += 1;
                             if self.consec >= self.cfg.consec_cap {
                                 self.refused = true;
@@ -2235,7 +2422,11 @@ fn fuzz_section() {
 }
 
 pub fn run(w: &World, args: &[String]) {
-    if args.iter().any(|a| a.starts_with("--s4a2")) {
+    if flag(args, "--s4b") {
+        host_b::run_host(w, args);
+        return;
+    }
+    if args.iter().any(|a| a.starts_with("--s4a2")) || flag(args, "--s4b-a") {
         policy::run(w, args);
         return;
     }

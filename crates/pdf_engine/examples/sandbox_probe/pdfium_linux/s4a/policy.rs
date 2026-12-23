@@ -94,6 +94,9 @@ fn app_terms(t: &Tally, refused: bool, label: &str) -> String {
 }
 
 struct RunRes {
+    /// S4b: watchdog kills (timeouts), and the deadline of the first attempt of the first ten requests (ms)
+    timeouts: u32,
+    deadlines: Vec<u64>,
     seq: Vec<&'static str>,
     t: Tally,
     started: u32,
@@ -130,8 +133,12 @@ fn run_seq(w: &World, doc: &str, cfg: SupCfg, reqs: &[Req]) -> RunRes {
     let mut seq = Vec::new();
     let t0 = mono_ns();
     let mut first_refusal = None;
+    let mut deadlines = Vec::new();
     for r in reqs {
         let o = s.call(r);
+        if deadlines.len() < 10 {
+            deadlines.push(o.tl.deadline_ms);
+        }
         let c = Tally::code(&o);
         if c == "REFUSED" && first_refusal.is_none() {
             first_refusal = Some(ms_of(o.tl.t0 - t0));
@@ -142,6 +149,8 @@ fn run_seq(w: &World, doc: &str, cfg: SupCfg, reqs: &[Req]) -> RunRes {
     let ms = ms_of(mono_ns() - t0);
     let (max_per_s, min_gap_ms) = starts_stats(&s.start_log);
     RunRes {
+        timeouts: s.timeouts,
+        deadlines,
         seq,
         t,
         started: s.started,
@@ -169,6 +178,8 @@ struct Pol {
     cap: u32,
     consec: u32,
     factor: u32,
+    /// S4b: when policy D forgets a remembered failure
+    expiry: Expiry,
 }
 
 fn policies() -> Vec<Pol> {
@@ -178,6 +189,7 @@ fn policies() -> Vec<Pol> {
         cap,
         consec,
         factor,
+        expiry: Expiry::Never,
     };
     vec![
         p("A, cap 3", Policy::A, 3, 0, 1),
@@ -201,6 +213,10 @@ fn cfg_for(p: &Pol) -> SupCfg {
         consec_cap: p.consec,
         retry_factor: p.factor,
         core_guard: true,
+        d: DCfg {
+            expiry: p.expiry,
+            ..DCfg::default()
+        },
         ..SupCfg::default()
     }
 }
@@ -645,7 +661,7 @@ fn part_deadline(w: &World) {
 
 // ------------------------------------------------------------------------------------------------
 
-fn extended(w: &World) -> World {
+pub(super) fn extended(w: &World) -> World {
     let dd = w.base.join("docs");
     let mut docs = w.docs.clone();
     let fx = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/jpeg-rgb.pdf");
@@ -673,6 +689,10 @@ pub fn run(w: &World, args: &[String]) {
         .and_then(|s| s.parse().ok())
         .unwrap_or(if quick { 2 } else { 3 });
     let w = &extended(w);
+    if flag(args, "--s4b-a") || flag(args, "--s4b") {
+        d::run(w, reps);
+        return;
+    }
     println!("== RFC 051 spike S4a2 (Linux): restart policy, deadlines, core-dump switch ==");
     println!("expectations (written before the first run):");
     for e in EXPECTATIONS_S4A2 {
@@ -710,6 +730,8 @@ pub fn run(w: &World, args: &[String]) {
         ch.iter().filter(|(_, s)| *s == 'Z').count()
     );
 }
+
+mod d;
 
 #[cfg(test)]
 mod tests {

@@ -1213,6 +1213,11 @@ pub fn main() {
 // The child: applies the restriction to itself, then tries the rows
 // ------------------------------------------------------------------------------------------------
 
+/// S4b: the watcher on this process's parent (the child side of a supervisor)
+pub(crate) fn start_watcher_on_parent() -> Result<(), String> {
+    watcher(unsafe { getppid() })
+}
+
 fn watcher(parent: c_int) -> Result<(), String> {
     let kq = unsafe { kqueue() };
     if kq < 0 {

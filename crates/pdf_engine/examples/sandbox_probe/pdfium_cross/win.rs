@@ -128,7 +128,10 @@ pub fn child_doc(args: &[String]) -> File {
 // ------------------------------------------------------------------------------------------------
 
 #[derive(Clone, Default)]
-pub struct Variant;
+pub struct Variant {
+    /// S4b: the options of the child (`--s4b <extra>`), empty for S3c
+    pub extra: String,
+}
 
 pub struct SysWorld {
     pub bin: PathBuf,
@@ -315,6 +318,9 @@ impl ChildHandle {
     pub fn wait_exit(&self, ms: u64) -> bool {
         unsafe { WaitForSingleObject(self.process as HANDLE, ms as u32) == WAIT_OBJECT_0 }
     }
+    pub fn pid(&self) -> u32 {
+        unsafe { windows_sys::Win32::System::Threading::GetProcessId(self.process as HANDLE) }
+    }
     pub fn kill(&self) {
         unsafe { TerminateProcess(self.process as HANDLE, 1) };
         self.wait_exit(2000);
@@ -339,7 +345,7 @@ impl Drop for ChildHandle {
 // Starting the child
 // ------------------------------------------------------------------------------------------------
 
-pub fn spawn(w: &World, run: &str, doc: &Path, _v: &Variant) -> Result<Raw, String> {
+pub fn spawn(w: &World, run: &str, doc: &Path, v: &Variant) -> Result<Raw, String> {
     let ac = run == "W1";
     let job_on = run != "W0";
     let policy = run != "W0";
@@ -483,6 +489,11 @@ pub fn spawn(w: &World, run: &str, doc: &Path, _v: &Variant) -> Result<Raw, Stri
         c2p_w as usize,
         doc_h as usize
     );
+    let cmdline = if v.extra.is_empty() {
+        cmdline
+    } else {
+        format!("{cmdline} --s4b {}", v.extra)
+    };
     let mut cmd = s2::wide(&cmdline);
     let t_spawn = mono_ns();
     let tc = Instant::now();
@@ -577,7 +588,7 @@ fn spec(name: &str, what: &str) -> RunSpec {
     RunSpec {
         name: name.to_string(),
         run: name.to_string(),
-        variant: Variant,
+        variant: Variant::default(),
         what: what.to_string(),
     }
 }

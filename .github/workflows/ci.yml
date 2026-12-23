@@ -358,6 +358,31 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+      # RFC 051 spike S4b (informational, never fails the job): the supervisor of S4a with the S4a2 policies A and B on
+      # this system: detection and recovery per fault, the crash-report behaviour, 100 restarts, parent death, Stop,
+      # the self-test forms, the decoder test. Scratch folder below RUNNER_TEMP, removed by the probe; loopback only.
+      # The only reads outside it are the names and sizes of the systems' crash-report folders.
+      - name: Supervisor on Windows and macOS (informational; RFC 051 spike S4b)
+        shell: bash
+        timeout-minutes: 45
+        continue-on-error: true
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+        run: |
+          status=0
+          out="$RUNNER_TEMP/ptv-s4b-out.txt"
+          cargo build --locked --release -p pdf_engine --example sandbox_probe
+          if [ "$RUNNER_OS" = Windows ]; then exe=target/release/examples/sandbox_probe.exe; else exe=target/release/examples/sandbox_probe; fi
+          "$exe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4b" --s4b > "$out" 2>&1 || status=$?
+          echo "probe exit status: $status" >> "$out"
+          cat "$out"
+          {
+            echo '```text'
+            cat "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
   # Release tooling: shell lint, version consistency, and the self-tests of every
   # ci/*.sh guard (RFC 036 § 5.1, 5.2, 5.4a, 5.7).
   release-tooling:

@@ -28,14 +28,14 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 #[cfg(windows)]
-mod win;
+pub(crate) mod win;
 #[cfg(windows)]
-use win as sys;
+pub(crate) use win as sys;
 
 #[cfg(target_os = "macos")]
-mod mac;
+pub(crate) mod mac;
 #[cfg(target_os = "macos")]
-use mac as sys;
+pub(crate) use mac as sys;
 
 /// One run of the comparison: a name for the tables, the restriction run the child is told, and what the system
 /// part needs to start it (the macOS profile rules; nothing on Windows).
@@ -356,6 +356,10 @@ impl World {
 // ------------------------------------------------------------------------------------------------
 
 pub fn child_main(args: &[String]) -> ! {
+    // S4b: the child of the supervisor prototype (protocol v1) instead of S3c's
+    if let Some(spec) = opt(args, "--s4b") {
+        crate::s4b::child_entry(args, &spec);
+    }
     let t_main = mono_ns();
     let run = opt(args, "--run").unwrap_or_default();
     let lib = PathBuf::from(opt(args, "--lib").unwrap_or_default());
@@ -464,6 +468,8 @@ pub fn main(args: &[String]) -> ! {
     match opt(args, "--role").as_deref() {
         Some("pdfium-child") => child_main(args),
         Some("pdfium-inproc") => inproc_main(args),
+        Some("s4b-sleeper") => crate::s4b::plat::sleeper(args),
+        Some("s4b-pdparent") => crate::s4b::plat::pdparent(args),
         _ => {}
     }
     let lib = fs::canonicalize(lib_dir()).unwrap_or_else(|_| lib_dir());
@@ -495,6 +501,18 @@ pub fn main(args: &[String]) -> ! {
             std::process::exit(2);
         }
     };
+    if flag(args, "--s4b") {
+        // S4b: the supervisor prototype; it uses this world (documents, the registered profile) and cleans up the same way
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crate::s4b::plat::run_cross(&w, args);
+        }));
+        sys::cleanup(&w);
+        if w.base.join(MARKER_FILE).exists() {
+            let _ = fs::remove_dir_all(&w.base);
+            println!("\nscratch world removed: {}", !w.base.exists());
+        }
+        std::process::exit(if r.is_ok() { 0 } else { 1 });
+    }
     println!(
         "== RFC 051 spike S3c ({}): PDFium under the S2 restrictions ==",
         sys::TITLE

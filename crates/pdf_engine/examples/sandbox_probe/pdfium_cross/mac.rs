@@ -47,6 +47,8 @@ pub struct Variant {
     /// what the trial was (for a reader of the code; not printed)
     #[allow(dead_code)]
     pub label: String,
+    /// S4b: the options of the child (`--s4b <extra>`), empty for S3c
+    pub extra: String,
 }
 
 pub struct SysWorld {
@@ -200,6 +202,9 @@ impl ChildHandle {
             std::thread::sleep(Duration::from_millis(2));
         }
     }
+    pub fn pid(&self) -> u32 {
+        self.child.borrow().id()
+    }
     pub fn kill(&self) {
         let _ = self.child.borrow_mut().kill();
         let _ = self.child.borrow_mut().wait();
@@ -266,6 +271,9 @@ pub fn spawn(w: &World, run: &str, doc: &Path, v: &Variant) -> Result<Raw, Strin
     .arg(&w.base)
     .args(["--tcp-a", &World::port(&w.tcp_a).to_string()])
     .args(["--tcp-b", &World::port(&w.tcp_b).to_string()]);
+    if !v.extra.is_empty() {
+        cmd.args(["--s4b", &v.extra]);
+    }
     if run == "M1" {
         let text = profile_text(&w.sys.allowed.to_string_lossy(), &v.rules);
         let f = w.sys.profiles.join(format!("p{seq}.sb"));
@@ -609,6 +617,7 @@ pub fn prepare(w: &World, _args: &[String]) -> Vec<RunSpec> {
     let variant = |rules: &[Rule], label: &str| Variant {
         rules: rules.to_vec(),
         label: label.to_string(),
+        extra: String::new(),
     };
 
     println!(

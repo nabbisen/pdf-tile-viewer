@@ -40,7 +40,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 mod s3b;
-mod s4a;
+pub(crate) mod s4a;
 
 const SOCK_FD: RawFd = 3;
 const DOC_FD: RawFd = 4;
@@ -286,7 +286,7 @@ pub fn child_main(args: &[String]) -> ! {
 // The parent: the world, starting children, asking them
 // ------------------------------------------------------------------------------------------------
 
-struct World {
+pub(crate) struct World {
     base: PathBuf,
     outside: PathBuf,
     lib: PathBuf,
@@ -1489,6 +1489,7 @@ pub fn main(args: &[String]) -> ! {
         Some("pdfium-child") => child_main(args),
         Some("pdfium-inproc") => inproc_main(args),
         Some("s4a-child") => s4a::child(args),
+        Some("s4b-child") => crate::s4b::child_entry(args, &opt(args, "--s4b").unwrap_or_default()),
         Some("s4a-sleeper") => s4a::sleeper(),
         Some("s4a-pdeath-parent") => {
             s4a::pdeath_parent(&std::env::current_exe().unwrap_or_default())
@@ -1542,9 +1543,9 @@ pub fn main(args: &[String]) -> ! {
         .iter()
         .any(|f| flag(args, f));
     let s4a = flag(args, "--s4a")
-        || args
-            .iter()
-            .any(|a| a.starts_with("--s4a-") || a.starts_with("--s4a2"));
+        || args.iter().any(|a| {
+            a.starts_with("--s4a-") || a.starts_with("--s4a2") || a == "--s4b-a" || a == "--s4b"
+        });
     let all = !flag(args, "--q1") && !flag(args, "--q1b") && !flag(args, "--q2") && !s3b && !s4a;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if all || flag(args, "--q1") {
