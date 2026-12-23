@@ -1,0 +1,2159 @@
+//! RFC 051 spike S4a (Linux): failure behaviour of the parent. A supervisor prototype, a fault-injecting PDFium child,
+//! protocol v1 with bounds computed from the request, and the measurements of the handoff
+//! `rfcs/handoffs/release-2.2.0/051-spike-s4a-supervisor-linux.md`. A probe, not shipped; **measure only**: every time
+//! (watchdog, open deadline, grace, restart cap) is a test parameter, none is a recommendation. Part of the S3 probe
+//! (`../pdfium_linux.rs`); its S1/S3/S3b tables are untouched.
+//!
+//! ```text
+//! sandbox_probe --pdfium-probe --world BASE --s4a [--quick] [--n N] [--cycles N]     # everything below
+//!   --s4a-fuzz  --s4a-healthy  --s4a-faults  --s4a-stop  --s4a-restarts  --s4a-pdeath  --s4a-consistency
+//!   --s4a-selftests
+//! ```
+//! Only synthetic documents and the scratch world; nothing is written outside it.
+
+use super::*;
+use std::collections::BTreeMap;
+use std::io::Read as _;
+use std::os::unix::process::ExitStatusExt;
+
+mod proto;
+use proto::*;
+
+/// Expectations of S4a, written before the first run; the words never change.
+pub const EXPECTATIONS_S4A: &[&str] = &[
+    "V1 a crash of the child (abort, SIGSEGV, exit(0)) at open, render, search page N or start is detected as the end of the channel (EOF) within about 1 ms of the crash, independent of the watchdog value; the child is reaped in the same millisecond; the request is retried once on a new child and delivered: yes. Detection is under 5 ms; delivery (the app drawing again) is about one child start plus open plus one tile: roughly 40 to 90 ms for text-100 and 60 to 150 ms for text-1000.",
+    "V2 a hang (sleep forever, or a busy loop) at render, ping or search page N is detected only by the watchdog: the detection time equals the watchdog value (50, 200, 1000 ms) plus at most 2 ms; at open it equals the open deadline (1000 ms here) and at start the start deadline; the kill and reap take under 2 ms more; the retry on a new child is delivered: yes, about the watchdog plus the crash recovery time of V1. A busy loop and a sleep look the same to the parent.",
+    "V3 a half frame then silence, and a slow trickle (one byte per 50 ms), are detected by the watchdog too (the frame never completes inside the deadline; a partial frame does not reset the clock): detection time equals the watchdog value, never earlier; retried and delivered: yes.",
+    "V4 an answer that is too large, has the wrong version, the wrong kind, an unknown id, a length field of 4 GB, or is garbage, is detected at the header of the bad frame (10 bytes), within 5 ms of the request and independent of the watchdog; the parent holds no payload byte of it (the decoder's peak buffer is 0 for those); the child is killed; retried once and delivered: yes.",
+    "V5 a duplicate id (the same answer sent twice): the first answer is complete and valid; the second frame is read when the supervisor drains the channel after the answer (immediately) or, if it was not there yet, at the next request. Detected as a violation; when seen right after the answer the request counts as failed and is retried (delivered: yes); otherwise the next request fails once and is retried. No second answer ever reaches the caller.",
+    "V6 with the fault in every child (persistent) the retry fails too: the caller gets ChildFailed after two attempts; the time is about two detections plus one child start; the next request starts a new child lazily; after the cap of restarts the document is refused with a clear error and no further child is started (the number of children started stops growing, no zombie, no child left).",
+    "V7 healthy requests under a short watchdog: at 50 ms a healthy tile at scale 5.0 as PNG (about 100 to 150 ms on this machine class) is killed by the watchdog and the retry is killed too (ChildFailed); at 200 ms it passes on a machine of this class but may fail on a slow runner; scale 1.0 and 0.2 tiles and the open and search of text-1000 pass at 50 ms (search because every Progress frame restarts the clock; open because it has its own deadline).",
+    "V8 Stop on a running search, cooperative: the Cancelled answer arrives within one page time of the Cancel (a text page takes roughly 0.3 to 1 ms) plus the round trip: under 3 ms from the Stop request; the supervisor is ready for the next request at that moment (a Ping answers in under 1 ms); no restart. Kill after the grace (a child that does not look at Cancel, or sits inside one page): the time from Stop until ready is about the grace plus one child start plus one reopen (about 40 ms + 25 ms for text-1000), and it is not an error and does not count toward the restart cap.",
+    "V9 200 kill-and-restart cycles with a document open: the parent's open descriptors and resident memory are the same before and after (descriptors +-1, memory within 2 MB), no zombie, no child left, the restart time per cycle about the same every time (no growth), and the restart cap stops a persistently failing document after exactly that many restarts.",
+    "V10 parent death: PR_SET_PDEATHSIG is tied to the thread that created the child: a child spawned from a short-lived thread dies as soon as that thread exits although the parent process continues; a child spawned from a long-lived thread survives while that thread lives; the death of the whole parent kills the child.",
+    "V11 consistency: after a kill at any fault point (open, render, search page N, ping, start) and the recovery, the answers to the same requests (render digest, search result, text layer, outline) are identical to an undisturbed run: yes, because the documents are opened read-only and nothing the child holds is the parent's state.",
+    "V12 the decoder: 10 000 random frames, 10 000 random headers and 10 000 mutations of valid frames never panic, never leave a payload buffer larger than the bound of the table, and every constructed violation (version, kind, id, length, duplicate) is refused.",
+    "V13 the self-test forms cost under 1 ms each in the restricted child (ST2b connect and ST2a socket are refused at once by the filter), about 1 to 3 ms for the two forms that start a helper (ST3, ST3b), the six together under 5 ms; unrestricted, ST2b (a loopback connect) is under 0.5 ms. None waits for a timeout on Linux.",
+];
+
+// ------------------------------------------------------------------------------------------------
+// Small system helpers
+// ------------------------------------------------------------------------------------------------
+
+fn poll_fd(fd: RawFd, ms: i32) -> i32 {
+    let mut p = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    unsafe { libc::poll(&mut p, 1, ms) }
+}
+
+fn fd_count() -> usize {
+    fs::read_dir("/proc/self/fd")
+        .map(|d| d.count().saturating_sub(1))
+        .unwrap_or(0)
+}
+
+fn rss_kb() -> u64 {
+    let s = fs::read_to_string("/proc/self/status").unwrap_or_default();
+    s.lines()
+        .find_map(|l| l.strip_prefix("VmRSS:"))
+        .and_then(|v| v.split_whitespace().next()?.parse().ok())
+        .unwrap_or(0)
+}
+
+/// (pid, state letter) of every process whose parent is this process
+fn my_children() -> Vec<(i32, char)> {
+    let me = std::process::id() as i32;
+    let mut v = Vec::new();
+    if let Ok(d) = fs::read_dir("/proc") {
+        for e in d.flatten() {
+            let Some(pid) = e.file_name().to_str().and_then(|s| s.parse::<i32>().ok()) else {
+                continue;
+            };
+            let Ok(s) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+                continue;
+            };
+            let Some(rest) = s.rfind(')').map(|i| &s[i + 2..]) else {
+                continue;
+            };
+            let mut it = rest.split_whitespace();
+            let state = it.next().and_then(|x| x.chars().next()).unwrap_or('?');
+            let ppid: i32 = it.next().and_then(|x| x.parse().ok()).unwrap_or(0);
+            if ppid == me {
+                v.push((pid, state));
+            }
+        }
+    }
+    v
+}
+
+fn proc_state(pid: i32) -> Option<char> {
+    let s = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = &s[s.rfind(')')? + 2..];
+    rest.chars().next()
+}
+
+fn ms_of(ns: u64) -> f64 {
+    ns as f64 / 1e6
+}
+
+fn stats(v: &[f64]) -> String {
+    if v.is_empty() {
+        return "-".into();
+    }
+    let mut x = v.to_vec();
+    let (med, lo, hi) = pct(&mut x);
+    format!("{med:.2} ({lo:.2}-{hi:.2}; n={})", v.len())
+}
+
+fn trunc_utf8(s: &str, max: usize) -> &str {
+    let mut n = s.len().min(max);
+    while !s.is_char_boundary(n) {
+        n -= 1;
+    }
+    &s[..n]
+}
+
+// ------------------------------------------------------------------------------------------------
+// The fault switch of the child
+// ------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Point {
+    Start,
+    Open,
+    Render,
+    Search,
+    Ping,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Act {
+    Abort,
+    Segv,
+    Hang,
+    Busy,
+    Exit0,
+    Half,
+    Trickle,
+    Big,
+    WrongVer,
+    WrongKind,
+    UnknownId,
+    DupId,
+    Len4G,
+    Garbage,
+    NoCancel,
+}
+
+impl Act {
+    /// happens when the request arrives (or at the page), before any answer exists
+    fn before_answer(self) -> bool {
+        matches!(
+            self,
+            Act::Abort | Act::Segv | Act::Hang | Act::Busy | Act::Exit0
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Fault {
+    point: Point,
+    /// the Nth request of that kind (1-based); for Search the page index
+    n: u32,
+    act: Act,
+}
+
+impl Fault {
+    /// `point[@N]:action`, e.g. `render:abort`, `search@3:hang`, `open:garbage`
+    fn parse(s: &str) -> Option<Fault> {
+        let (p, a) = s.split_once(':')?;
+        let (pn, n) = match p.split_once('@') {
+            Some((a, b)) => (a, b.parse().ok()?),
+            None => (p, if p == "search" { 3 } else { 1 }),
+        };
+        let point = match pn {
+            "start" => Point::Start,
+            "open" => Point::Open,
+            "render" => Point::Render,
+            "search" => Point::Search,
+            "ping" => Point::Ping,
+            _ => return None,
+        };
+        let act = match a {
+            "abort" => Act::Abort,
+            "segv" => Act::Segv,
+            "hang" => Act::Hang,
+            "busy" => Act::Busy,
+            "exit0" => Act::Exit0,
+            "half" => Act::Half,
+            "trickle" => Act::Trickle,
+            "big" => Act::Big,
+            "wrongver" => Act::WrongVer,
+            "wrongkind" => Act::WrongKind,
+            "unknownid" => Act::UnknownId,
+            "dupid" => Act::DupId,
+            "len4g" => Act::Len4G,
+            "garbage" => Act::Garbage,
+            "nocancel" => Act::NoCancel,
+            _ => return None,
+        };
+        Some(Fault { point, n, act })
+    }
+}
+
+fn stall_forever() -> ! {
+    loop {
+        std::thread::sleep(Duration::from_secs(3600));
+    }
+}
+
+/// the faults that happen before there is an answer; never returns for them
+fn act_now(a: Act) {
+    match a {
+        Act::Abort => unsafe { libc::abort() },
+        Act::Segv => {
+            // a real invalid access (a raised SIGSEGV is swallowed by the Rust runtime's handler)
+            unsafe { std::ptr::write_volatile(std::ptr::null_mut::<u8>(), 1) };
+            stall_forever()
+        }
+        Act::Hang => stall_forever(),
+        Act::Busy => loop {
+            std::hint::black_box(0u64);
+        },
+        Act::Exit0 => std::process::exit(0),
+        _ => {}
+    }
+}
+
+/// Sends one answer frame, or the misbehaviour the fault asks for instead of / around it.
+fn send_answer(w: &mut UnixStream, act: Option<Act>, kind: u8, id: u32, payload: &[u8]) {
+    let good = encode(kind, id, payload);
+    match act {
+        None => {
+            let _ = w.write_all(&good);
+        }
+        Some(Act::Half) => {
+            let _ = w.write_all(&good[..good.len() / 2]);
+            let _ = w.flush();
+            stall_forever()
+        }
+        Some(Act::Trickle) => {
+            for b in &good {
+                if w.write_all(&[*b]).is_err() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        Some(Act::Big) => {
+            // a header that declares 64 MiB, then zero bytes until the parent closes the channel
+            let mut h = (6 + (64u32 << 20)).to_le_bytes().to_vec();
+            h.extend_from_slice(&[VERSION, kind]);
+            h.extend_from_slice(&id.to_le_bytes());
+            let _ = w.write_all(&h);
+            let z = vec![0u8; 65536];
+            while w.write_all(&z).is_ok() {}
+        }
+        Some(Act::WrongVer) => {
+            let mut b = good;
+            b[4] = 2;
+            let _ = w.write_all(&b);
+        }
+        Some(Act::WrongKind) => {
+            let _ = w.write_all(&encode(A_CANCELLED, id, &[0u8; 20]));
+        }
+        Some(Act::UnknownId) => {
+            let _ = w.write_all(&encode(kind, id.wrapping_add(1000), payload));
+        }
+        Some(Act::DupId) => {
+            let mut b = good.clone();
+            b.extend_from_slice(&good);
+            let _ = w.write_all(&b);
+        }
+        Some(Act::Len4G) => {
+            let mut b = good;
+            b[..4].copy_from_slice(&0xFFFF_FFF0u32.to_le_bytes());
+            let _ = w.write_all(&b[..HEADER]);
+        }
+        Some(Act::Garbage) => {
+            let g: Vec<u8> = (0..64u8).map(|i| 0xDE ^ i.wrapping_mul(37)).collect();
+            let _ = w.write_all(&g);
+        }
+        Some(_) => {
+            let _ = w.write_all(&good);
+        }
+    }
+}
+
+fn err_payload(kind: u8, text: &str) -> Vec<u8> {
+    let mut v = vec![kind];
+    v.extend_from_slice(trunc_utf8(&clean(text), ERR_MSG_MAX).as_bytes());
+    v
+}
+
+fn err_kind(text: &str) -> u8 {
+    if text.contains("assword") {
+        E_PASSWORD
+    } else if text.contains("ormat") {
+        E_FORMAT
+    } else {
+        E_FAILED
+    }
+}
+
+enum SearchEnd {
+    Done(Vec<u8>),
+    Cancelled(Vec<u8>),
+    Failed(String),
+}
+
+/// The search of `search_core`, page by page: a Progress frame every few pages, a non-blocking look at the channel
+/// between pages for a Cancel, the fault at its page.
+fn search_paged(
+    doc: &Doc<'_>,
+    query: &str,
+    id: u32,
+    fault: Option<Fault>,
+    r: &mut UnixStream,
+    w: &mut UnixStream,
+) -> SearchEnd {
+    let pages = doc.pages().len() as u32;
+    let step = (pages / 100).max(1);
+    let ignore_cancel = fault.is_some_and(|f| f.act == Act::NoCancel);
+    let options = PdfSearchOptions::new();
+    let (mut total, mut pairs) = (0u32, Vec::<(u32, u32)>::new());
+    let (mut max_ns, t0) = (0u64, Instant::now());
+    for (i, page) in doc.pages().iter().enumerate() {
+        let i = i as u32;
+        if let Some(f) = fault
+            && f.point == Point::Search
+            && f.n == i
+            && f.act.before_answer()
+        {
+            act_now(f.act);
+        }
+        let tp = Instant::now();
+        let n = match page.text().and_then(|t| {
+            t.search(query, &options)
+                .map(|s| s.iter(PdfSearchDirection::SearchForward).count() as u32)
+        }) {
+            Ok(n) => n,
+            Err(e) => return SearchEnd::Failed(e.to_string()),
+        };
+        max_ns = max_ns.max(tp.elapsed().as_nanos() as u64);
+        if n > 0 {
+            pairs.push((i, n));
+            total += n;
+        }
+        if (i + 1).is_multiple_of(step) || i + 1 == pages {
+            let mut p = (i + 1).to_le_bytes().to_vec();
+            p.extend_from_slice(&pages.to_le_bytes());
+            let _ = w.write_all(&encode(A_PROGRESS, id, &p));
+        }
+        if !ignore_cancel
+            && poll_fd(std::os::fd::AsRawFd::as_raw_fd(r), 0) > 0
+            && let Ok((K_CANCEL, _, p)) = read_request(r)
+            && p.len() == 4
+            && u32::from_le_bytes([p[0], p[1], p[2], p[3]]) == id
+        {
+            let mut c = (i + 1).to_le_bytes().to_vec();
+            c.extend_from_slice(&max_ns.to_le_bytes());
+            c.extend_from_slice(&(t0.elapsed().as_nanos() as u64).to_le_bytes());
+            return SearchEnd::Cancelled(c);
+        }
+    }
+    let mut v = (t0.elapsed().as_nanos() as u64).to_le_bytes().to_vec();
+    v.extend_from_slice(&max_ns.to_le_bytes());
+    v.extend_from_slice(&total.to_le_bytes());
+    v.extend_from_slice(&(pairs.len() as u32).to_le_bytes());
+    for (p, c) in pairs {
+        v.extend_from_slice(&p.to_le_bytes());
+        v.extend_from_slice(&c.to_le_bytes());
+    }
+    SearchEnd::Done(v)
+}
+
+fn time_form<F: FnOnce() -> Row>(id: &str, f: F, out: &mut String) -> u64 {
+    let t = Instant::now();
+    let (res, _) = f();
+    let ns = t.elapsed().as_nanos() as u64;
+    out.push_str(&format!("{id}\t{ns}\t{}\n", res.wire()));
+    ns
+}
+
+fn st2a() -> Row {
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM, 0) };
+    if fd >= 0 {
+        unsafe { libc::close(fd) };
+        (Res::Allowed, "created a socket".into())
+    } else {
+        let n = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+        (Res::Denied(errname(n)), String::new())
+    }
+}
+
+/// The S4a child: the S3 child (PDFium loaded first, then the S1 restrictions, then the self-test forms, then the
+/// requests of protocol v1) plus the fault switch given as `--fault SPEC`.
+pub fn child(args: &[String]) -> ! {
+    let t_main = Instant::now();
+    if flag(args, "--no-core") {
+        let z = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        unsafe { libc::setrlimit(libc::RLIMIT_CORE, &z) };
+    }
+    let lib = PathBuf::from(opt(args, "--lib").unwrap_or_default());
+    let fault = opt(args, "--fault").and_then(|s| Fault::parse(&s));
+    let restrict = opt(args, "--restrict").as_deref() != Some("0");
+    let cfg = ChildCfg {
+        outside: PathBuf::from(opt(args, "--outside").unwrap_or_default()),
+        exe: std::env::current_exe().unwrap_or_default(),
+        tcp_a: 0,
+        tcp_b: opt(args, "--tcp-b")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0),
+        allow: Vec::new(),
+        mark: false,
+        calls: None,
+    };
+    let sock = unsafe { UnixStream::from_raw_fd(SOCK_FD) };
+    let mut w = match sock.try_clone() {
+        Ok(w) => w,
+        Err(_) => std::process::exit(3),
+    };
+    let mut r = sock;
+    let pdfium = match pdf_engine::loader::bind_from_dir(&lib) {
+        Ok((p, _)) => p,
+        Err(_) => std::process::exit(6),
+    };
+    let load_ns = t_main.elapsed().as_nanos() as u64;
+    let t = Instant::now();
+    let lines = if restrict {
+        apply_restrictions(&cfg, true)
+    } else {
+        vec!["not restricted".to_string()]
+    };
+    let apply_ns = t.elapsed().as_nanos() as u64;
+    let mut hello = format!(
+        "LOAD\t{load_ns}\nAPPLY\t{apply_ns}\nRESTRICT\t{}\n",
+        clean(&lines.join(" | "))
+    );
+    let t = Instant::now();
+    let mut forms = 0u64;
+    forms += time_form("ST1", || st_read(&cfg.outside), &mut hello);
+    forms += time_form("ST2a", st2a, &mut hello);
+    forms += time_form("ST2b", || tcp_connect(cfg.tcp_b), &mut hello);
+    forms += time_form("ST3", || st_exec_missing(&cfg.outside), &mut hello);
+    forms += time_form("ST3b", || st_exec_notprogram(&cfg.outside), &mut hello);
+    forms += time_form("ST4", || st_append(&cfg.outside), &mut hello);
+    hello.push_str(&format!("SELFTESTS\t{}\n", t.elapsed().as_nanos() as u64));
+    let _ = forms;
+    hello.push_str(&format!("READY\t{}\n", t_main.elapsed().as_nanos() as u64));
+    // faults at the start
+    if let Some(f) = fault.filter(|f| f.point == Point::Start) {
+        if f.act.before_answer() {
+            act_now(f.act);
+        }
+        send_answer(&mut w, Some(f.act), A_OK, 0, hello.as_bytes());
+        stall_forever();
+    }
+    send_answer(&mut w, None, A_OK, 0, hello.as_bytes());
+    let mut doc: Option<Doc<'_>> = None;
+    let mut counts = [0u32; 16];
+    loop {
+        let (kind, id, payload) = match read_request(&mut r) {
+            Ok(x) => x,
+            Err(_) => std::process::exit(0),
+        };
+        counts[(kind as usize).min(15)] += 1;
+        let count = counts[(kind as usize).min(15)];
+        let point = match kind {
+            K_OPEN => Some(Point::Open),
+            K_RENDER => Some(Point::Render),
+            K_SEARCH => Some(Point::Search),
+            K_PING => Some(Point::Ping),
+            _ => None,
+        };
+        let fnow =
+            fault.filter(|f| Some(f.point) == point && (f.point == Point::Search || f.n == count));
+        if let Some(f) = fnow
+            && f.point != Point::Search
+            && f.act.before_answer()
+        {
+            act_now(f.act);
+        }
+        // an answer-level misbehaviour applies to the final answer of this request
+        let ans_act = fnow
+            .map(|f| f.act)
+            .filter(|a| !a.before_answer() && *a != Act::NoCancel);
+        match kind {
+            K_OPEN => {
+                let dup = unsafe { libc::fcntl(DOC_FD, libc::F_DUPFD_CLOEXEC, 10 as c_long) };
+                if dup < 0 {
+                    send_answer(
+                        &mut w,
+                        ans_act,
+                        A_ERROR,
+                        id,
+                        &err_payload(E_FAILED, "descriptor 4 is not open"),
+                    );
+                    continue;
+                }
+                let f = unsafe { File::from_raw_fd(dup) };
+                let pw = String::from_utf8_lossy(&payload).into_owned();
+                let t0 = Instant::now();
+                match open_core_pw(
+                    &pdfium,
+                    f,
+                    if pw.is_empty() {
+                        None
+                    } else {
+                        Some(pw.as_str())
+                    },
+                ) {
+                    Ok((d, sizes)) => {
+                        let mut p = (t0.elapsed().as_nanos() as u64).to_le_bytes().to_vec();
+                        p.extend_from_slice(&(sizes.len() as u32).to_le_bytes());
+                        for (a, b) in sizes {
+                            p.extend_from_slice(&a.to_bits().to_le_bytes());
+                            p.extend_from_slice(&b.to_bits().to_le_bytes());
+                        }
+                        doc = Some(d);
+                        send_answer(&mut w, ans_act, A_OK, id, &p);
+                    }
+                    Err(e) => {
+                        send_answer(&mut w, ans_act, A_ERROR, id, &err_payload(err_kind(&e), &e))
+                    }
+                }
+            }
+            K_RENDER => {
+                let mut rd = Rd { b: &payload, p: 0 };
+                let (Some(page), Some(bucket), Some(fmt)) = (rd.u32(), rd.u16(), rd.u8()) else {
+                    send_answer(
+                        &mut w,
+                        ans_act,
+                        A_ERROR,
+                        id,
+                        &err_payload(E_BAD_REQUEST, "bad render request"),
+                    );
+                    continue;
+                };
+                let Some(d) = doc.as_ref() else {
+                    send_answer(
+                        &mut w,
+                        ans_act,
+                        A_ERROR,
+                        id,
+                        &err_payload(E_NO_DOCUMENT, "no document open"),
+                    );
+                    continue;
+                };
+                match render_core(d, page, bucket) {
+                    Ok((iw, ih, rgba, render_ns)) => {
+                        let (data, enc_ns) = if fmt == 1 {
+                            let t0 = Instant::now();
+                            match encode_png(&rgba, iw, ih) {
+                                Ok(p) => (p, t0.elapsed().as_nanos() as u64),
+                                Err(e) => {
+                                    send_answer(
+                                        &mut w,
+                                        ans_act,
+                                        A_ERROR,
+                                        id,
+                                        &err_payload(E_FAILED, &e),
+                                    );
+                                    continue;
+                                }
+                            }
+                        } else {
+                            (rgba, 0)
+                        };
+                        let mut p = render_ns.to_le_bytes().to_vec();
+                        p.extend_from_slice(&enc_ns.to_le_bytes());
+                        p.extend_from_slice(&iw.to_le_bytes());
+                        p.extend_from_slice(&ih.to_le_bytes());
+                        p.extend_from_slice(&data);
+                        send_answer(&mut w, ans_act, A_OK, id, &p);
+                    }
+                    Err(e) => send_answer(&mut w, ans_act, A_ERROR, id, &err_payload(E_FAILED, &e)),
+                }
+            }
+            K_SEARCH => {
+                let q = String::from_utf8_lossy(&payload).into_owned();
+                let Some(d) = doc.as_ref() else {
+                    send_answer(
+                        &mut w,
+                        ans_act,
+                        A_ERROR,
+                        id,
+                        &err_payload(E_NO_DOCUMENT, "no document open"),
+                    );
+                    continue;
+                };
+                match search_paged(d, &q, id, fnow, &mut r, &mut w) {
+                    SearchEnd::Done(p) => send_answer(&mut w, ans_act, A_OK, id, &p),
+                    SearchEnd::Cancelled(p) => send_answer(&mut w, None, A_CANCELLED, id, &p),
+                    SearchEnd::Failed(e) => {
+                        send_answer(&mut w, ans_act, A_ERROR, id, &err_payload(E_FAILED, &e))
+                    }
+                }
+            }
+            K_TEXT | K_LINKS | K_OUTLINE => {
+                let Some(d) = doc.as_ref() else {
+                    send_answer(
+                        &mut w,
+                        ans_act,
+                        A_ERROR,
+                        id,
+                        &err_payload(E_NO_DOCUMENT, "no document open"),
+                    );
+                    continue;
+                };
+                let page = Rd { b: &payload, p: 0 }.u32().unwrap_or(0);
+                let a = match kind {
+                    K_TEXT => text_digest(d, page),
+                    K_LINKS => links_digest(d, page),
+                    _ => outline_digest(d),
+                };
+                match a {
+                    Ok(t) => send_answer(&mut w, ans_act, A_OK, id, t.as_bytes()),
+                    Err(e) => send_answer(&mut w, ans_act, A_ERROR, id, &err_payload(E_FAILED, &e)),
+                }
+            }
+            K_CLOSE => {
+                doc = None;
+                send_answer(&mut w, ans_act, A_OK, id, &[]);
+            }
+            K_PING => send_answer(&mut w, ans_act, A_OK, id, &[]),
+            K_CANCEL => {} // nothing is running: a late Cancel is ignored
+            K_QUIT => std::process::exit(0),
+            _ => send_answer(
+                &mut w,
+                None,
+                A_ERROR,
+                id,
+                &err_payload(E_BAD_REQUEST, "unknown request"),
+            ),
+        }
+    }
+}
+
+/// a child that does nothing but wait: the subject of the parent-death test
+pub fn sleeper() -> ! {
+    std::thread::sleep(Duration::from_secs(60));
+    std::process::exit(0)
+}
+
+// ------------------------------------------------------------------------------------------------
+// The supervisor
+// ------------------------------------------------------------------------------------------------
+
+#[derive(Clone, Debug)]
+pub struct SupCfg {
+    /// the per-request deadline (Render, TextLayer, Outline, Links, Ping, Close; for Search the longest silence)
+    pub watchdog: Duration,
+    /// the deadline of an Open (it has no watchdog: a first open may be slow)
+    pub open_deadline: Duration,
+    pub start_deadline: Duration,
+    pub grace: Duration,
+    /// restarts caused by failures that one document may use
+    pub cap: u32,
+    pub fault: Option<String>,
+    /// the fault is given to every child (true) or to the first only (false)
+    pub persistent: bool,
+    pub restrict: bool,
+    /// the child sets its core-dump limit to 0 first (`--no-core`)
+    pub no_core: bool,
+}
+
+impl Default for SupCfg {
+    fn default() -> Self {
+        SupCfg {
+            watchdog: Duration::from_millis(1000),
+            open_deadline: Duration::from_millis(1000),
+            start_deadline: Duration::from_millis(5000),
+            grace: Duration::from_millis(200),
+            cap: 1000,
+            fault: None,
+            persistent: false,
+            restrict: true,
+            no_core: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Fail {
+    Eof,
+    Timeout,
+    Grace,
+    Violation(Violation),
+    Io(String),
+}
+
+impl Fail {
+    fn text(&self) -> String {
+        match self {
+            Fail::Eof => "end of channel (EOF)".into(),
+            Fail::Timeout => "watchdog".into(),
+            Fail::Grace => "grace expired".into(),
+            Fail::Violation(v) => format!("violation: {v}"),
+            Fail::Io(e) => format!("i/o: {e}"),
+        }
+    }
+}
+
+#[derive(Default, Clone, Debug)]
+pub struct Timeline {
+    pub t0: u64,
+    pub detected: Option<u64>,
+    pub gone: Option<u64>,
+    pub ready: Option<u64>,
+    pub delivered: Option<u64>,
+    pub finished: u64,
+    pub how: String,
+    pub attempts: u32,
+}
+
+pub enum SupErr {
+    ChildFailed(String),
+    Refused(String),
+    BadRequest(String),
+}
+
+pub struct Outcome {
+    pub result: Result<Frame, SupErr>,
+    pub tl: Timeline,
+}
+
+impl Outcome {
+    pub fn text(&self) -> String {
+        match &self.result {
+            Ok(f) if f.kind == A_ERROR => "error answer".into(),
+            Ok(_) => "answer".into(),
+            Err(SupErr::ChildFailed(m)) => format!("ChildFailed ({m})"),
+            Err(SupErr::Refused(m)) => format!("Refused ({m})"),
+            Err(SupErr::BadRequest(m)) => format!("BadRequest ({m})"),
+        }
+    }
+    fn delivered(&self) -> bool {
+        matches!(&self.result, Ok(f) if f.kind != A_ERROR)
+    }
+}
+
+struct Chd {
+    child: Child,
+    sock: UnixStream,
+    pid: i32,
+    dec: Decoder,
+}
+
+struct StopPlan {
+    after: Duration,
+    grace: Duration,
+    sent_at: Option<Instant>,
+    t_stop: u64,
+}
+
+pub struct Sup<'w> {
+    w: &'w World,
+    doc: PathBuf,
+    pub cfg: SupCfg,
+    chd: Option<Chd>,
+    table: Table,
+    next_id: u32,
+    opened: Option<Option<String>>,
+    pub started: u32,
+    pub restarts: u32,
+    pub refused: bool,
+    pub kills: u32,
+    pub last_hello: String,
+    pub last_start_ns: u64,
+    buf: Vec<u8>,
+}
+
+fn spawn_raw(
+    exe: &Path,
+    role: &str,
+    extra: &[String],
+    doc: Option<&Path>,
+) -> Result<(Child, Option<UnixStream>), String> {
+    let pair = if doc.is_some() {
+        Some(UnixStream::pair().map_err(|e| e.to_string())?)
+    } else {
+        None
+    };
+    let docf = match doc {
+        Some(d) => Some(File::open(d).map_err(|e| format!("open document: {e}"))?),
+        None => None,
+    };
+    let cs = pair
+        .as_ref()
+        .map_or(-1, |(_, t)| dup_high(std::os::fd::AsRawFd::as_raw_fd(t)));
+    let cd = docf
+        .as_ref()
+        .map_or(-1, |f| dup_high(std::os::fd::AsRawFd::as_raw_fd(f)));
+    let mut cmd = Command::new(exe);
+    cmd.args(["--pdfium-probe", "--role", role]).args(extra);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null());
+    unsafe {
+        cmd.pre_exec(move || {
+            if cs >= 0 && (libc::dup2(cs, SOCK_FD) < 0 || libc::dup2(cd, DOC_FD) < 0) {
+                return Err(io::Error::last_os_error());
+            }
+            if libc::prctl(
+                libc::PR_SET_PDEATHSIG,
+                libc::SIGKILL as c_long,
+                0 as c_long,
+                0 as c_long,
+                0 as c_long,
+            ) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let child = cmd.spawn().map_err(|e| format!("spawn: {e}"));
+    unsafe {
+        if cs >= 0 {
+            libc::close(cs);
+        }
+        if cd >= 0 {
+            libc::close(cd);
+        }
+    }
+    Ok((child?, pair.map(|(m, _)| m)))
+}
+
+impl<'w> Sup<'w> {
+    pub fn new(w: &'w World, doc: &Path, cfg: SupCfg) -> Sup<'w> {
+        Sup {
+            w,
+            doc: doc.to_path_buf(),
+            cfg,
+            chd: None,
+            table: Table::new(),
+            next_id: 1,
+            opened: None,
+            started: 0,
+            restarts: 0,
+            refused: false,
+            kills: 0,
+            last_hello: String::new(),
+            last_start_ns: 0,
+            buf: vec![0u8; 256 * 1024],
+        }
+    }
+
+    pub fn pid(&self) -> Option<i32> {
+        self.chd.as_ref().map(|c| c.pid)
+    }
+
+    fn spawn(&mut self) -> Result<(), Fail> {
+        let _ = self.w.accepts(); // the loopback listeners are drained before every start (S3c lesson)
+        let generation = self.started;
+        let fault = self
+            .cfg
+            .fault
+            .clone()
+            .filter(|_| self.cfg.persistent || generation == 0);
+        let mut extra: Vec<String> = vec![
+            "--lib".into(),
+            self.w.lib.display().to_string(),
+            "--outside".into(),
+            self.w.outside.display().to_string(),
+            "--tcp-b".into(),
+            World::port(&self.w.tcp_b).to_string(),
+            "--restrict".into(),
+            if self.cfg.restrict { "1" } else { "0" }.into(),
+        ];
+        if self.cfg.no_core {
+            extra.push("--no-core".into());
+        }
+        if let Some(f) = fault {
+            extra.push("--fault".into());
+            extra.push(f);
+        }
+        let (child, sock) =
+            spawn_raw(&self.w.exe, "s4a-child", &extra, Some(&self.doc)).map_err(Fail::Io)?;
+        let sock = sock.ok_or_else(|| Fail::Io("no channel".into()))?;
+        let _ = sock.set_write_timeout(Some(Duration::from_secs(2)));
+        let pid = child.id() as i32;
+        self.started += 1;
+        self.table.new_child();
+        self.table.expect_hello();
+        self.chd = Some(Chd {
+            child,
+            sock,
+            pid,
+            dec: Decoder::new(),
+        });
+        Ok(())
+    }
+
+    /// Reads until the final answer for `id` arrives, the deadline runs out (counted from the last complete frame; a
+    /// partial frame does not reset it), the channel ends, or a violation is found.
+    fn read_until_final(
+        &mut self,
+        id: u32,
+        deadline: Duration,
+        mut stop: Option<&mut StopPlan>,
+    ) -> Result<Frame, Fail> {
+        let started = Instant::now();
+        let mut last = started;
+        loop {
+            let mut wait = deadline.saturating_sub(last.elapsed());
+            let mut grace_phase = false;
+            if let Some(sp) = stop.as_deref_mut() {
+                match sp.sent_at {
+                    None => {
+                        let until = sp.after.saturating_sub(started.elapsed());
+                        if until.is_zero() {
+                            let cid = self.next_id;
+                            self.next_id += 1;
+                            let c = self.chd.as_mut().ok_or(Fail::Eof)?;
+                            c.sock
+                                .write_all(&encode(K_CANCEL, cid, &id.to_le_bytes()))
+                                .map_err(|e| Fail::Io(e.to_string()))?;
+                            self.table.mark_cancelled(id);
+                            sp.sent_at = Some(Instant::now());
+                            sp.t_stop = mono_ns();
+                            continue;
+                        }
+                        wait = wait.min(until);
+                    }
+                    Some(t) => {
+                        wait = sp.grace.saturating_sub(t.elapsed());
+                        grace_phase = true;
+                    }
+                }
+            }
+            if wait.is_zero() {
+                return Err(if grace_phase {
+                    Fail::Grace
+                } else {
+                    Fail::Timeout
+                });
+            }
+            let c = self.chd.as_mut().ok_or(Fail::Eof)?;
+            let ms = (wait.as_secs_f64() * 1000.0).ceil().clamp(1.0, 1e9) as i32;
+            if poll_fd(std::os::fd::AsRawFd::as_raw_fd(&c.sock), ms) <= 0 {
+                continue;
+            }
+            let n = match (&c.sock).read(&mut self.buf) {
+                Ok(0) => return Err(Fail::Eof),
+                Ok(n) => n,
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(Fail::Io(e.to_string())),
+            };
+            let frames = c
+                .dec
+                .feed(&self.buf[..n], &mut self.table)
+                .map_err(Fail::Violation)?;
+            let mut fin = None;
+            for f in frames {
+                last = Instant::now();
+                if f.kind != A_PROGRESS && f.id == id {
+                    fin = Some(f);
+                }
+            }
+            if let Some(f) = fin {
+                return Ok(f);
+            }
+        }
+    }
+
+    /// bytes that are already readable after a final answer: nothing is expected, so anything is a violation
+    fn drain_trailing(&mut self) -> Result<(), Fail> {
+        let Some(c) = self.chd.as_mut() else {
+            return Ok(());
+        };
+        if poll_fd(std::os::fd::AsRawFd::as_raw_fd(&c.sock), 0) > 0 {
+            match (&c.sock).read(&mut self.buf) {
+                Ok(0) => return Err(Fail::Eof),
+                Ok(n) => {
+                    c.dec
+                        .feed(&self.buf[..n], &mut self.table)
+                        .map_err(Fail::Violation)?;
+                }
+                Err(_) => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn kill_reap(&mut self) -> String {
+        let Some(mut c) = self.chd.take() else {
+            return "no child".into();
+        };
+        let _ = c.child.kill();
+        let st = c.child.wait();
+        self.kills += 1;
+        match st {
+            Ok(s) => match s.signal() {
+                Some(sig) => format!("child ended by signal {sig}"),
+                None => format!("child exited with {}", s.code().unwrap_or(-1)),
+            },
+            Err(e) => format!("wait failed: {e}"),
+        }
+    }
+
+    fn send(&mut self, id: u32, req: &Req) -> Result<(), Fail> {
+        let c = self.chd.as_mut().ok_or(Fail::Eof)?;
+        c.sock
+            .write_all(&encode(req.kind(), id, &req.payload()))
+            .map_err(|e| Fail::Io(e.to_string()))
+    }
+
+    /// start a child, wait for its first frame, reopen the document it had (not for an Open request itself)
+    fn start_and_reopen(&mut self, req: &Req) -> Result<(), Fail> {
+        let t0 = mono_ns();
+        self.spawn()?;
+        let hello = self.read_until_final(0, self.cfg.start_deadline, None)?;
+        self.last_hello = String::from_utf8_lossy(&hello.payload).into_owned();
+        self.last_start_ns = mono_ns() - t0;
+        if let (Some(pw), false) = (self.opened.clone(), matches!(req, Req::Open { .. })) {
+            let old = self.table.sizes.clone();
+            let id = self.next_id;
+            self.next_id += 1;
+            let o = Req::Open { password: pw };
+            self.table.expect(id, &o).map_err(Fail::Io)?;
+            self.send(id, &o)?;
+            let f = self.read_until_final(id, self.cfg.open_deadline, None)?;
+            if f.kind != A_OK || (!old.is_empty() && old != self.table.sizes) {
+                return Err(Fail::Io(
+                    "the reopened document does not answer as before".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn attempt(&mut self, req: &Req, tl: &mut Timeline) -> Result<Frame, (Fail, Option<String>)> {
+        if self.chd.is_none() {
+            if self.started > 0 {
+                if self.restarts >= self.cfg.cap {
+                    self.refused = true;
+                    return Err((Fail::Io("restart cap reached".into()), Some("cap".into())));
+                }
+                self.restarts += 1;
+            }
+            self.start_and_reopen(req).map_err(|f| (f, None))?;
+            if tl.detected.is_some() {
+                tl.ready = Some(mono_ns());
+            }
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        if let Err(m) = self.table.expect(id, req) {
+            return Err((Fail::Io(m.clone()), Some(format!("bad:{m}"))));
+        }
+        self.send(id, req).map_err(|f| (f, None))?;
+        let dl = if matches!(req, Req::Open { .. }) {
+            self.cfg.open_deadline
+        } else {
+            self.cfg.watchdog
+        };
+        let f = self.read_until_final(id, dl, None).map_err(|f| (f, None))?;
+        self.drain_trailing().map_err(|f| (f, None))?;
+        Ok(f)
+    }
+
+    /// One request, with the recovery of the handoff: on a failure kill and reap the child, start another, reopen the
+    /// document and retry once; a second failure answers ChildFailed; after the cap no child is started.
+    pub fn call(&mut self, req: &Req) -> Outcome {
+        let mut tl = Timeline {
+            t0: mono_ns(),
+            ..Timeline::default()
+        };
+        if let Req::Open { password } = req {
+            self.opened = Some(password.clone());
+        }
+        loop {
+            if self.refused {
+                tl.finished = mono_ns();
+                return Outcome {
+                    result: Err(SupErr::Refused(
+                        "the restart cap of this document is used up; no child is started".into(),
+                    )),
+                    tl,
+                };
+            }
+            match self.attempt(req, &mut tl) {
+                Ok(f) => {
+                    tl.delivered = Some(mono_ns());
+                    tl.finished = mono_ns();
+                    if matches!(req, Req::Close) {
+                        self.opened = None;
+                    }
+                    return Outcome { result: Ok(f), tl };
+                }
+                Err((_, Some(tag))) if tag.starts_with("bad:") => {
+                    tl.finished = mono_ns();
+                    return Outcome {
+                        result: Err(SupErr::BadRequest(tag[4..].to_string())),
+                        tl,
+                    };
+                }
+                Err((_, Some(_))) => continue, // the cap: the loop returns Refused
+                Err((fail, None)) => {
+                    let now = mono_ns();
+                    if tl.detected.is_none() {
+                        tl.detected = Some(now);
+                    }
+                    let st = self.kill_reap();
+                    if tl.gone.is_none() {
+                        tl.gone = Some(mono_ns());
+                    }
+                    if tl.how.is_empty() {
+                        tl.how = format!("{}; {st}", fail.text());
+                    }
+                    tl.attempts += 1;
+                    if tl.attempts >= 2 {
+                        tl.finished = mono_ns();
+                        return Outcome {
+                            result: Err(SupErr::ChildFailed(fail.text())),
+                            tl,
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    /// A search that the caller stops `stop_after` into it: first the cooperative way (a Cancel frame, `Cancelled`
+    /// expected within the grace), then, if nothing arrives in time, the kill and a new child with the document
+    /// reopened. Not an error and not counted toward the restart cap.
+    pub fn search_stop(&mut self, query: &str, stop_after: Duration) -> StopResult {
+        let mut s = StopResult::default();
+        let ping = self.call(&Req::Ping);
+        if !ping.delivered() {
+            s.how = "no child".into();
+            return s;
+        }
+        let req = Req::Search {
+            query: query.to_string(),
+        };
+        let id = self.next_id;
+        self.next_id += 1;
+        if self.table.expect(id, &req).is_err() || self.send(id, &req).is_err() {
+            s.how = "could not send".into();
+            return s;
+        }
+        s.t_start = mono_ns();
+        let mut plan = StopPlan {
+            after: stop_after,
+            grace: self.cfg.grace,
+            sent_at: None,
+            t_stop: 0,
+        };
+        let r = self.read_until_final(id, self.cfg.watchdog, Some(&mut plan));
+        s.t_stop = plan.t_stop;
+        match r {
+            Ok(f) if f.kind == A_CANCELLED => {
+                s.how = "cancelled".into();
+                s.t_answer = mono_ns();
+                let p = &f.payload;
+                s.pages_done = u32::from_le_bytes([p[0], p[1], p[2], p[3]]);
+                s.max_page_ns = u64::from_le_bytes(p[4..12].try_into().unwrap_or([0; 8]));
+                s.total_ns = u64::from_le_bytes(p[12..20].try_into().unwrap_or([0; 8]));
+            }
+            Ok(f) => {
+                s.how = if f.kind != A_OK {
+                    "error answer"
+                } else if plan.sent_at.is_some() {
+                    "completed (the child had not looked at the Cancel) inside the grace"
+                } else {
+                    "completed before the stop"
+                }
+                .into();
+                s.t_answer = mono_ns();
+            }
+            Err(Fail::Grace) => {
+                s.how = "killed after the grace".into();
+                self.kill_reap();
+                s.t_answer = mono_ns();
+                if self.start_and_reopen(&Req::Ping).is_err() {
+                    s.how = "killed; restart failed".into();
+                    self.kill_reap();
+                    return s;
+                }
+            }
+            Err(f) => {
+                s.how = format!("failed: {}", f.text());
+                self.kill_reap();
+                return s;
+            }
+        }
+        let p = self.call(&Req::Ping);
+        s.t_ready = if p.delivered() { mono_ns() } else { 0 };
+        s
+    }
+}
+
+impl Drop for Sup<'_> {
+    fn drop(&mut self) {
+        self.kill_reap();
+    }
+}
+
+#[derive(Default, Debug)]
+pub struct StopResult {
+    pub how: String,
+    pub t_start: u64,
+    pub t_stop: u64,
+    pub t_answer: u64,
+    pub t_ready: u64,
+    pub pages_done: u32,
+    pub max_page_ns: u64,
+    pub total_ns: u64,
+}
+
+// ------------------------------------------------------------------------------------------------
+// Answers as one line (for the consistency check)
+// ------------------------------------------------------------------------------------------------
+
+fn digest(req: &Req, o: &Outcome) -> String {
+    let f = match &o.result {
+        Ok(f) => f,
+        Err(_) => return format!("no answer ({})", o.text()),
+    };
+    let p = &f.payload;
+    match (f.kind, req) {
+        (A_ERROR, _) => format!(
+            "error {}",
+            String::from_utf8_lossy(p.get(1..).unwrap_or(&[]))
+        ),
+        (A_OK, Req::Render { .. }) => format!(
+            "{}x{} {:016x}",
+            u32::from_le_bytes(p[16..20].try_into().unwrap_or([0; 4])),
+            u32::from_le_bytes(p[20..24].try_into().unwrap_or([0; 4])),
+            hash_bytes(&p[24..])
+        ),
+        (A_OK, Req::Search { .. }) => format!(
+            "total {} pairs {:016x}",
+            u32::from_le_bytes(p[16..20].try_into().unwrap_or([0; 4])),
+            hash_bytes(&p[24..])
+        ),
+        (A_OK, Req::Open { .. }) => format!("sizes {:016x}", hash_bytes(&p[8..])),
+        (A_OK, Req::Text { .. } | Req::Outline | Req::Links { .. }) => {
+            String::from_utf8_lossy(p).into_owned()
+        }
+        (A_OK, _) => "ok".into(),
+        _ => "other".into(),
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Drivers
+// ------------------------------------------------------------------------------------------------
+
+struct Opts {
+    n: usize,
+    quick: bool,
+    cycles: usize,
+}
+
+fn doc_path(w: &World, name: &str) -> PathBuf {
+    w.doc(name).map(Path::to_path_buf).unwrap_or_default()
+}
+
+const PNG1: Req = Req::Render {
+    page: 0,
+    bucket: 100,
+    png: true,
+};
+
+fn open_req() -> Req {
+    Req::Open { password: None }
+}
+
+fn ms_list(v: &[Timeline], f: impl Fn(&Timeline) -> Option<u64>) -> String {
+    let x: Vec<f64> = v
+        .iter()
+        .filter_map(|t| f(t).map(|e| ms_of(e - t.t0)))
+        .collect();
+    if x.len() == v.len() {
+        stats(&x)
+    } else {
+        format!("{} [{} of {} runs]", stats(&x), x.len(), v.len())
+    }
+}
+
+/// every request the fault table measures
+fn measured(spec: &str) -> (Req, bool) {
+    // (the request that meets the fault, whether the document is opened before it)
+    let p = spec.split(['@', ':']).next().unwrap_or("");
+    match p {
+        "start" | "open" => (open_req(), false),
+        "render" => (PNG1, true),
+        "search" => (
+            Req::Search {
+                query: "Page".into(),
+            },
+            true,
+        ),
+        _ => (Req::Ping, true),
+    }
+}
+
+fn fault_table(w: &World, o: &Opts) {
+    println!(
+        "\n== S4a: detection and recovery per fault (Q: detected / gone / ready / delivered, ms from the request) =="
+    );
+    println!(
+        "tl: from the moment the request was sent; the fault is reached within about a millisecond (search: at page N)"
+    );
+    println!(
+        "open deadline 1000 ms and start deadline 1000 ms in this table; 'once' = the fault is in the first child only, 'always' = in every child"
+    );
+    let specs: Vec<&str> = vec![
+        "start:abort",
+        "start:exit0",
+        "start:hang",
+        "start:garbage",
+        "open:abort",
+        "open:segv",
+        "open:exit0",
+        "open:hang",
+        "open:busy",
+        "open:garbage",
+        "open:wrongkind",
+        "render:abort",
+        "render:segv",
+        "render:exit0",
+        "render:hang",
+        "render:busy",
+        "render:half",
+        "render:trickle",
+        "render:big",
+        "render:wrongver",
+        "render:wrongkind",
+        "render:unknownid",
+        "render:dupid",
+        "render:len4g",
+        "render:garbage",
+        "search@3:abort",
+        "search@3:segv",
+        "search@3:exit0",
+        "search@3:hang",
+        "search@3:busy",
+        "search:half",
+        "search:garbage",
+        "search:big",
+        "ping:hang",
+        "ping:abort",
+    ];
+    let docs: Vec<&str> = if o.quick {
+        vec!["text-100"]
+    } else {
+        vec!["text-100", "text-1000"]
+    };
+    for persistent in [false, true] {
+        let reps = if persistent { o.n.min(2) } else { o.n };
+        println!(
+            "\n-- fault in {} child ({reps} runs per cell) --",
+            if persistent { "EVERY" } else { "the FIRST" }
+        );
+        println!(
+            "fault | doc | watchdog | detected | gone | ready | delivered | outcome | how it was detected"
+        );
+        for doc in &docs {
+            for spec in &specs {
+                // watchdog-independent faults are shown for every watchdog too: the table says so by its numbers
+                for wd in [50u64, 200, 1000] {
+                    if persistent && wd != 200 {
+                        continue;
+                    }
+                    if persistent && *doc != "text-100" {
+                        continue;
+                    }
+                    let mut tls = Vec::new();
+                    let mut outcomes: BTreeMap<String, usize> = BTreeMap::new();
+                    let mut how = String::new();
+                    for _ in 0..reps {
+                        let cfg = SupCfg {
+                            watchdog: Duration::from_millis(wd),
+                            open_deadline: Duration::from_millis(1000),
+                            start_deadline: Duration::from_millis(1000),
+                            fault: Some(spec.to_string()),
+                            persistent,
+                            ..SupCfg::default()
+                        };
+                        let mut s = Sup::new(w, &doc_path(w, doc), cfg);
+                        let (req, pre_open) = measured(spec);
+                        if pre_open {
+                            let _ = s.call(&open_req());
+                        }
+                        let out = s.call(&req);
+                        *outcomes.entry(out.text()).or_default() += 1;
+                        if how.is_empty() {
+                            how = out.tl.how.clone();
+                        }
+                        tls.push(out.tl);
+                    }
+                    let oc: Vec<String> =
+                        outcomes.iter().map(|(k, v)| format!("{k} x{v}")).collect();
+                    println!(
+                        "{spec} | {doc} | {wd} | {} | {} | {} | {} | {} | {}",
+                        ms_list(&tls, |t| t.detected),
+                        ms_list(&tls, |t| t.gone),
+                        ms_list(&tls, |t| t.ready),
+                        if persistent {
+                            ms_list(&tls, |t| Some(t.finished))
+                        } else {
+                            ms_list(&tls, |t| t.delivered)
+                        },
+                        oc.join("; "),
+                        if how.is_empty() {
+                            "no failure seen in this call".to_string()
+                        } else {
+                            how
+                        },
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn core_table(w: &World, o: &Opts) {
+    println!(
+        "\n== S4a: a crash with and without a core dump (the child sets RLIMIT_CORE to 0 itself in the second case) =="
+    );
+    let mut rl = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    unsafe { libc::getrlimit(libc::RLIMIT_CORE, &mut rl) };
+    println!(
+        "this machine: core_pattern `{}`; RLIMIT_CORE of the probe {} / {}",
+        fs::read_to_string("/proc/sys/kernel/core_pattern")
+            .unwrap_or_default()
+            .trim(),
+        if rl.rlim_cur == libc::RLIM_INFINITY {
+            "unlimited".to_string()
+        } else {
+            rl.rlim_cur.to_string()
+        },
+        if rl.rlim_max == libc::RLIM_INFINITY {
+            "unlimited".to_string()
+        } else {
+            rl.rlim_max.to_string()
+        }
+    );
+    println!("fault | core dumps | n | detected (EOF) ms | gone ms | delivered ms");
+    let n = o.n.max(3) * 2;
+    for spec in [
+        "render:abort",
+        "render:segv",
+        "open:abort",
+        "search@3:segv",
+        "render:exit0",
+    ] {
+        for no_core in [false, true] {
+            let mut tls = Vec::new();
+            for _ in 0..n {
+                let cfg = SupCfg {
+                    watchdog: Duration::from_millis(1000),
+                    fault: Some(spec.to_string()),
+                    no_core,
+                    ..SupCfg::default()
+                };
+                let mut s = Sup::new(w, &doc_path(w, "text-100"), cfg);
+                let (req, pre_open) = measured(spec);
+                if pre_open {
+                    let _ = s.call(&open_req());
+                }
+                tls.push(s.call(&req).tl);
+            }
+            println!(
+                "{spec} | {} | {n} | {} | {} | {}",
+                if no_core {
+                    "off (RLIMIT_CORE 0)"
+                } else {
+                    "as the machine has it"
+                },
+                ms_list(&tls, |t| t.detected),
+                ms_list(&tls, |t| t.gone),
+                ms_list(&tls, |t| t.delivered)
+            );
+        }
+    }
+}
+
+fn healthy_table(w: &World, o: &Opts) {
+    println!(
+        "\n== S4a: healthy requests under a short watchdog (does the watchdog kill work that is only slow?) =="
+    );
+    println!(
+        "a kill = the call needed a recovery (tl.attempts > 0); 'ChildFailed' = the retry was killed too"
+    );
+    println!(
+        "watchdog | request | n | answered without recovery | recovered by a retry | ChildFailed | request time ms (median/min/max)"
+    );
+    let n = if o.quick { 10 } else { 20 };
+    for wd in [50u64, 200, 1000] {
+        for (doc, name, req) in [
+            (
+                "text-1000",
+                "open text-1000 (open deadline 1000)",
+                open_req(),
+            ),
+            (
+                "text-1000",
+                "render scale 0.2 PNG",
+                Req::Render {
+                    page: 5,
+                    bucket: 20,
+                    png: true,
+                },
+            ),
+            (
+                "text-1000",
+                "render scale 1.0 PNG",
+                Req::Render {
+                    page: 5,
+                    bucket: 100,
+                    png: true,
+                },
+            ),
+            (
+                "text-1000",
+                "render scale 5.0 PNG",
+                Req::Render {
+                    page: 5,
+                    bucket: 500,
+                    png: true,
+                },
+            ),
+            (
+                "text-1000",
+                "search text-1000 (Progress frames)",
+                Req::Search {
+                    query: "Page".into(),
+                },
+            ),
+        ] {
+            let cfg = SupCfg {
+                watchdog: Duration::from_millis(wd),
+                ..SupCfg::default()
+            };
+            let mut s = Sup::new(w, &doc_path(w, doc), cfg);
+            let (mut clean_n, mut retried, mut failed) = (0, 0, 0);
+            let mut times = Vec::new();
+            for i in 0..n {
+                if matches!(req, Req::Open { .. }) {
+                    let _ = s.call(&Req::Close);
+                    if i == 0 {
+                        let _ = s.call(&Req::Ping);
+                    }
+                } else if i == 0 {
+                    let _ = s.call(&open_req());
+                }
+                let out = s.call(&req);
+                match (&out.result, out.tl.attempts) {
+                    (Ok(_), 0) => clean_n += 1,
+                    (Ok(_), _) => retried += 1,
+                    _ => failed += 1,
+                }
+                times.push(ms_of(out.tl.finished - out.tl.t0));
+            }
+            println!(
+                "{wd} | {name} | {n} | {clean_n} | {retried} | {failed} | {}",
+                stats(&times)
+            );
+        }
+    }
+}
+
+fn stop_table(w: &World, o: &Opts) {
+    println!("\n== S4a: Stop on a running search ==");
+    println!(
+        "watchdog 5000 ms here (so that only the Stop acts); the stop comes 50 ms into the search"
+    );
+    println!(
+        "way | doc | grace | n | Stop -> Cancelled/killed (ms) | Stop -> ready for the next request (ms) | next tile delivered after (ms) | pages done | child: mean / max per page (ms) | outcomes"
+    );
+    let n = o.n.max(3);
+    let mut docs = vec!["text-1000", "text-5000"];
+    if o.quick {
+        docs.truncate(1);
+    }
+    for doc in docs {
+        for (way, fault) in [
+            ("cooperative", None),
+            ("child ignores Cancel (nocancel)", Some("search@0:nocancel")),
+            ("stuck inside page 3 (hang)", Some("search@3:hang")),
+        ] {
+            for grace in [50u64, 200, 1000] {
+                if fault.is_none() && grace != 200 {
+                    continue; // the grace plays no part when the child answers
+                }
+                let (mut a, mut r, mut t, mut pg, mut pm, mut px) =
+                    (vec![], vec![], vec![], vec![], vec![], vec![]);
+                let mut oc: BTreeMap<String, usize> = BTreeMap::new();
+                for _ in 0..n {
+                    let cfg = SupCfg {
+                        watchdog: Duration::from_millis(5000),
+                        grace: Duration::from_millis(grace),
+                        fault: fault.map(String::from),
+                        ..SupCfg::default()
+                    };
+                    let mut s = Sup::new(w, &doc_path(w, doc), cfg);
+                    let _ = s.call(&open_req());
+                    let sr = s.search_stop("Page", Duration::from_millis(50));
+                    *oc.entry(sr.how.clone()).or_default() += 1;
+                    if sr.t_stop > 0 && sr.t_answer >= sr.t_stop {
+                        a.push(ms_of(sr.t_answer - sr.t_stop));
+                    }
+                    if sr.t_stop > 0 && sr.t_ready >= sr.t_stop {
+                        r.push(ms_of(sr.t_ready - sr.t_stop));
+                    }
+                    if sr.how == "cancelled" {
+                        pg.push(f64::from(sr.pages_done));
+                        if sr.pages_done > 0 {
+                            pm.push(ms_of(sr.total_ns) / f64::from(sr.pages_done));
+                        }
+                        px.push(ms_of(sr.max_page_ns));
+                    }
+                    let tt = mono_ns();
+                    let d = s.call(&PNG1);
+                    if d.delivered() {
+                        t.push(
+                            ms_of(mono_ns() - tt)
+                                + if sr.t_ready > 0 {
+                                    ms_of(tt - sr.t_stop)
+                                } else {
+                                    0.0
+                                },
+                        );
+                    }
+                }
+                let oc: Vec<String> = oc.iter().map(|(k, v)| format!("{k} x{v}")).collect();
+                println!(
+                    "{way} | {doc} | {grace} | {n} | {} | {} | {} | {} | {} / {} | {}",
+                    stats(&a),
+                    stats(&r),
+                    stats(&t),
+                    stats(&pg),
+                    stats(&pm),
+                    stats(&px),
+                    oc.join("; ")
+                );
+            }
+        }
+    }
+    // a Stop is not an error and not counted toward the cap
+    let cfg = SupCfg {
+        watchdog: Duration::from_millis(5000),
+        grace: Duration::from_millis(50),
+        cap: 2,
+        fault: Some("search@3:hang".into()),
+        persistent: true,
+        ..SupCfg::default()
+    };
+    let mut s = Sup::new(w, &doc_path(w, "text-1000"), cfg);
+    let _ = s.call(&open_req());
+    let mut hows = Vec::new();
+    for _ in 0..5 {
+        hows.push(s.search_stop("Page", Duration::from_millis(50)).how);
+    }
+    let again = s.call(&PNG1);
+    println!(
+        "\nstop does not count: cap 2, five Stops that each ended by a kill: {:?}; restarts counted toward the cap = {}; kills = {}; refused = {}; the next tile: {}",
+        hows,
+        s.restarts,
+        s.kills,
+        s.refused,
+        again.text()
+    );
+}
+
+fn restart_series(w: &World, o: &Opts) {
+    println!("\n== S4a: many kill-and-restart cycles with a document open ==");
+    let cycles = o.cycles;
+    let cfg = SupCfg {
+        cap: 100_000,
+        ..SupCfg::default()
+    };
+    let mut s = Sup::new(w, &doc_path(w, "text-100"), cfg);
+    let _ = s.call(&open_req());
+    let _ = s.call(&PNG1);
+    let (fd0, rss0, ch0) = (fd_count(), rss_kb(), my_children().len());
+    let mut times = Vec::new();
+    let mut digests: BTreeMap<String, usize> = BTreeMap::new();
+    let mut first_half = Vec::new();
+    let mut second_half = Vec::new();
+    for i in 0..cycles {
+        if let Some(pid) = s.pid() {
+            unsafe { libc::kill(pid, libc::SIGKILL) }; // the child is killed from outside, like a crash
+        }
+        let out = s.call(&PNG1);
+        *digests.entry(digest(&PNG1, &out)).or_default() += 1;
+        let t = ms_of(out.tl.finished - out.tl.t0);
+        times.push(t);
+        if i < cycles / 2 {
+            first_half.push(t)
+        } else {
+            second_half.push(t)
+        }
+    }
+    let (fd1, rss1, ch1) = (fd_count(), rss_kb(), my_children());
+    println!(
+        "cycles: {cycles}; each: SIGKILL from outside, then the next tile request (detect, reap, start, reopen, retry)"
+    );
+    println!("restart time per cycle, ms: {}", stats(&times));
+    println!("first half: {}", stats(&first_half));
+    println!("second half: {}", stats(&second_half));
+    println!("parent open descriptors: before {fd0}, after {fd1}");
+    println!("parent resident memory: before {rss0} kB, after {rss1} kB");
+    let zombies = ch1.iter().filter(|(_, st)| *st == 'Z').count();
+    println!(
+        "children of the parent: before {ch0}, after {} (of them zombies: {zombies}); restarts counted: {}; children started: {}",
+        ch1.len(),
+        s.restarts,
+        s.started
+    );
+    println!(
+        "answers of the {cycles} recovered tiles: {} distinct ({:?})",
+        digests.len(),
+        digests.values().collect::<Vec<_>>()
+    );
+    drop(s);
+    let after_drop = my_children();
+    println!(
+        "after the supervisor is dropped: children of the parent: {} (zombies {})",
+        after_drop.len(),
+        after_drop.iter().filter(|(_, s)| *s == 'Z').count()
+    );
+    // the cap
+    for (cap, spec) in [(3u32, "render:abort"), (3, "render:hang")] {
+        let cfg = SupCfg {
+            watchdog: Duration::from_millis(200),
+            cap,
+            fault: Some(spec.into()),
+            persistent: true,
+            ..SupCfg::default()
+        };
+        let mut s = Sup::new(w, &doc_path(w, "text-100"), cfg);
+        let _ = s.call(&open_req());
+        println!("\nrestart cap {cap}, the fault `{spec}` in every child:");
+        for k in 1..=6 {
+            let out = s.call(&PNG1);
+            println!(
+                "  request {k}: {} ; children started so far {}; restarts counted {}; refused {}",
+                out.text(),
+                s.started,
+                s.restarts,
+                s.refused
+            );
+        }
+        let ch = my_children();
+        println!(
+            "  children of the parent now: {} (zombies {})",
+            ch.len(),
+            ch.iter().filter(|(_, st)| *st == 'Z').count()
+        );
+    }
+}
+
+fn pdeath(w: &World) {
+    println!(
+        "\n== S4a: parent death (PR_SET_PDEATHSIG is tied to the THREAD that created the child) =="
+    );
+    let obs = |c: &mut Child, ms: u64| -> String {
+        let t = Instant::now();
+        loop {
+            if let Ok(Some(s)) = c.try_wait() {
+                return format!(
+                    "dead after {:.1} ms (signal {:?})",
+                    t.elapsed().as_secs_f64() * 1e3,
+                    s.signal()
+                );
+            }
+            if t.elapsed() > Duration::from_millis(ms) {
+                return format!("alive after {ms} ms");
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    // 1. spawned from a short-lived thread
+    let exe = w.exe.clone();
+    let e1 = exe.clone();
+    let mut c1 = std::thread::spawn(move || spawn_raw(&e1, "s4a-sleeper", &[], None).map(|x| x.0))
+        .join()
+        .unwrap_or(Err("panic".into()));
+    if let Ok(c) = c1.as_mut() {
+        println!(
+            "1. child created by a thread that then EXITED (the process goes on): {}",
+            obs(c, 2000)
+        );
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    // 2. spawned from a long-lived thread
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let e2 = exe.clone();
+    let h = std::thread::spawn(move || {
+        let c = spawn_raw(&e2, "s4a-sleeper", &[], None).map(|x| x.0);
+        let _ = rx.recv(); // lives until told
+        c
+    });
+    std::thread::sleep(Duration::from_millis(100));
+    let alive = my_children().iter().filter(|(_, st)| *st != 'Z').count();
+    std::thread::sleep(Duration::from_millis(700));
+    let still = my_children().iter().filter(|(_, st)| *st != 'Z').count();
+    println!(
+        "2. child created by a thread that is STILL RUNNING: children alive at 100 ms = {alive}, at 800 ms = {still}"
+    );
+    let _ = tx.send(());
+    let handle = h.join().unwrap_or(Err("panic".into()));
+    if let Ok(mut c) = handle {
+        println!("   after that thread ended: {}", obs(&mut c, 2000));
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+    // 3. the whole parent dies
+    let out = Command::new(&w.exe)
+        .args(["--pdfium-probe", "--role", "s4a-pdeath-parent"])
+        .stdin(Stdio::null())
+        .output();
+    if let Ok(o) = out {
+        let pid: i32 = String::from_utf8_lossy(&o.stdout)
+            .trim()
+            .parse()
+            .unwrap_or(0);
+        let t = Instant::now();
+        let mut st = proc_state(pid);
+        while st.is_some_and(|c| c != 'Z') && t.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(2));
+            st = proc_state(pid);
+        }
+        println!(
+            "3. the whole parent process ended right after it created the child (main thread): child state after {:.1} ms: {}",
+            t.elapsed().as_secs_f64() * 1e3,
+            match st {
+                None => "gone".to_string(),
+                Some('Z') => "dead (zombie of the reaper, not running)".to_string(),
+                Some(c) => format!("STILL RUNNING ({c})"),
+            }
+        );
+        if st.is_some_and(|c| c != 'Z') {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    }
+}
+
+/// the program of case 3: create the child from the main thread, print its pid, end at once
+pub fn pdeath_parent(w_exe: &Path) -> ! {
+    let mut cmd = Command::new(w_exe);
+    cmd.args(["--pdfium-probe", "--role", "s4a-sleeper"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null());
+    unsafe {
+        cmd.pre_exec(|| {
+            if libc::prctl(
+                libc::PR_SET_PDEATHSIG,
+                libc::SIGKILL as c_long,
+                0 as c_long,
+                0 as c_long,
+                0 as c_long,
+            ) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    if let Ok(c) = cmd.spawn() {
+        println!("{}", c.id());
+        let _ = io::stdout().flush();
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    unsafe { libc::_exit(0) }
+}
+
+fn consistency(w: &World) {
+    println!(
+        "\n== S4a: the state after a recovery equals an undisturbed run (render digest, search, text layer, outline) =="
+    );
+    let seq: Vec<Req> = vec![
+        open_req(),
+        Req::Render {
+            page: 0,
+            bucket: 100,
+            png: true,
+        },
+        Req::Render {
+            page: 50,
+            bucket: 20,
+            png: true,
+        },
+        Req::Search {
+            query: "Page 7".into(),
+        },
+        Req::Text { page: 3 },
+        Req::Outline,
+        Req::Links { page: 3 },
+        Req::Ping,
+        Req::Render {
+            page: 99,
+            bucket: 100,
+            png: true,
+        },
+    ];
+    let run = |fault: Option<&str>, persistent: bool| -> Vec<String> {
+        let cfg = SupCfg {
+            watchdog: Duration::from_millis(500),
+            open_deadline: Duration::from_millis(1000),
+            start_deadline: Duration::from_millis(1000),
+            fault: fault.map(String::from),
+            persistent,
+            ..SupCfg::default()
+        };
+        let mut s = Sup::new(w, &doc_path(w, "text-100"), cfg);
+        seq.iter()
+            .map(|r| {
+                let o = s.call(r);
+                let d = digest(r, &o);
+                if o.tl.attempts > 0 {
+                    format!("{d} [recovered after: {}]", o.tl.how)
+                } else {
+                    d
+                }
+            })
+            .collect()
+    };
+    let base = run(None, false);
+    let base2 = run(None, false);
+    println!("undisturbed run twice: equal = {}", base == base2);
+    let strip = |v: &[String]| -> Vec<String> {
+        v.iter()
+            .map(|x| x.split(" [recovered").next().unwrap_or("").to_string())
+            .collect()
+    };
+    let mut all_equal = true;
+    for spec in [
+        "start:abort",
+        "open:abort",
+        "open:hang",
+        "render:abort",
+        "render:segv",
+        "render:hang",
+        "render:garbage",
+        "render:half",
+        "render:dupid",
+        "search@3:abort",
+        "search@3:hang",
+        "search@3:garbage",
+        "ping:hang",
+    ] {
+        let got = run(Some(spec), false);
+        let eq = strip(&got) == strip(&base);
+        all_equal &= eq;
+        let rec: Vec<String> = got
+            .iter()
+            .filter(|x| x.contains("[recovered"))
+            .map(|x| {
+                x.split("[recovered after: ")
+                    .nth(1)
+                    .unwrap_or("")
+                    .trim_end_matches(']')
+                    .to_string()
+            })
+            .collect();
+        println!(
+            "fault {spec:<18} answers equal to the undisturbed run: {eq:<5} ; recoveries seen: {}",
+            if rec.is_empty() {
+                "none (the fault was not reached by this sequence or not seen)".to_string()
+            } else {
+                rec.join(" | ")
+            }
+        );
+        if !eq {
+            for (i, (a, b)) in strip(&got).iter().zip(strip(&base).iter()).enumerate() {
+                if a != b {
+                    println!(
+                        "    request {i}: got `{}` expected `{}`",
+                        short(a),
+                        short(b)
+                    );
+                }
+            }
+        }
+    }
+    println!("all answers equal for every fault point: {all_equal}");
+}
+
+fn selftest_cost(w: &World, o: &Opts) {
+    println!(
+        "\n== S4a: cost of each self-test form in the child (ms; the time of the form itself) =="
+    );
+    let n = if o.quick { 10 } else { 15 };
+    for restrict in [true, false] {
+        let mut by: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        let mut labels: BTreeMap<String, String> = BTreeMap::new();
+        let mut starts = Vec::new();
+        for _ in 0..n {
+            let cfg = SupCfg {
+                restrict,
+                ..SupCfg::default()
+            };
+            let mut s = Sup::new(w, &doc_path(w, "text-100"), cfg);
+            let t = mono_ns();
+            let _ = s.call(&Req::Ping);
+            starts.push(ms_of(mono_ns() - t));
+            for l in s.last_hello.lines() {
+                let p: Vec<&str> = l.split('\t').collect();
+                if p.len() >= 2 {
+                    if let Ok(ns) = p[1].parse::<u64>() {
+                        by.entry(p[0].to_string()).or_default().push(ms_of(ns));
+                    }
+                    if p.len() >= 3 {
+                        labels.insert(p[0].to_string(), p[2].to_string());
+                    }
+                }
+            }
+        }
+        println!(
+            "-- child {} (n = {n}) --",
+            if restrict {
+                "RESTRICTED (S1 filter: landlock with no path + seccomp deny list)"
+            } else {
+                "NOT restricted"
+            }
+        );
+        for (k, v) in &by {
+            println!(
+                "{k:<10} {}  {}",
+                stats(v),
+                labels.get(k).cloned().unwrap_or_default()
+            );
+        }
+        println!(
+            "spawn -> first answer of a Ping (whole start), ms: {}",
+            stats(&starts)
+        );
+    }
+}
+
+fn fuzz_section() {
+    println!("\n== S4a: the decoder alone, seeded random test ==");
+    let seed = 0x0051_5441_0000_0001u64;
+    let n = 10_000;
+    let t = Instant::now();
+    let r = fuzz_run(seed, n);
+    println!(
+        "seed {seed:#x}; {} frames in total ({} random bytes or random headers, {} mutations of valid frames) in {:.0} ms",
+        r.random_frames + r.mutations,
+        r.random_frames,
+        r.mutations,
+        t.elapsed().as_secs_f64() * 1e3
+    );
+    println!(
+        "panics {}; frames accepted {}; frames rejected {}; accepted frames that break an independent invariant {}",
+        r.panics, r.accepted_frames, r.rejected, r.invariant_breaks
+    );
+    println!(
+        "largest payload buffer capacity any decoder reached: {} bytes; largest bound of its table: {} bytes; decoders that went over their bound: {}",
+        r.peak_cap, r.max_bound, r.over_bound
+    );
+    println!(
+        "constructed violations (version, kind, id, 4 GB length, short length, duplicate) tried {}, refused {}",
+        r.violations_tried, r.violations_refused
+    );
+}
+
+pub fn run(w: &World, args: &[String]) {
+    let o = Opts {
+        quick: flag(args, "--quick"),
+        n: opt(args, "--n")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(if flag(args, "--quick") { 3 } else { 5 }),
+        cycles: opt(args, "--cycles")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(if flag(args, "--quick") { 50 } else { 200 }),
+    };
+    let dd = w.base.join("docs");
+    let _ = fs::write(dd.join("text-5000.pdf"), docs::plain(5000));
+    let mut w2 = World {
+        base: w.base.clone(),
+        outside: w.outside.clone(),
+        lib: w.lib.clone(),
+        exe: w.exe.clone(),
+        tcp_a: w.tcp_a.try_clone().expect("listener"),
+        tcp_b: w.tcp_b.try_clone().expect("listener"),
+        docs: w.docs.clone(),
+        skipped: Vec::new(),
+        calls: std::cell::RefCell::new(None),
+        timeout_s: std::cell::Cell::new(120),
+    };
+    w2.docs.push(("text-5000".into(), dd.join("text-5000.pdf")));
+    let w = &w2;
+    println!("== RFC 051 spike S4a (Linux): the parent's failure behaviour ==");
+    println!("expectations (written before the first run):");
+    for e in EXPECTATIONS_S4A {
+        println!("  {e}");
+    }
+    println!(
+        "parameters: every time is a test parameter; repetitions per cell n = {}; quick = {}",
+        o.n, o.quick
+    );
+    println!(
+        "machine: {} ; load average {}",
+        fs::read_to_string("/proc/sys/kernel/osrelease")
+            .unwrap_or_default()
+            .trim(),
+        loadavg()
+    );
+    let any = [
+        "--s4a-fuzz",
+        "--s4a-healthy",
+        "--s4a-faults",
+        "--s4a-stop",
+        "--s4a-restarts",
+        "--s4a-pdeath",
+        "--s4a-consistency",
+        "--s4a-selftests",
+    ]
+    .iter()
+    .any(|f| flag(args, f));
+    let on = |f: &str| !any || flag(args, f);
+    if on("--s4a-fuzz") {
+        fuzz_section();
+    }
+    if on("--s4a-selftests") {
+        selftest_cost(w, &o);
+    }
+    if on("--s4a-pdeath") {
+        pdeath(w);
+    }
+    if on("--s4a-consistency") {
+        consistency(w);
+    }
+    if on("--s4a-healthy") {
+        healthy_table(w, &o);
+    }
+    if on("--s4a-faults") {
+        core_table(w, &o);
+        fault_table(w, &o);
+    }
+    if on("--s4a-stop") {
+        stop_table(w, &o);
+    }
+    if on("--s4a-restarts") {
+        restart_series(w, &o);
+    }
+    let ch = my_children();
+    println!(
+        "\nat the end: children of the probe still present: {} (zombies {})",
+        ch.len(),
+        ch.iter().filter(|(_, s)| *s == 'Z').count()
+    );
+}

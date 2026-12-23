@@ -40,6 +40,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 mod s3b;
+mod s4a;
 
 const SOCK_FD: RawFd = 3;
 const DOC_FD: RawFd = 4;
@@ -1477,6 +1478,11 @@ pub fn main(args: &[String]) -> ! {
     match opt(args, "--role").as_deref() {
         Some("pdfium-child") => child_main(args),
         Some("pdfium-inproc") => inproc_main(args),
+        Some("s4a-child") => s4a::child(args),
+        Some("s4a-sleeper") => s4a::sleeper(),
+        Some("s4a-pdeath-parent") => {
+            s4a::pdeath_parent(&std::env::current_exe().unwrap_or_default())
+        }
         _ => {}
     }
     let lib = fs::canonicalize(lib_dir()).unwrap_or_else(|_| lib_dir());
@@ -1525,7 +1531,8 @@ pub fn main(args: &[String]) -> ! {
     let s3b = ["--q4", "--q5", "--q5-ablate", "--q5-cost"]
         .iter()
         .any(|f| flag(args, f));
-    let all = !flag(args, "--q1") && !flag(args, "--q1b") && !flag(args, "--q2") && !s3b;
+    let s4a = flag(args, "--s4a") || args.iter().any(|a| a.starts_with("--s4a-"));
+    let all = !flag(args, "--q1") && !flag(args, "--q1b") && !flag(args, "--q2") && !s3b && !s4a;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if all || flag(args, "--q1") {
             q1(&w, args);
@@ -1547,6 +1554,9 @@ pub fn main(args: &[String]) -> ! {
         }
         if flag(args, "--q5-cost") {
             s3b::q5_cost(&w, args);
+        }
+        if s4a {
+            s4a::run(&w, args);
         }
     }));
     if w.base.join(MARKER_FILE).exists() {
