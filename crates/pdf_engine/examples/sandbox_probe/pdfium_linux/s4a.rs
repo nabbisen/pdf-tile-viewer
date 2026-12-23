@@ -221,8 +221,12 @@ fn stall_forever() -> ! {
 /// the faults that happen before there is an answer; never returns for them
 fn act_now(a: Act) {
     match a {
-        Act::Abort => unsafe { libc::abort() },
+        Act::Abort => {
+            crate::crashgate::child_check("abort");
+            unsafe { libc::abort() }
+        }
         Act::Segv => {
+            crate::crashgate::child_check("segv");
             // a real invalid access (a raised SIGSEGV is swallowed by the Rust runtime's handler)
             unsafe { std::ptr::write_volatile(std::ptr::null_mut::<u8>(), 1) };
             stall_forever()
@@ -440,6 +444,7 @@ pub fn child(args: &[String]) -> ! {
     let delay_render = opt(args, "--delay-render")
         .and_then(|s| s.parse::<u64>().ok())
         .map(Duration::from_millis);
+    let delay_px = opt(args, "--delay-px").and_then(|s| s.parse::<f64>().ok());
     let delay_ramp = opt(args, "--delay-ramp").and_then(|s| {
         let (a, b) = s.split_once(':')?;
         Some((a.parse::<u64>().ok()?, b.parse::<u64>().ok()?))
@@ -649,6 +654,11 @@ pub fn child(args: &[String]) -> ! {
                         if let Some(d) = delay_render {
                             std::thread::sleep(d); // a child that is merely slow (S4a2)
                         }
+                        if let Some(nspp) = delay_px {
+                            // S4c: a delay proportional to the picture's pixels
+                            let px = f64::from(iw) * f64::from(ih);
+                            std::thread::sleep(Duration::from_secs_f64(nspp * px / 1e9));
+                        }
                         if let Some((base, step)) = delay_ramp {
                             // a delay that grows with the page index (S4b)
                             let pg = u64::from(page);
@@ -763,6 +773,8 @@ pub struct SupCfg {
     pub fault_gens: Option<u32>,
     /// S4b: the child delays the render of page P by BASE + STEP x P ms (a delay that grows with the page index)
     pub delay_ramp: Option<(u64, u64)>,
+    /// S4c: the child delays a render answer by this many ns per pixel of the picture
+    pub delay_px: Option<f64>,
 }
 
 /// S4a2: how the supervisor limits restarts of one document
@@ -805,6 +817,12 @@ pub struct DCfg {
     /// the document is refused after this many consecutive requests that ended in a timeout
     pub timeout_cap: u32,
     pub expiry: Expiry,
+    /// S4c, D2a: after a request ended in a timeout, the learned deadline of its class is raised to `r` x the deadline
+    /// that timed out, at most `max` ms (until a request of the class succeeds)
+    pub raise: Option<(f64, u64)>,
+    /// S4c, D2b: the history keeps (answer time - F) / pixels of renders; a render's deadline is k x (F + the largest
+    /// rate of the last N x its own pixels), at least the floor; F = this fixed part (ms)
+    pub per_px: Option<f64>,
 }
 
 impl Default for DCfg {
@@ -818,6 +836,8 @@ impl Default for DCfg {
             retry_max_ms: 2000,
             timeout_cap: 5,
             expiry: Expiry::Never,
+            raise: None,
+            per_px: None,
         }
     }
 }
@@ -843,6 +863,7 @@ impl Default for SupCfg {
             d: DCfg::default(),
             fault_gens: None,
             delay_ramp: None,
+            delay_px: None,
         }
     }
 }
@@ -952,6 +973,10 @@ pub struct Sup<'w> {
     hist: std::collections::HashMap<String, std::collections::VecDeque<f64>>,
     /// S4b: the deadline of the retry after a timeout (policy D)
     retry_dl: Option<Duration>,
+    /// S4c: D2a, the raised deadline per class; D2b, the largest-rate history per class
+    raised: std::collections::HashMap<String, Duration>,
+    rates: std::collections::HashMap<String, std::collections::VecDeque<f64>>,
+    last_dl: Duration,
     pub from_memory: u32,
     /// S4a2: the time every child was started (monotonic ns)
     pub start_log: Vec<u64>,
@@ -1051,6 +1076,9 @@ impl<'w> Sup<'w> {
             answers: 0,
             hist: std::collections::HashMap::new(),
             retry_dl: None,
+            raised: std::collections::HashMap::new(),
+            rates: std::collections::HashMap::new(),
+            last_dl: Duration::ZERO,
             from_memory: 0,
             start_log: Vec::new(),
             deadline_mul: 1,
@@ -1072,6 +1100,9 @@ impl<'w> Sup<'w> {
                 Some(n) => generation < n,
                 None => self.cfg.persistent || generation == 0,
             });
+        if let Some(f) = &fault {
+            crate::crashgate::parent_check("an S4a supervisor", f, self.cfg.core_guard);
+        }
         let mut extra: Vec<String> = vec![
             "--lib".into(),
             self.w.lib.display().to_string(),
@@ -1096,6 +1127,10 @@ impl<'w> Sup<'w> {
         if let Some((base, step)) = self.cfg.delay_ramp {
             extra.push("--delay-ramp".into());
             extra.push(format!("{base}:{step}"));
+        }
+        if let Some(p) = self.cfg.delay_px {
+            extra.push("--delay-px".into());
+            extra.push(format!("{p}"));
         }
         if let Some((seed, den)) = self.cfg.flaky {
             extra.push("--flaky".into());
@@ -1297,9 +1332,42 @@ impl<'w> Sup<'w> {
     /// S4b: deadline = max(floor, k x the largest of the last N successful times of the class); before any: floor + c x
     /// pixels (renders), the initial value of the class (others)
     pub fn learned_deadline(&self, req: &Req) -> Duration {
+        let base = self.learned_base(req);
+        // S4c, D2a: a raise after a timeout holds until a request of the class succeeds
+        match self.raised.get(&Self::class_of(req)) {
+            Some(r) => base.max(*r),
+            None => base,
+        }
+    }
+
+    /// S4c: the number of pixels of the picture a render request asks for (page size from the open answer)
+    fn render_px(&self, req: &Req) -> Option<f64> {
+        if let Req::Render { page, bucket, .. } = req {
+            let (w, h) = self
+                .table
+                .sizes
+                .get(*page as usize)
+                .copied()
+                .unwrap_or((612.0, 792.0));
+            let (pw, ph) = render_bounds(w, h, *bucket);
+            Some(f64::from(pw) * f64::from(ph))
+        } else {
+            None
+        }
+    }
+
+    fn learned_base(&self, req: &Req) -> Duration {
         let d = &self.cfg.d;
         let floor = d.floor_ms as f64;
-        if let Some(h) = self.hist.get(&Self::class_of(req))
+        // S4c, D2b: the rate history of renders
+        if let (Some(f), Some(px)) = (d.per_px, self.render_px(req))
+            && let Some(h) = self.rates.get(&Self::class_of(req))
+            && let Some(m) = h.iter().copied().reduce(f64::max)
+        {
+            return Duration::from_secs_f64((floor.max(d.k * (f + m * px))) / 1e3);
+        }
+        if d.per_px.is_none()
+            && let Some(h) = self.hist.get(&Self::class_of(req))
             && let Some(m) = h.iter().copied().reduce(f64::max)
         {
             return Duration::from_secs_f64((floor.max(d.k * m)) / 1e3);
@@ -1323,6 +1391,14 @@ impl<'w> Sup<'w> {
 
     fn record_time(&mut self, req: &Req, ms: f64) {
         let n = self.cfg.d.n.max(1);
+        self.raised.remove(&Self::class_of(req));
+        if let (Some(f), Some(px)) = (self.cfg.d.per_px, self.render_px(req)) {
+            let h = self.rates.entry(Self::class_of(req)).or_default();
+            h.push_back((ms - f).max(0.0) / px);
+            while h.len() > n {
+                h.pop_front();
+            }
+        }
         let h = self.hist.entry(Self::class_of(req)).or_default();
         h.push_back(ms);
         while h.len() > n {
@@ -1361,6 +1437,7 @@ impl<'w> Sup<'w> {
         } else {
             self.cfg.watchdog * self.deadline_mul
         };
+        self.last_dl = dl;
         if tl.deadline_ms == 0 {
             tl.deadline_ms = dl.as_millis() as u64;
         }
@@ -1446,6 +1523,15 @@ impl<'w> Sup<'w> {
                     }
                     if self.cfg.policy == Policy::C && is_timeout {
                         self.deadline_mul = self.cfg.retry_factor.max(1);
+                    }
+                    if self.cfg.policy == Policy::D
+                        && is_timeout
+                        && let Some((r, max)) = self.cfg.d.raise
+                    {
+                        // S4c, D2a: the next request of the class gets r x the deadline that timed out
+                        let v = self.last_dl.mul_f64(r).min(Duration::from_millis(max));
+                        let e = self.raised.entry(Self::class_of(req)).or_insert(v);
+                        *e = (*e).max(v);
                     }
                     if self.cfg.policy == Policy::D && is_timeout {
                         let first = Duration::from_millis(tl.deadline_ms.max(1));
@@ -2426,7 +2512,8 @@ pub fn run(w: &World, args: &[String]) {
         host_b::run_host(w, args);
         return;
     }
-    if args.iter().any(|a| a.starts_with("--s4a2")) || flag(args, "--s4b-a") {
+    if args.iter().any(|a| a.starts_with("--s4a2")) || flag(args, "--s4b-a") || flag(args, "--s4c")
+    {
         policy::run(w, args);
         return;
     }

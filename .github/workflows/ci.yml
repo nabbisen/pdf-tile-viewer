@@ -218,7 +218,7 @@ jobs:
           : > "$out"
           {
             echo "machine: kernel $(uname -r), nproc $(nproc), load average $(cut -d' ' -f1-3 /proc/loadavg), core_pattern $(cat /proc/sys/kernel/core_pattern)"
-            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a" --s4a --quick
+            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a" --s4a --quick --allow-dumps 1000
           } 2>&1 | tee -a "$out" || status=$?
           {
             echo '```text'
@@ -243,7 +243,32 @@ jobs:
           : > "$out"
           {
             echo "machine: kernel $(uname -r), nproc $(nproc), load average $(cut -d' ' -f1-3 /proc/loadavg), core_pattern $(cat /proc/sys/kernel/core_pattern)"
-            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a2" --s4a2 --quick
+            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a2" --s4a2 --quick --allow-dumps 1000
+          } 2>&1 | tee -a "$out" || status=$?
+          {
+            echo '```text'
+            cat "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # RFC 051 spike S4c, item 3 and the parent-death matrix (informational, never fails the job): policy D2 (a deadline
+      # that learns from timeouts and from pixels) on the scenarios of S4b, and a blocked and a busy child when the
+      # parent ends. The children that crash have the core-dump switch on. Synthetic documents only.
+      - name: Learned deadlines D2 and parent death (informational; RFC 051 spike S4c)
+        continue-on-error: true
+        timeout-minutes: 45
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+        run: |
+          status=0
+          cargo build --locked --release -p pdf_engine --example sandbox_probe
+          probe=target/release/examples/sandbox_probe
+          out="$RUNNER_TEMP/ptv-s4c-out.txt"
+          : > "$out"
+          {
+            echo "machine: kernel $(uname -r), nproc $(nproc), load average $(cut -d' ' -f1-3 /proc/loadavg), core_pattern $(cat /proc/sys/kernel/core_pattern)"
+            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4c" --s4c
           } 2>&1 | tee -a "$out" || status=$?
           {
             echo '```text'
@@ -373,7 +398,32 @@ jobs:
           out="$RUNNER_TEMP/ptv-s4b-out.txt"
           cargo build --locked --release -p pdf_engine --example sandbox_probe
           if [ "$RUNNER_OS" = Windows ]; then exe=target/release/examples/sandbox_probe.exe; else exe=target/release/examples/sandbox_probe; fi
-          "$exe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4b" --s4b > "$out" 2>&1 || status=$?
+          "$exe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4b" --s4b --allow-dumps 1000 > "$out" 2>&1 || status=$?
+          echo "probe exit status: $status" >> "$out"
+          cat "$out"
+          {
+            echo '```text'
+            cat "$out"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # RFC 051 spike S4c (informational, never fails the job): a marker string in a synthetic document, the children
+      # crash on purpose (`--allow-dumps` counts them), the files the system wrote for them are read on this runner and
+      # searched for the marker, a command-line token and an environment variable; parent death with a blocked and a
+      # busy child; on macOS the watcher race. Scratch folder below RUNNER_TEMP, removed by the probe; loopback only.
+      - name: Crash artefacts with a marker and parent death (informational; RFC 051 spike S4c)
+        shell: bash
+        timeout-minutes: 45
+        continue-on-error: true
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+        run: |
+          status=0
+          out="$RUNNER_TEMP/ptv-s4c-out.txt"
+          cargo build --locked --release -p pdf_engine --example sandbox_probe
+          if [ "$RUNNER_OS" = Windows ]; then exe=target/release/examples/sandbox_probe.exe; else exe=target/release/examples/sandbox_probe; fi
+          "$exe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4c" --s4c --allow-dumps 300 > "$out" 2>&1 || status=$?
           echo "probe exit status: $status" >> "$out"
           cat "$out"
           {

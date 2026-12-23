@@ -49,8 +49,12 @@ impl Builder {
         self.objs.len()
     }
 
-    fn finish(mut self, kids: &[usize]) -> Vec<u8> {
-        self.objs[0] = b"<< /Type /Catalog /Pages 2 0 R >>".to_vec();
+    fn finish(self, kids: &[usize]) -> Vec<u8> {
+        self.finish_with(kids, "")
+    }
+
+    fn finish_with(mut self, kids: &[usize], catalog_extra: &str) -> Vec<u8> {
+        self.objs[0] = format!("<< /Type /Catalog /Pages 2 0 R {catalog_extra} >>").into_bytes();
         let k: Vec<String> = kids.iter().map(|k| format!("{k} 0 R")).collect();
         self.objs[1] = format!(
             "<< /Type /Pages /Kids [{}] /Count {} >>",
@@ -125,6 +129,67 @@ fn text_pdf(pages: usize, mut b: Builder, fonts: &[usize]) -> Vec<u8> {
         kids.push(pi);
     }
     b.finish(&kids)
+}
+
+/// S4c: pages of different sizes (points), each with 40 lines of Helvetica text like `plain`; `sizes[p]` = (width, height).
+#[cfg(target_os = "linux")]
+pub fn sized(sizes: &[(u32, u32)]) -> Vec<u8> {
+    let mut b = Builder::new();
+    let f = b.add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec());
+    let mut kids = Vec::new();
+    for (p, (w, h)) in sizes.iter().enumerate() {
+        let mut c = String::new();
+        for l in 0..40usize {
+            let words: Vec<&str> = (0..9)
+                .map(|k| WORDS[(p * 7 + l * 3 + k) % WORDS.len()])
+                .collect();
+            c.push_str(&format!(
+                "BT /F1 11 Tf 20 {} Td (Page {} line {}: {}) Tj ET\n",
+                (*h as usize).saturating_sub(40 + l * 17),
+                p + 1,
+                l,
+                words.join(" ")
+            ));
+        }
+        let ci = b.add(stream("", c.as_bytes()));
+        let pi = b.add(
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Resources << /Font << /F1 {f} 0 R >> >> /Contents {ci} 0 R >>"
+            )
+            .into_bytes(),
+        );
+        kids.push(pi);
+    }
+    b.finish(&kids)
+}
+
+/// S4c: one page whose text and whose text form field (`/V`, no image) both hold `marker` (ASCII, no parentheses).
+pub fn marker(marker: &str) -> Vec<u8> {
+    let mut b = Builder::new();
+    let f = b.add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec());
+    let c = format!(
+        "BT /F1 11 Tf 50 700 Td ({marker}) Tj ET\nBT /F1 11 Tf 50 680 Td (a second line) Tj ET\n"
+    );
+    let ci = b.add(stream("", c.as_bytes()));
+    // object numbers: the page will be the next object after the field, so the field is added first
+    let page_no = b.objs.len() + 2; // field = len+1, page = len+2
+    let field = b.add(
+        format!(
+            "<< /Type /Annot /Subtype /Widget /FT /Tx /T (field1) /V ({marker}) /Rect [50 600 500 640] /DA (/F1 12 Tf 0 g) /F 4 /P {page_no} 0 R >>"
+        )
+        .into_bytes(),
+    );
+    let pi = b.add(
+        format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 {f} 0 R >> >> /Contents {ci} 0 R /Annots [{field} 0 R] >>"
+        )
+        .into_bytes(),
+    );
+    assert_eq!(pi, page_no);
+    b.finish_with(
+        &[pi],
+        &format!("/AcroForm << /Fields [{field} 0 R] /DA (/F1 12 Tf 0 g) /DR << /Font << /F1 {f} 0 R >> >> >>"),
+    )
 }
 
 pub fn plain(pages: usize) -> Vec<u8> {

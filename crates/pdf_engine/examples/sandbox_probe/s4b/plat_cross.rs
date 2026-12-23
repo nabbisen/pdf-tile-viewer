@@ -118,7 +118,11 @@ pub fn run_cross(w: &World, args: &[String]) {
         ));
     }
     let host = CrossHost { w, runs };
-    super::run(&host, args);
+    if flag(args, "--s4c") {
+        super::run_c(&host, args);
+    } else {
+        super::run(&host, args);
+    }
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -240,6 +244,22 @@ pub fn noerr() -> String {
         let lim = s2::Rlimit { cur: 0, max: 0 };
         let r = unsafe { s2::setrlimit(s2::RLIMIT_CORE, &lim) };
         format!("setrlimit(RLIMIT_CORE, 0, 0) returned {r}")
+    }
+}
+
+/// S4c: the child asks for the default error mode (Windows: `SetErrorMode(0)`, which clears the flags the runner's
+/// processes pass on); on macOS there is nothing to ask for.
+pub fn defmode() -> String {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode;
+        let prev = unsafe { SetErrorMode(0) };
+        format!("SetErrorMode(0) returned the previous mode 0x{prev:x}; WerSetFlags not called")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "default: the child changes nothing (no setting of the child exists for the crash reporter)"
+            .into()
     }
 }
 

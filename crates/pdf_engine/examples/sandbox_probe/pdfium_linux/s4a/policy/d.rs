@@ -26,6 +26,8 @@ fn pols() -> Vec<Pol> {
         consec,
         factor,
         expiry,
+        raise: None,
+        per_px: None,
     };
     vec![
         mk("A, cap 4", Policy::A, 4, 0, 1, Expiry::Never),
@@ -65,7 +67,7 @@ fn pols() -> Vec<Pol> {
     ]
 }
 
-fn scenario_d(w: &World, reps: usize, sc: &Scen<'_>, ps: &[Pol]) {
+pub(super) fn scenario_d(w: &World, reps: usize, sc: &Scen<'_>, ps: &[Pol]) {
     println!("\n-- {} --", sc.title);
     for p in ps {
         let mut rr = Vec::new();
@@ -111,6 +113,20 @@ fn scenario_d(w: &World, reps: usize, sc: &Scen<'_>, ps: &[Pol]) {
                 .collect::<Vec<_>>()
                 .join(" ")
         );
+        if let Some((a, b)) = super::d2::window() {
+            println!(
+                "    deadline of the first attempt, requests {} to {} (ms): {}",
+                a + 1,
+                b.min(r0.deadlines_all.len()),
+                r0.deadlines_all
+                    .iter()
+                    .skip(a)
+                    .take(b.saturating_sub(a))
+                    .map(u64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+        }
         println!("    in order: {}", rle(&r0.seq));
         println!(
             "    in the app's terms: {}",

@@ -84,6 +84,8 @@ pub struct Opts {
     pub n: usize,
     pub quick: bool,
     pub cycles: usize,
+    /// S4c: the marker series runs without the crashes (a check of the document on a machine that must not crash children)
+    pub nocrash: bool,
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -98,6 +100,12 @@ pub struct Spec {
     pub delay_ms: u64,
     pub flaky: Option<(u64, u64, u64)>,
     pub noerr: bool,
+    /// S4c: `--allow-dumps` as `N@FILE` (the child puts it into its own environment)
+    pub allow: Option<String>,
+    /// S4c, Windows: the child calls `SetErrorMode(0)` first (the default error mode)
+    pub defmode: bool,
+    /// S4c: a token on the child's command line that the child never reads
+    pub argmark: Option<String>,
 }
 
 impl Spec {
@@ -115,6 +123,9 @@ impl Spec {
                 "fault" => sp.fault = Some(v.to_string()),
                 "delay" => sp.delay_ms = v.parse().unwrap_or(0),
                 "noerr" => sp.noerr = v == "1",
+                "defmode" => sp.defmode = v == "1",
+                "argmark" => sp.argmark = Some(v.to_string()),
+                "allow" => sp.allow = Some(v.to_string()),
                 "flaky" => {
                     let p: Vec<u64> = v.split(':').filter_map(|x| x.parse().ok()).collect();
                     if p.len() == 3 {
@@ -142,6 +153,15 @@ impl Spec {
         }
         if self.noerr {
             v.push("noerr=1".into());
+        }
+        if self.defmode {
+            v.push("defmode=1".into());
+        }
+        if let Some(a) = &self.argmark {
+            v.push(format!("argmark={a}"));
+        }
+        if let Some(a) = &self.allow {
+            v.push(format!("allow={a}"));
         }
         v.join(",")
     }
@@ -236,8 +256,12 @@ fn stall_forever() -> ! {
 
 fn act_now(a: Act) {
     match a {
-        Act::Abort => std::process::abort(),
+        Act::Abort => {
+            crate::crashgate::child_check("abort");
+            std::process::abort()
+        }
         Act::Segv => {
+            crate::crashgate::child_check("segv");
             // a real invalid access (an access violation on Windows, SIGSEGV elsewhere)
             unsafe { std::ptr::write_volatile(std::ptr::null_mut::<u8>(), 1) };
             stall_forever()
@@ -428,6 +452,13 @@ pub fn child_entry(args: &[String], spec: &str) -> ! {
     let sp = Spec::parse(spec);
     let fault = sp.fault.as_deref().and_then(Fault::parse);
     let mut hello = String::new();
+    if let Some(a) = &sp.allow {
+        crate::crashgate::adopt(a);
+    }
+    // S4c: the default error mode (Windows) instead of the opt-out
+    if sp.defmode {
+        hello.push_str(&format!("CORE\t{}\n", clean(&plat::defmode())));
+    }
     // crash-report opt-out first, before PDFium is loaded and before any document
     if sp.noerr {
         hello.push_str(&format!("CORE\t{}\n", clean(&plat::noerr())));
@@ -885,6 +916,10 @@ impl<'h> Sup<'h> {
         if let Some((a, b, _)) = spec.flaky {
             spec.flaky = Some((a, b, u64::from(generation)));
         }
+        if let Some(f) = &spec.fault {
+            crate::crashgate::parent_check("an S4b supervisor", f, spec.noerr);
+        }
+        spec.allow = crate::crashgate::allowance();
         let sp = self
             .host
             .spawn(&self.cfg.run, &spec.to_arg(), &self.doc)
@@ -1746,6 +1781,7 @@ pub fn run(h: &dyn Host, args: &[String]) {
         cycles: opt(args, "--cycles")
             .and_then(|s| s.parse().ok())
             .unwrap_or(if quick { 50 } else { 100 }),
+        nocrash: flag(args, "--marker-nocrash"),
     };
     println!(
         "== RFC 051 spike S4b Part B ({}): the supervisor on this system ==",
@@ -1794,8 +1830,8 @@ pub fn run(h: &dyn Host, args: &[String]) {
                 continue;
             }
         }
-        for name in ["faults", "crash", "restarts", "stop", "selftest"] {
-            if !want(name) {
+        for name in ["faults", "crash", "restarts", "stop", "selftest", "marker"] {
+            if !want(name) || (name == "marker" && only.is_empty()) {
                 continue;
             }
             let (r, oo) = (run.clone(), o.clone());
@@ -1804,6 +1840,7 @@ pub fn run(h: &dyn Host, args: &[String]) {
                 "crash" => section(name, std::panic::AssertUnwindSafe(|| crash(h, &r, &oo))),
                 "restarts" => section(name, std::panic::AssertUnwindSafe(|| restarts(h, &r, &oo))),
                 "stop" => section(name, std::panic::AssertUnwindSafe(|| stop(h, &r, &oo))),
+                "marker" => section(name, std::panic::AssertUnwindSafe(|| marker(h, &r, &oo))),
                 _ => section(name, std::panic::AssertUnwindSafe(|| selftest(h, &r, &oo))),
             }
         }
@@ -1823,5 +1860,198 @@ pub fn run(h: &dyn Host, args: &[String]) {
     }
     if want("fuzz") {
         section("fuzz", fuzz);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// S4c: the marker series, and the entry of `--s4c` on Windows and macOS
+// ------------------------------------------------------------------------------------------------
+
+/// Item 1: a document whose page text and form field hold a 64-character marker that is nowhere else; the child reads
+/// the text of the page, then crashes on the render (abort, access violation); the files the system wrote for the
+/// crashes are read on CI runners and searched for the marker, a command-line token and an environment variable.
+fn marker(h: &dyn Host, run: &str, o: &Opts) {
+    use crate::s4c;
+    println!("\n== S4c 1: marker string in the crash artefacts (run {run}) ==");
+    let on_ci = std::env::var("GITHUB_ACTIONS").ok().as_deref() == Some("true");
+    let t = s4c::tokens();
+    let Some(dir) = h.doc("text-100").parent().map(Path::to_path_buf) else {
+        println!("no documents folder");
+        return;
+    };
+    let path = dir.join("marker-s4c.pdf");
+    if std::fs::write(&path, crate::pdfium_docs::marker(&t.marker)).is_err() {
+        println!("the marker document could not be written");
+        return;
+    }
+    // SAFETY: no other thread of this probe reads or writes the environment while the series runs
+    unsafe { std::env::set_var(&t.env_name, &t.env_value) };
+    println!(
+        "the marker document `marker-s4c.pdf` (in the scratch world) holds one 64-character marker in the page text and in a text form field's value; the marker, a token on the child's command line (`argmark=...` in its options) and an environment variable (set in the probe before the child starts) are made at run time from the clock and the process id and are printed nowhere (only whether they occur). Is the environment variable inherited by the child on this system? Not known to the probe: a hit on its name or value in a report would show it; no hit does not."
+    );
+    println!(
+        "reading files: {}",
+        if on_ci {
+            "this is a CI runner (GITHUB_ACTIONS=true): the bytes of the files that appeared during each series are read, and only whether the tokens occur and the key names of the structure are printed"
+        } else {
+            "this is not a CI runner: no crash-report file is read"
+        }
+    );
+    // (label, opt-out on, default error mode)
+    let arms: Vec<(&str, bool, bool)> = if cfg!(windows) {
+        vec![
+            ("opt-out ON (SetErrorMode 0x3 + WerSetFlags)", true, false),
+            (
+                "default error mode (the child calls SetErrorMode(0))",
+                false,
+                true,
+            ),
+        ]
+    } else {
+        vec![
+            ("setrlimit(RLIMIT_CORE, 0) ON", true, false),
+            ("as inherited (the child changes nothing)", false, false),
+        ]
+    };
+    let n = if cfg!(windows) {
+        o.n.max(10)
+    } else {
+        o.n.max(5)
+    };
+    let settle = if o.nocrash { 0 } else { 8000 };
+    println!(
+        "per arm and kind: {n} crashes; after each series the probe waits {settle} ms (a test parameter) for the system's reporters before it lists the folders again"
+    );
+    let doc = path;
+    for (label, noerr, defmode) in arms {
+        for act in ["abort", "segv"] {
+            let before = plat::report_dirs();
+            let mut det = Vec::new();
+            let mut del = Vec::new();
+            let mut saw_text = 0usize;
+            let mut how: BTreeMap<String, usize> = BTreeMap::new();
+            for _ in 0..n {
+                let mut cfg = SupCfg::new(run);
+                cfg.watchdog = Duration::from_millis(5000);
+                cfg.spec.fault = if o.nocrash {
+                    None
+                } else {
+                    Some(format!("render:{act}"))
+                };
+                cfg.spec.noerr = noerr;
+                cfg.spec.defmode = defmode;
+                cfg.spec.argmark = Some(t.arg.clone());
+                let mut s = Sup::new(h, &doc, cfg);
+                let op = s.call(&open_req());
+                let tx = s.call(&Req::Text { page: 0 });
+                if let Ok(f) = &tx.result
+                    && f.kind == A_OK
+                {
+                    saw_text += 1;
+                }
+                if how.is_empty() && saw_text == 1 {
+                    // the text answer is a digest (the probe cannot see the text); a search for the marker's prefix shows
+                    // that the text is there: its answer is longer than the answer for a prefix that is not in the document
+                    let hit = s.call(&Req::Search {
+                        query: "PTVS4C-".into(),
+                    });
+                    let miss = s.call(&Req::Search {
+                        query: "QZXWV4C-".into(),
+                    });
+                    println!(
+                        "    first child: open: {}; text of page 1: {} ({} bytes: a digest); search for the marker's prefix `PTVS4C-`: {} bytes; search for a prefix that is not in the document: {} bytes",
+                        op.text(),
+                        tx.text(),
+                        tx.result.as_ref().map_or(0, |f| f.payload.len()),
+                        hit.result.as_ref().map_or(0, |f| f.payload.len()),
+                        miss.result.as_ref().map_or(0, |f| f.payload.len())
+                    );
+                }
+                let out = s.call(&PNG1);
+                let key: String = out
+                    .tl
+                    .how
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .chars()
+                    .take(40)
+                    .collect();
+                *how.entry(key).or_default() += 1;
+                if let (Some(d), Some(v)) = (out.tl.detected, out.tl.delivered) {
+                    det.push(ms_of(d - out.tl.t0));
+                    del.push(ms_of(v - out.tl.t0));
+                }
+            }
+            println!(
+                "\n  arm `{label}`, {act}: the text of page 1 was answered by {saw_text} of {n} children before the crash; crash detected after (ms) {} ; tile delivered after the retry (ms) {} ; found by: {}",
+                stats(&det),
+                stats(&del),
+                how.iter()
+                    .map(|(k, c)| format!("{k} x{c}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            std::thread::sleep(Duration::from_millis(settle));
+            let after = plat::report_dirs();
+            for (dir, b) in &before {
+                let a = after
+                    .iter()
+                    .find(|(d, _)| d == dir)
+                    .map(|(_, v)| v.as_slice())
+                    .unwrap_or(&[]);
+                if on_ci && !o.nocrash {
+                    s4c::analyze(dir, b, a, &t);
+                } else {
+                    println!(
+                        "  {}: before {} entries, after {}",
+                        dir.display(),
+                        b.len(),
+                        a.len()
+                    );
+                }
+            }
+        }
+    }
+    unsafe { std::env::remove_var(&t.env_name) };
+}
+
+#[allow(dead_code)] // Windows and macOS only
+/// `--s4c` on Windows and macOS: the marker series for every run, then parent death, then (macOS) the watcher race.
+pub fn run_c(h: &dyn Host, args: &[String]) {
+    let o = Opts {
+        n: opt(args, "--n").and_then(|s| s.parse().ok()).unwrap_or(5),
+        quick: flag(args, "--quick"),
+        cycles: 0,
+        nocrash: flag(args, "--marker-nocrash"),
+    };
+    println!(
+        "== RFC 051 spike S4c ({}): crash artefacts with a marker, parent death ==",
+        h.title()
+    );
+    println!("expectations (written before the first run):");
+    for e in crate::s4c::EXPECTATIONS_S4C {
+        println!("  {e}");
+    }
+    let only: Vec<String> = opt(args, "--only")
+        .map(|s| s.split(',').map(str::to_string).collect())
+        .unwrap_or_default();
+    let want = |n: &str| only.is_empty() || only.iter().any(|x| x == n);
+    for (label, run) in h.runs() {
+        println!("\n######## run {run}: {label} ########");
+        if want("marker") {
+            let (r, oo) = (run.clone(), o.clone());
+            section(
+                "marker",
+                std::panic::AssertUnwindSafe(|| marker(h, &r, &oo)),
+            );
+        }
+    }
+    if want("pdeath") {
+        section("pdeath", crate::s4c::matrix);
+    }
+    #[cfg(target_os = "macos")]
+    if want("race") {
+        section("race", || crate::s4c::mac_race(20));
     }
 }

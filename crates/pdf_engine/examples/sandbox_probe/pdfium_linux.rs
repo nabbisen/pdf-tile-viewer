@@ -1489,6 +1489,8 @@ pub fn main(args: &[String]) -> ! {
         Some("pdfium-child") => child_main(args),
         Some("pdfium-inproc") => inproc_main(args),
         Some("s4a-child") => s4a::child(args),
+        Some("s4c-pd-parent") => crate::s4c::role_parent(args),
+        Some("s4c-pd-child") => crate::s4c::role_child(args),
         Some("s4b-child") => crate::s4b::child_entry(args, &opt(args, "--s4b").unwrap_or_default()),
         Some("s4a-sleeper") => s4a::sleeper(),
         Some("s4a-pdeath-parent") => {
@@ -1544,7 +1546,11 @@ pub fn main(args: &[String]) -> ! {
         .any(|f| flag(args, f));
     let s4a = flag(args, "--s4a")
         || args.iter().any(|a| {
-            a.starts_with("--s4a-") || a.starts_with("--s4a2") || a == "--s4b-a" || a == "--s4b"
+            a.starts_with("--s4a-")
+                || a.starts_with("--s4a2")
+                || a == "--s4b-a"
+                || a == "--s4b"
+                || a == "--s4c"
         });
     let all = !flag(args, "--q1") && !flag(args, "--q1b") && !flag(args, "--q2") && !s3b && !s4a;
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

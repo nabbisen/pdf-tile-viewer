@@ -1218,6 +1218,16 @@ pub(crate) fn start_watcher_on_parent() -> Result<(), String> {
     watcher(unsafe { getppid() })
 }
 
+/// S4c: the watcher on a parent pid that the parent gave on the command line, then a re-check: if the process that
+/// started this one is no longer that parent (it died, and `getppid()` is now another process), leave at once
+pub(crate) fn start_watcher_checked(parent: i32) -> Result<(), String> {
+    let r = watcher(parent);
+    if unsafe { getppid() } != parent {
+        unsafe { _exit(0) };
+    }
+    r
+}
+
 fn watcher(parent: c_int) -> Result<(), String> {
     let kq = unsafe { kqueue() };
     if kq < 0 {

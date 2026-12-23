@@ -469,6 +469,8 @@ pub fn main(args: &[String]) -> ! {
         Some("pdfium-child") => child_main(args),
         Some("pdfium-inproc") => inproc_main(args),
         Some("s4b-sleeper") => crate::s4b::plat::sleeper(args),
+        Some("s4c-pd-parent") => crate::s4c::role_parent(args),
+        Some("s4c-pd-child") => crate::s4c::role_child(args),
         Some("s4b-pdparent") => crate::s4b::plat::pdparent(args),
         _ => {}
     }
@@ -501,8 +503,8 @@ pub fn main(args: &[String]) -> ! {
             std::process::exit(2);
         }
     };
-    if flag(args, "--s4b") {
-        // S4b: the supervisor prototype; it uses this world (documents, the registered profile) and cleans up the same way
+    if flag(args, "--s4b") || flag(args, "--s4c") {
+        // S4b/S4c: the supervisor prototype; it uses this world (documents, the registered profile) and cleans up the same way
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             crate::s4b::plat::run_cross(&w, args);
         }));

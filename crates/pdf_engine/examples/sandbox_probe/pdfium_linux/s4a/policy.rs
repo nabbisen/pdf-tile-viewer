@@ -94,6 +94,8 @@ fn app_terms(t: &Tally, refused: bool, label: &str) -> String {
 }
 
 struct RunRes {
+    /// S4c: the deadline of the first attempt of every request
+    deadlines_all: Vec<u64>,
     /// S4b: watchdog kills (timeouts), and the deadline of the first attempt of the first ten requests (ms)
     timeouts: u32,
     deadlines: Vec<u64>,
@@ -134,8 +136,10 @@ fn run_seq(w: &World, doc: &str, cfg: SupCfg, reqs: &[Req]) -> RunRes {
     let t0 = mono_ns();
     let mut first_refusal = None;
     let mut deadlines = Vec::new();
+    let mut deadlines_all = Vec::new();
     for r in reqs {
         let o = s.call(r);
+        deadlines_all.push(o.tl.deadline_ms);
         if deadlines.len() < 10 {
             deadlines.push(o.tl.deadline_ms);
         }
@@ -150,6 +154,7 @@ fn run_seq(w: &World, doc: &str, cfg: SupCfg, reqs: &[Req]) -> RunRes {
     let (max_per_s, min_gap_ms) = starts_stats(&s.start_log);
     RunRes {
         timeouts: s.timeouts,
+        deadlines_all,
         deadlines,
         seq,
         t,
@@ -180,6 +185,9 @@ struct Pol {
     factor: u32,
     /// S4b: when policy D forgets a remembered failure
     expiry: Expiry,
+    /// S4c: D2a / D2b parameters (see `DCfg`)
+    raise: Option<(f64, u64)>,
+    per_px: Option<f64>,
 }
 
 fn policies() -> Vec<Pol> {
@@ -190,6 +198,8 @@ fn policies() -> Vec<Pol> {
         consec,
         factor,
         expiry: Expiry::Never,
+        raise: None,
+        per_px: None,
     };
     vec![
         p("A, cap 3", Policy::A, 3, 0, 1),
@@ -215,6 +225,8 @@ fn cfg_for(p: &Pol) -> SupCfg {
         core_guard: true,
         d: DCfg {
             expiry: p.expiry,
+            raise: p.raise,
+            per_px: p.per_px,
             ..DCfg::default()
         },
         ..SupCfg::default()
@@ -669,6 +681,14 @@ pub(super) fn extended(w: &World) -> World {
     if fs::copy(&fx, &dst).is_ok() {
         docs.push(("jpeg-rgb".into(), dst));
     }
+    // S4c: pages of two sizes: 30 small (306 x 396 pt), then 6 large (1224 x 1584 pt), made by the generator of the
+    // other synthetic documents (`pdfium_docs`)
+    let mut sizes = vec![(306u32, 396u32); 30];
+    sizes.extend(vec![(1224u32, 1584u32); 6]);
+    let mdst = dd.join("mixed-s4c.pdf");
+    if fs::write(&mdst, crate::pdfium_docs::sized(&sizes)).is_ok() {
+        docs.push(("mixed-s4c".into(), mdst));
+    }
     World {
         base: w.base.clone(),
         outside: w.outside.clone(),
@@ -689,6 +709,16 @@ pub fn run(w: &World, args: &[String]) {
         .and_then(|s| s.parse().ok())
         .unwrap_or(if quick { 2 } else { 3 });
     let w = &extended(w);
+    if flag(args, "--s4c") {
+        let only: Vec<String> = opt(args, "--only")
+            .map(|s| s.split(',').map(str::to_string).collect())
+            .unwrap_or_default();
+        d2::run(w, reps, &only);
+        if only.is_empty() || only.iter().any(|x| x == "pdeath") {
+            crate::s4c::matrix();
+        }
+        return;
+    }
     if flag(args, "--s4b-a") || flag(args, "--s4b") {
         d::run(w, reps);
         return;
@@ -732,6 +762,7 @@ pub fn run(w: &World, args: &[String]) {
 }
 
 mod d;
+mod d2;
 
 #[cfg(test)]
 mod tests {

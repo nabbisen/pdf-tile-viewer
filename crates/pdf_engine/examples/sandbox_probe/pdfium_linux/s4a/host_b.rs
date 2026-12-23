@@ -98,6 +98,10 @@ pub fn noerr() -> String {
     core_guard()
 }
 
+pub fn defmode() -> String {
+    "default: the child changes nothing".into()
+}
+
 pub fn noerr_text() -> String {
     "core guard of S4a2 (RLIMIT_CORE 0 and PR_SET_DUMPABLE 0)".into()
 }

@@ -20,6 +20,8 @@
 
 #[allow(dead_code)] // each system uses the part of the shared code it needs
 mod common;
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+mod crashgate;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -37,6 +39,8 @@ mod pdfium_shared;
 mod restrict_linux;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 mod s4b;
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+mod s4c;
 #[cfg(windows)]
 mod windows;
 
@@ -49,15 +53,18 @@ fn main() {
 
 #[cfg(target_os = "linux")]
 fn main() {
+    crashgate::init(&std::env::args().collect::<Vec<_>>());
     linux::main();
 }
 
 #[cfg(target_os = "macos")]
 fn main() {
+    crashgate::init(&std::env::args().collect::<Vec<_>>());
     macos::main();
 }
 
 #[cfg(windows)]
 fn main() {
+    crashgate::init(&std::env::args().collect::<Vec<_>>());
     windows::main();
 }
