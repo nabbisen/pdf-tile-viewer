@@ -281,11 +281,19 @@ impl Peer for ChildProc {
     }
 }
 
+/// How long each child took to end after the quit request: (ms until it was gone, terminated by the parent).
+static ENDS: std::sync::Mutex<Vec<(f64, bool)>> = std::sync::Mutex::new(Vec::new());
+
 impl Drop for ChildProc {
     fn drop(&mut self) {
+        let t = Instant::now();
         let _ = write_frame2(&mut self.to_child, &[Q_QUIT], &[]);
-        if !self.handle.wait_exit(500) {
+        let gone = self.handle.wait_exit(500);
+        if !gone {
             self.handle.kill();
+        }
+        if let Ok(mut v) = ENDS.lock() {
+            v.push((t.elapsed().as_secs_f64() * 1e3, !gone));
         }
     }
 }
@@ -899,6 +907,9 @@ fn sec_cost(w: &World, specs: &[RunSpec]) {
         let mut cols: Vec<Vec<f64>> = vec![Vec::new(); 5];
         let mut extra: Vec<(String, Vec<f64>)> = Vec::new();
         let mut cold = None;
+        if let Ok(mut v) = ENDS.lock() {
+            v.clear();
+        }
         for i in 0..=REPEATS {
             match w.start(spec, &doc) {
                 Ok((_cp, s)) => {
@@ -928,6 +939,19 @@ fn sec_cost(w: &World, specs: &[RunSpec]) {
                     break;
                 }
             }
+        }
+        if let Ok(mut v) = ENDS.lock() {
+            let killed = v.iter().filter(|x| x.1).count();
+            let mut ms_: Vec<f64> = v.iter().map(|x| x.0).collect();
+            if !ms_.is_empty() {
+                let n = ms_.len();
+                let (m, lo, hi) = pct(&mut ms_);
+                println!(
+                    "end of life {} / quit request until the child is gone, n={n}, median_ms {m:.3}, min_ms {lo:.3}, max_ms {hi:.3}; terminated by the parent after 500 ms: {killed} of {n}",
+                    spec.name
+                );
+            }
+            v.clear();
         }
         if let Some((c, ex)) = cold {
             println!(
