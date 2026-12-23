@@ -1103,6 +1103,13 @@ impl<'w> Sup<'w> {
         if let Some(f) = &fault {
             crate::crashgate::parent_check("an S4a supervisor", f, self.cfg.core_guard);
         }
+        if self.cfg.flaky.is_some() {
+            crate::crashgate::parent_check(
+                "an S4a supervisor (intermittent crash)",
+                "flaky:abort",
+                self.cfg.core_guard,
+            );
+        }
         let mut extra: Vec<String> = vec![
             "--lib".into(),
             self.w.lib.display().to_string(),

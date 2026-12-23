@@ -218,7 +218,7 @@ jobs:
           : > "$out"
           {
             echo "machine: kernel $(uname -r), nproc $(nproc), load average $(cut -d' ' -f1-3 /proc/loadavg), core_pattern $(cat /proc/sys/kernel/core_pattern)"
-            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a" --s4a --quick --allow-dumps 1000
+            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a" --s4a --quick --allow-dumps 5000
           } 2>&1 | tee -a "$out" || status=$?
           {
             echo '```text'
@@ -243,7 +243,7 @@ jobs:
           : > "$out"
           {
             echo "machine: kernel $(uname -r), nproc $(nproc), load average $(cut -d' ' -f1-3 /proc/loadavg), core_pattern $(cat /proc/sys/kernel/core_pattern)"
-            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a2" --s4a2 --quick --allow-dumps 1000
+            "$probe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4a2" --s4a2 --quick --allow-dumps 5000
           } 2>&1 | tee -a "$out" || status=$?
           {
             echo '```text'
@@ -398,7 +398,7 @@ jobs:
           out="$RUNNER_TEMP/ptv-s4b-out.txt"
           cargo build --locked --release -p pdf_engine --example sandbox_probe
           if [ "$RUNNER_OS" = Windows ]; then exe=target/release/examples/sandbox_probe.exe; else exe=target/release/examples/sandbox_probe; fi
-          "$exe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4b" --s4b --allow-dumps 1000 > "$out" 2>&1 || status=$?
+          "$exe" --pdfium-probe --world "$RUNNER_TEMP/ptv-s4b" --s4b --allow-dumps 5000 > "$out" 2>&1 || status=$?
           echo "probe exit status: $status" >> "$out"
           cat "$out"
           {

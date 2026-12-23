@@ -4,9 +4,10 @@
 //! * "The switch is on" means: on Linux the child's core limit is 0 or the child is not dumpable (what S4a2's
 //!   `core_guard` sets). On Windows and macOS no setting of the child stops the system's crash reports (S4b measured
 //!   it), so every crash there needs `--allow-dumps N`.
-//! * `--allow-dumps N` (N a count): at most N children are allowed to crash on purpose in the whole run; the count is
-//!   kept in a file inside the scratch world (one byte per crash), so that the children of all supervisors share it.
-//!   The N is printed at the start. A child over the count does not crash: it prints a line and exits with code 86.
+//! * `--allow-dumps N` (N a count): at most N children are allowed to be started with a fault that crashes them on
+//!   purpose in the whole run (counted by the parent when it starts the child: an upper bound of the crashes; a child of
+//!   a restricted run cannot write a counter of its own, which iteration 1 of S4c found out). The N is printed at the
+//!   start. The N+1st such child is not started: the probe prints a line and stops with code 86.
 //! * The parent checks first (`parent_check`): a section that would start a crashing child without the switch stops
 //!   the whole probe with a line that names the argument, before the child exists. The child checks again
 //!   (`child_check`) because the fault can come from any part of the code (the flaky fault, a fault given by hand).
@@ -15,10 +16,9 @@
 //! S3b rows) are not on purpose and are not gated; I did not audit S1 and S3 rows for them.
 
 use std::io::Write;
-use std::path::PathBuf;
 
 const ENV_N: &str = "PTV_PROBE_ALLOW_DUMPS";
-const ENV_FILE: &str = "PTV_PROBE_ALLOW_DUMPS_FILE";
+static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Called first thing by the parent: reads `--allow-dumps N` and `--world BASE` from the arguments and puts the
 /// allowance into the environment, which the children inherit.
@@ -32,19 +32,11 @@ pub fn init(args: &[String]) {
         .position(|a| a == "--allow-dumps")
         .and_then(|i| args.get(i + 1))
         .and_then(|s| s.parse::<u64>().ok());
-    let world = args
-        .iter()
-        .position(|a| a == "--world")
-        .and_then(|i| args.get(i + 1));
     // SAFETY: called at the start of main, before any other thread exists
     unsafe {
         std::env::remove_var(ENV_N);
-        std::env::remove_var(ENV_FILE);
         if let Some(n) = n {
             std::env::set_var(ENV_N, n.to_string());
-            if let Some(w) = world {
-                std::env::set_var(ENV_FILE, PathBuf::from(w).join("crash-count"));
-            }
         }
     }
     if let Some(n) = n {
@@ -54,31 +46,21 @@ pub fn init(args: &[String]) {
     }
 }
 
-fn allowed() -> Option<(u64, Option<PathBuf>)> {
-    let n = std::env::var(ENV_N).ok()?.parse::<u64>().ok()?;
-    Some((n, std::env::var_os(ENV_FILE).map(PathBuf::from)))
+fn allowed() -> Option<u64> {
+    std::env::var(ENV_N).ok()?.parse::<u64>().ok()
 }
 
 /// Parent side: the allowance as the text `N@FILE` that a child gets in its options (the child's environment may not
 /// be the parent's: S3c builds some children's environments itself).
 pub fn allowance() -> Option<String> {
-    let (n, f) = allowed()?;
-    Some(format!(
-        "{n}@{}",
-        f.map(|p| p.display().to_string()).unwrap_or_default()
-    ))
+    allowed().map(|n| format!("{n}@"))
 }
 
 /// Child side: put the allowance given in the options into this process's environment.
 pub fn adopt(allow: &str) {
-    if let Some((n, f)) = allow.split_once('@') {
+    if let Some((n, _)) = allow.split_once('@') {
         // SAFETY: called at the start of the child, before it starts other threads
-        unsafe {
-            std::env::set_var(ENV_N, n);
-            if !f.is_empty() {
-                std::env::set_var(ENV_FILE, f);
-            }
-        }
+        unsafe { std::env::set_var(ENV_N, n) };
     }
 }
 
@@ -107,44 +89,40 @@ pub fn crashes(fault: &str) -> bool {
 }
 
 /// Parent side: stop the whole probe if a child that crashes on purpose would be started without the switch and
-/// without `--allow-dumps`. `switch_on` is what the parent knows about the child's switch (Linux: `core_guard`).
+/// without `--allow-dumps`, or as the N+1st of `--allow-dumps N`. `switch_on` is what the parent knows about the
+/// child's switch (Linux: `core_guard`).
 pub fn parent_check(section: &str, fault: &str, switch_on: bool) {
-    if !crashes(fault) || (switch_on && cfg!(target_os = "linux")) || allowed().is_some() {
+    if !crashes(fault) || (switch_on && cfg!(target_os = "linux")) {
         return;
     }
-    println!(
-        "\nREFUSED by the crash gate: {section} would start a child that crashes on purpose (fault `{fault}`) without the dump switch, and this run has no `--allow-dumps N`. Nothing was started; the probe stops here."
-    );
-    let _ = std::io::stdout().flush();
-    std::process::exit(86);
+    let refuse = |why: String| -> ! {
+        println!(
+            "\nREFUSED by the crash gate: {section} would start a child that crashes on purpose (fault `{fault}`): {why}. Nothing was started; the probe stops here."
+        );
+        let _ = std::io::stdout().flush();
+        std::process::exit(86);
+    };
+    match allowed() {
+        None => refuse(
+            "no dump switch is on in that child and this run has no `--allow-dumps N`".into(),
+        ),
+        Some(n) => {
+            let k = STARTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            if k > n {
+                refuse(format!(
+                    "that is child number {k} of this kind; --allow-dumps allows {n}"
+                ));
+            }
+        }
+    }
 }
 
-/// Child side, just before the child crashes itself on purpose.
+/// Child side, just before the child crashes itself on purpose (the parent has counted it already).
 pub fn child_check(what: &str) {
-    if !dumps_possible_here() {
-        return;
-    }
-    let Some((n, file)) = allowed() else {
+    if dumps_possible_here() && allowed().is_none() {
         eprintln!(
             "PTV-CRASH-GATE refused {what}: dumps are possible and there is no --allow-dumps"
         );
-        std::process::exit(86);
-    };
-    let Some(file) = file else {
-        // no counter file known: the allowance is not counted
-        return;
-    };
-    let count = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&file)
-        .and_then(|mut f| {
-            f.write_all(b"x")?;
-            f.metadata().map(|m| m.len())
-        })
-        .unwrap_or(u64::MAX);
-    if count > n {
-        eprintln!("PTV-CRASH-GATE refused {what}: more than the {n} crashes of --allow-dumps");
         std::process::exit(86);
     }
 }

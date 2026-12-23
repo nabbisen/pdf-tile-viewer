@@ -919,6 +919,13 @@ impl<'h> Sup<'h> {
         if let Some(f) = &spec.fault {
             crate::crashgate::parent_check("an S4b supervisor", f, spec.noerr);
         }
+        if spec.flaky.is_some() {
+            crate::crashgate::parent_check(
+                "an S4b supervisor (intermittent crash)",
+                "flaky:abort",
+                spec.noerr,
+            );
+        }
         spec.allow = crate::crashgate::allowance();
         let sp = self
             .host
@@ -1952,6 +1959,12 @@ fn marker(h: &dyn Host, run: &str, o: &Opts) {
                 if how.is_empty() && saw_text == 1 {
                     // the text answer is a digest (the probe cannot see the text); a search for the marker's prefix shows
                     // that the text is there: its answer is longer than the answer for a prefix that is not in the document
+                    for l in s.last_hello.lines().filter(|l| l.starts_with("CORE")) {
+                        println!(
+                            "    what the child's own call returned: {}",
+                            trunc_utf8(l, 300)
+                        );
+                    }
                     let hit = s.call(&Req::Search {
                         query: "PTVS4C-".into(),
                     });
