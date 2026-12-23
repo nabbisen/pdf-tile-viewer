@@ -1329,6 +1329,7 @@ fn faults(h: &dyn Host, run: &str, o: &Opts) {
     ] {
         let (mut det, mut gone, mut ready, mut del) = (vec![], vec![], vec![], vec![]);
         let (mut how, mut eq) = (String::new(), 0);
+        let mut found: BTreeMap<String, usize> = BTreeMap::new();
         for _ in 0..o.n {
             let mut cfg = SupCfg::new(run);
             cfg.watchdog = Duration::from_millis(200);
@@ -1352,18 +1353,33 @@ fn faults(h: &dyn Host, run: &str, o: &Opts) {
             if how.is_empty() {
                 how = out.tl.how.clone();
             }
+            let k: String = out
+                .tl
+                .how
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(40)
+                .collect();
+            *found.entry(k).or_default() += 1;
             if digest(&out) == control {
                 eq += 1;
             }
         }
         println!(
-            "  {spec:<16} detected {} | gone {} | ready {} | delivered {} | digest equal to the undisturbed tile: {eq} of {} | first run: {}",
+            "  {spec:<16} detected {} | gone {} | ready {} | delivered {} | digest equal to the undisturbed tile: {eq} of {} | first run: {} | found by, all runs: {}",
             stats(&det),
             stats(&gone),
             stats(&ready),
             stats(&del),
             o.n,
-            how
+            how,
+            found
+                .iter()
+                .map(|(k, c)| format!("{k} x{c}"))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
 }
@@ -1375,6 +1391,19 @@ fn crash(h: &dyn Host, run: &str, o: &Opts) {
         o.n.max(10)
     );
     println!("opt-out of the child: {}", plat::noerr_text());
+    {
+        // what the opt-out calls returned in the child (the hello of a child that has the switch on)
+        let mut cfg = SupCfg::new(run);
+        cfg.spec.noerr = true;
+        let mut s = Sup::new(h, &h.doc("text-100"), cfg);
+        let _ = s.call(&open_req());
+        for l in s.last_hello.lines().filter(|l| l.starts_with("CORE")) {
+            println!(
+                "what the opt-out calls returned in the child: {}",
+                trunc_utf8(l, 400)
+            );
+        }
+    }
     let before = plat::report_dirs();
     let n = o.n.max(10);
     let doc = h.doc("text-100");
@@ -1559,7 +1588,8 @@ fn stop(h: &dyn Host, run: &str, o: &Opts) {
         ),
     ] {
         for grace in [50u64, 200, 1000] {
-            let (mut cancelled, mut ready, mut how) = (vec![], vec![], String::new());
+            let (mut cancelled, mut ready) = (vec![], vec![]);
+            let mut hows: BTreeMap<String, usize> = BTreeMap::new();
             for _ in 0..o.n {
                 let mut cfg = SupCfg::new(run);
                 cfg.watchdog = Duration::from_millis(5000);
@@ -1574,10 +1604,13 @@ fn stop(h: &dyn Host, run: &str, o: &Opts) {
                 if r.t_ready > r.t_stop && r.t_stop > 0 {
                     ready.push(ms_of(r.t_ready - r.t_stop));
                 }
-                if how.is_empty() {
-                    how = r.how.clone();
-                }
+                *hows.entry(r.how.clone()).or_default() += 1;
             }
+            let how = hows
+                .iter()
+                .map(|(k, c)| format!("{k} x{c}"))
+                .collect::<Vec<_>>()
+                .join(", ");
             println!(
                 "  {label}; grace {grace} ms: Stop to answer/kill (ms) {} ; Stop to ready (ms) {} ; {how}",
                 stats(&cancelled),
