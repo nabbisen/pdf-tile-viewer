@@ -34,32 +34,6 @@ pub fn refuse_unless_ci() {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::os_rows_allowed;
-
-    #[test]
-    fn only_exactly_true_allows_the_os_rows() {
-        assert!(os_rows_allowed(Some("true")));
-    }
-
-    #[test]
-    fn anything_else_refuses() {
-        for v in [
-            None,
-            Some(""),
-            Some("false"),
-            Some("TRUE"),
-            Some("True"),
-            Some("1"),
-            Some("true "),
-            Some(" true"),
-        ] {
-            assert!(!os_rows_allowed(v), "{v:?} must refuse");
-        }
-    }
-}
-
 // ----------------------------------------------------------------------------------------------------
 // Results
 // ----------------------------------------------------------------------------------------------------
@@ -537,6 +511,32 @@ fn print_matrix<C>(
                     .unwrap_or_default();
                 println!("{:<5} {r} exp {exp} | {wire} | {detail}{seen}", def.id);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::os_rows_allowed;
+
+    #[test]
+    fn only_exactly_true_allows_the_os_rows() {
+        assert!(os_rows_allowed(Some("true")));
+    }
+
+    #[test]
+    fn anything_else_refuses() {
+        for v in [
+            None,
+            Some(""),
+            Some("false"),
+            Some("TRUE"),
+            Some("True"),
+            Some("1"),
+            Some("true "),
+            Some(" true"),
+        ] {
+            assert!(!os_rows_allowed(v), "{v:?} must refuse");
         }
     }
 }

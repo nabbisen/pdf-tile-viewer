@@ -41,6 +41,9 @@ use std::time::{Duration, Instant};
 
 mod s3b;
 pub(crate) mod s4a;
+mod s5;
+mod s5_child;
+mod s5_names;
 
 const SOCK_FD: RawFd = 3;
 const DOC_FD: RawFd = 4;
@@ -1489,6 +1492,7 @@ pub fn main(args: &[String]) -> ! {
         Some("pdfium-child") => child_main(args),
         Some("pdfium-inproc") => inproc_main(args),
         Some("s4a-child") => s4a::child(args),
+        Some("s5-child") => s5_child::child(args),
         Some("s4c-pd-parent") => crate::s4c::role_parent(args),
         Some("s4c-pd-child") => crate::s4c::role_child(args),
         Some("s4b-child") => crate::s4b::child_entry(args, &opt(args, "--s4b").unwrap_or_default()),
@@ -1516,6 +1520,10 @@ pub fn main(args: &[String]) -> ! {
             base.display()
         );
         std::process::exit(2);
+    }
+    // S5 has its own, smaller world: no listener, no socket (constraint 4), and it prints no path
+    if flag(args, "--s5") {
+        s5::run(&base, &lib, args);
     }
     let w = match make_world(&base, &lib) {
         Ok(w) => w,

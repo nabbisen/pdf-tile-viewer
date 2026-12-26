@@ -519,6 +519,16 @@ pub fn syscall_nr(name: &str) -> Option<u32> {
 /// A filter that allows exactly the listed calls and answers EPERM to everything else (also to a foreign
 /// architecture and the x32 range). EPERM, not a kill, so that a missing call shows up as an error.
 pub fn seccomp_allow_filter(nrs: &[u32]) -> Result<Vec<libc::sock_filter>, String> {
+    seccomp_allow_filter_with(nrs, 0x0005_0000 | libc::EPERM as u32)
+}
+
+/// [`seccomp_allow_filter`] with the answer for every call off the list given as the filter's return value:
+/// `ERRNO | EPERM` (the S3b form) or `SECCOMP_RET_TRAP` = `0x0003_0000` (S5: the thread gets `SIGSYS` carrying the call
+/// number; the probe's handler records the number and answers EPERM, so the call behaves exactly as under the S3b form).
+pub fn seccomp_allow_filter_with(
+    nrs: &[u32],
+    deny_return: u32,
+) -> Result<Vec<libc::sock_filter>, String> {
     let arch: u32 = if cfg!(target_arch = "x86_64") {
         0xC000_003E
     } else {
@@ -547,7 +557,7 @@ pub fn seccomp_allow_filter(nrs: &[u32]) -> Result<Vec<libc::sock_filter>, Strin
         p.push(ins(JEQ, 0, 0, *nr));
     }
     let deny_at = p.len();
-    p.push(ins(RET, 0, 0, ERRNO | libc::EPERM as u32));
+    p.push(ins(RET, 0, 0, deny_return));
     let allow_at = p.len();
     p.push(ins(RET, 0, 0, ALLOW));
     for (i, f) in p.iter_mut().enumerate().take(deny_at).skip(first) {
@@ -621,3 +631,105 @@ pub const PDFIUM_ALLOW_LIST: &[&str] = &[
     "sendto",
     "stat",
 ];
+
+// ------------------------------------------------------------------------------------------------
+// S5: the allow list in TRAP mode, and the record of the call numbers it refused (numbers only)
+// ------------------------------------------------------------------------------------------------
+
+/// One bit per call number below 512 that the trap refused in this process. Set from the `SIGSYS` handler (a single
+/// atomic `or`: nothing in the handler allocates, locks or makes a system call).
+pub static REFUSED_BITS: [std::sync::atomic::AtomicU64; 8] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 8];
+
+/// `SIGSYS` handler of the trap filter: records the call **number** (from `siginfo`, nothing else of the call: no
+/// argument is read) and makes the refused call return `-EPERM`, as the S3b filter (`ERRNO | EPERM`) does, by
+/// setting the result register in the saved context.
+#[cfg(target_arch = "x86_64")]
+extern "C" fn on_sigsys(_sig: c_int, info: *mut libc::siginfo_t, ctx: *mut c_void) {
+    // SAFETY: for a handler installed with SA_SIGINFO the kernel passes a valid siginfo and ucontext. In the SIGSYS
+    // siginfo the call number `si_syscall` (an int) sits at byte 24 (after signo, errno, code, padding, call address).
+    unsafe {
+        let nr = *((info as *const u8).add(24) as *const i32);
+        if (0..512).contains(&nr) {
+            REFUSED_BITS[nr as usize / 64].fetch_or(
+                1u64 << (nr as usize % 64),
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        let uc = ctx as *mut libc::ucontext_t;
+        (*uc).uc_mcontext.gregs[libc::REG_RAX as usize] = -(libc::EPERM as i64);
+    }
+}
+
+/// Installs the handler (before the filter: a handler cannot be installed after it unless `rt_sigaction` is allowed).
+#[cfg(target_arch = "x86_64")]
+pub fn install_sigsys_handler() -> Result<(), String> {
+    // SAFETY: plain sigaction/sigprocmask calls with a zeroed, then filled, structure
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction =
+            on_sigsys as extern "C" fn(c_int, *mut libc::siginfo_t, *mut c_void) as usize;
+        sa.sa_flags = libc::SA_SIGINFO;
+        libc::sigemptyset(&mut sa.sa_mask);
+        if libc::sigaction(libc::SIGSYS, &sa, std::ptr::null_mut()) != 0 {
+            return Err(format!("sigaction: {}", errname(last_errno())));
+        }
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        libc::sigaddset(&mut set, libc::SIGSYS);
+        if libc::pthread_sigmask(libc::SIG_UNBLOCK, &set, std::ptr::null_mut()) != 0 {
+            return Err("pthread_sigmask".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+pub fn install_sigsys_handler() -> Result<(), String> {
+    Err("the trap mode is built for x86-64 only".into())
+}
+
+/// The call numbers the trap has refused in this process so far, ascending.
+pub fn refused_numbers() -> Vec<u32> {
+    let mut v = Vec::new();
+    for (w, bits) in REFUSED_BITS.iter().enumerate() {
+        let b = bits.load(std::sync::atomic::Ordering::Relaxed);
+        for i in 0..64 {
+            if b & (1u64 << i) != 0 {
+                v.push((w * 64 + i) as u32);
+            }
+        }
+    }
+    v
+}
+
+/// Installs the allow list as a **trap** filter on every thread (TSYNC): a call off the list raises `SIGSYS`, the
+/// handler records its number and answers EPERM. `rt_sigreturn` is added to the list because the handler's return
+/// needs it. Returns whether it was applied, and the line for the child's own notes (never printed with a document).
+pub fn seccomp_apply_trap(names: &[String]) -> Result<usize, String> {
+    install_sigsys_handler()?;
+    let mut nrs = Vec::new();
+    for n in names.iter().map(String::as_str).chain(["rt_sigreturn"]) {
+        nrs.push(syscall_nr(n).ok_or_else(|| "unknown call name".to_string())?);
+    }
+    let mut prog = seccomp_allow_filter_with(&nrs, 0x0003_0000)?;
+    let fprog = libc::sock_fprog {
+        len: prog.len() as u16,
+        filter: prog.as_mut_ptr(),
+    };
+    // SAFETY: the program outlives the call; flag 1 = TSYNC
+    let r = unsafe {
+        libc::syscall(
+            libc::SYS_seccomp,
+            1 as c_long,
+            1 as c_long,
+            &fprog as *const libc::sock_fprog,
+        )
+    };
+    if r != 0 {
+        return Err(format!("seccomp: {}", errname(last_errno())));
+    }
+    nrs.sort_unstable();
+    nrs.dedup();
+    Ok(nrs.len())
+}

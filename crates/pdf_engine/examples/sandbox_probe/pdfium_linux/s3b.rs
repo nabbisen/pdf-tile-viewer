@@ -29,7 +29,7 @@ pub const EXPECTATIONS_S3B: &[&str] = &[
     "Y11 PDFium starts no thread at load, open, render, search, text layer, outline or links.",
 ];
 
-const FONT_FOLDERS: [&str; 4] = [
+pub(super) const FONT_FOLDERS: [&str; 4] = [
     "/usr/share/fonts",
     "/usr/share/X11/fonts/Type1",
     "/usr/share/X11/fonts/TTF",

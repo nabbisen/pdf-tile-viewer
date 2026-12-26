@@ -109,6 +109,23 @@ jobs:
           PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
         run: cargo test -p pdf_engine --test smoke --test oracle
 
+      # RFC 051 spike S5 (informational, never fails the job): the numbers-only mode for the owner's documents, here on the
+      # repository's own synthetic fixtures only, and its tests (the marker test, the trap, the skips, the cap, no socket,
+      # the parent that reads nothing). The plain example binary is built first: the end-to-end tests start it.
+      - name: S5 real-documents mode on synthetic files, and its tests (informational; RFC 051 spike S5)
+        continue-on-error: true
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+          PTV_REQUIRE_S5_E2E: "1"
+        run: |
+          cargo build --locked -p pdf_engine --example sandbox_probe
+          cargo test --locked -p pdf_engine --example sandbox_probe s5_
+          cargo build --locked --release -p pdf_engine --example sandbox_probe
+          docs="$RUNNER_TEMP/ptv-s5-docs"
+          mkdir -p "$docs"
+          cp crates/pdf_engine/tests/fixtures/multi-page-search.pdf crates/pdf_engine/tests/fixtures/mixed-rotation.pdf crates/pdf_engine/tests/fixtures/password-protected.pdf "$docs/"
+          target/release/examples/sandbox_probe --pdfium-probe --world "$RUNNER_TEMP/ptv-s5-world" --s5 --docs "$docs"
+
       # RFC 051 spike S1 (informational, never fails the job): what a child process can be denied on this runner.
       # The probe works only inside a scratch folder it creates and removes; it sends nothing outside loopback.
       - name: Sandbox probe (informational; RFC 051 spike S1)
