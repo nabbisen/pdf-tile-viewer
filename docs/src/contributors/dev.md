@@ -118,7 +118,8 @@ command to a Microsoft Application Insights resource unless telemetry is off. Re
 (`MSStore.CLI/Helpers/TelemetryHelper.cs` line 35-52; `Program.cs` line 267-332): the event name is the command's
 name; the properties are the exit code, the CI system it detects (`GITHUB_ACTIONS`), the **seller id from its
 settings** (`TelemetryHelper.cs` line 18-33 and 43; it is empty only before `reconfigure` has run), for commands that
-take a product id a number (0 or 1: whether the id is a GUID), and for `publish` the kind of project; the client's user
+take a product id a number (0 or 1: whether the id is a GUID), for `reconfigure` eight True/False flags saying which
+options were given (never their values), and for `publish` the kind of project; the client's user
 id is a random GUID renewed every 24 hours. No tenant id, client id, secret, app/product id, file name, machine or user
 name or error text appears in the CLI's own code for the commands this repository runs (`reconfigure`, `settings`,
 `apps get`, `submission get`, `publish`). **Not verified from the source:** the address the events go to (the
