@@ -17,7 +17,7 @@ Today the owner **uploads the MSIX to Partner Center by hand** (RFC 047). This R
 
 ## 2. What exists (verified 2026-12-26)
 
-`release.yml` (tag push → `verify-tag`, `licences`, builds, `source`, `release`; manual = build-only), `msix-store.yml` (after a successful Release by `workflow_run`, on a published release, or by hand; builds and checks the MSIX; QA copy on request; never uploads), `prepare-release.yml` (never tags). The GitHub environment `microsoft-store` exists with five secrets (names: `AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION_CLIENT_ID`, `AZURE_AD_APPLICATION_SECRET`, `SELLER_ID`, `STORE_PRODUCT_ID`), **no deployment rule yet** (read-only check 2026-12-26), and **no workflow names it**. No repository variable exists.
+`release.yml` (tag push → `verify-tag`, `licences`, builds, `source`, `release`; manual = build-only), `msix-store.yml` (after a successful Release by `workflow_run`, on a published release, or by hand; builds and checks the MSIX; QA copy on request; never uploads), `prepare-release.yml` (never tags). The GitHub environment `microsoft-store` exists with five secrets (names: `AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION_CLIENT_ID`, `AZURE_AD_APPLICATION_SECRET`, `SELLER_ID`, `STORE_PRODUCT_ID`), **a tag-only deployment rule, set 2026-12-26 by the architect on the owner's explicit authorization** (pattern `[0-9]*.[0-9]*.[0-9]*`, type tag; read back; the five secrets before and after: 5 and 5; before it, the environment had none), and **no workflow names it**. No repository variable exists.
 
 ## 3. Design
 
