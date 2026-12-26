@@ -10,6 +10,9 @@
 #   sub-fail, sub-bad-json.
 # It writes the call log "<dir>/calls.txt": the words of each call and which flags were seen, never a value.
 
+# Like the real CLI's `Main`, every command first reads "<STORE_CLI_SETTINGS_DIR>/telemetrySettings.json"; the call
+# log says whether telemetry was off (`telemetry=off`) or not (`telemetry=on`) for that call.
+
 set -u
 dir="${FAKE_MSSTORE_DIR:?FAKE_MSSTORE_DIR is required}"
 mode="${FAKE_MSSTORE_MODE:-ok}"
@@ -29,9 +32,15 @@ app_id() {
     if [[ "${mode}" == "apps-other-id" ]]; then echo "9OTHERSTOREID999"; else echo "${STORE_PRODUCT_ID_EXPECTED:-9FAKESTOREID123}"; fi
 }
 
+telemetry=on
+if [[ -n "${STORE_CLI_SETTINGS_DIR:-}" && -f "${STORE_CLI_SETTINGS_DIR}/telemetrySettings.json" ]] \
+    && grep -q '"TelemetryEnabled" *: *false' "${STORE_CLI_SETTINGS_DIR}/telemetrySettings.json"; then
+    telemetry=off
+fi
+
 case "${cmd}" in
     settings)
-        echo "settings" >> "${dir}/calls.txt"
+        echo "settings telemetry=${telemetry}" >> "${dir}/calls.txt"
         # like the real CLI: nothing but `reconfigure` works before it ("SellerId is not set", exit -1)
         [[ -f "${dir}/configured" ]] || exit 255
         [[ "${mode}" == "telemetry-fail" ]] && exit 1
@@ -40,13 +49,13 @@ case "${cmd}" in
     reconfigure)
         flags=""
         for a in "$@"; do case "${a}" in --tenantId | --sellerId | --clientId | --clientSecret) flags="${flags} ${a}" ;; esac; done
-        echo "reconfigure${flags}" >> "${dir}/calls.txt"
+        echo "reconfigure${flags} telemetry=${telemetry}" >> "${dir}/calls.txt"
         [[ "${mode}" == "signin-fail" ]] && exit 255
         : > "${dir}/configured"
         exit 0
         ;;
     apps)
-        echo "apps ${1:-}" >> "${dir}/calls.txt"
+        echo "apps ${1:-} telemetry=${telemetry}" >> "${dir}/calls.txt"
         [[ "${mode}" == "apps-fail" ]] && exit 255
         if [[ "${mode}" == "apps-bad-json" ]]; then echo "this is not json" | emit; exit 0; fi
         pending="null"
@@ -74,7 +83,7 @@ case "${cmd}" in
         done
         tmp_set=no
         if [[ -n "${TMP:-}" && -n "${TEMP:-}" ]]; then tmp_set=yes; fi
-        echo "publish${flags} package=${msix} tmp_is_set=${tmp_set}" >> "${dir}/calls.txt"
+        echo "publish${flags} package=${msix} tmp_is_set=${tmp_set} telemetry=${telemetry}" >> "${dir}/calls.txt"
         [[ "${mode}" == "publish-fail" ]] && { echo "the fake upload failed: https://fakestore.invalid/blob/upload?sig=FAKE-SAS-VALUE-7f3a" >&2; exit 255; }
         echo "${msix}" > "${dir}/draft"
         [[ " ${flags} " != *" --noCommit "* ]] && echo committed > "${dir}/committed"
@@ -82,7 +91,7 @@ case "${cmd}" in
         exit 0
         ;;
     submission)
-        echo "submission ${1:-}" >> "${dir}/calls.txt"
+        echo "submission ${1:-} telemetry=${telemetry}" >> "${dir}/calls.txt"
         [[ "${mode}" == "sub-fail" ]] && exit 1
         if [[ "${mode}" == "sub-bad-json" ]]; then echo "not json either" | emit; exit 0; fi
         status="PendingCommit"

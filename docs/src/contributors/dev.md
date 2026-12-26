@@ -113,6 +113,27 @@ The environment `microsoft-store` accepts **tags only** (deployment rule `[0-9]*
 052 R6). Manual runs never reach the Store: the Store jobs are skipped and the job `store-rehearsal` runs the
 Store scripts against a fake CLI on `windows-latest`.
 
+**The Store CLI's telemetry (what the source says, v0.4.5).** The CLI (Microsoft, MIT) sends one usage event per
+command to a Microsoft Application Insights resource unless telemetry is off. Read from its source
+(`MSStore.CLI/Helpers/TelemetryHelper.cs` line 35-52; `Program.cs` line 267-332): the event name is the command's
+name; the properties are the exit code, the CI system it detects (`GITHUB_ACTIONS`), the **seller id from its
+settings** (`TelemetryHelper.cs` line 18-33 and 43; it is empty only before `reconfigure` has run), for commands that
+take a product id a number (0 or 1: whether the id is a GUID), and for `publish` the kind of project; the client's user
+id is a random GUID renewed every 24 hours. No tenant id, client id, secret, app/product id, file name, machine or user
+name or error text appears in the CLI's own code for the commands this repository runs (`reconfigure`, `settings`,
+`apps get`, `submission get`, `publish`). **Not verified from the source:** the address the events go to (the
+connection string is put into the release build by Microsoft's pipeline; the repository holds only a placeholder,
+`MSStore.CLI/config.json`), and what the Application Insights library itself adds (for example the sender's IP
+address at the receiving end). So the seller id does leave the runner **unless telemetry is off**.
+
+Telemetry is therefore switched off **before the first command**: `store_telemetry_off` in `ci/store-lib.sh` writes
+`%LOCALAPPDATA%\Microsoft\MSStore.CLI\telemetrySettings.json` with `{"TelemetryEnabled":false}`, the file the CLI
+reads at start-up (`Program.cs` line 49-54; the form: `Services/Telemetry/TelemetryConfigurations.cs`, the default
+property names). The rehearsal (`ci/store-telemetry-rehearsal.sh`, manual runs) starts the **real** CLI with that file
+and checks that the CLI keeps it (and, as a control, that a file of a wrong form is replaced by the CLI's default). That
+no event is *sent* is not observable on the runner; it follows from the source (`Program.cs` line 307-310).
+After sign-in the scripts also run the CLI's own `settings --enableTelemetry false`.
+
 **What each failure means** (every message says whether anything was published; none of them ever has):
 
 | Message / job | Meaning | What to do |

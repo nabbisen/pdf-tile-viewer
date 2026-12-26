@@ -424,10 +424,20 @@ jobs:
           # `--help` needs no configuration (every other command stops with "SellerId is not set" until
           # `reconfigure`, which needs the Store's secrets and is never run here).
           $exe = Join-Path $env:RUNNER_TEMP "msstore\msstore.exe"
-          & $exe --help | Select-Object -First 6
-          if ($LASTEXITCODE -ne 0) { throw "msstore --help failed (exit $LASTEXITCODE)" }
+          # The output goes into a variable first and the exit code is read right after the call: after a pipe that
+          # closes early (`| Select-Object -First 6`) `$LASTEXITCODE` is empty (run 51962992969).
+          $out = & $exe --help
+          $code = $LASTEXITCODE
+          $out | Select-Object -First 6
+          if ($code -ne 0) { throw "msstore --help failed (exit $code)" }
           $sig = Get-AuthenticodeSignature $exe
           Write-Host "Authenticode: $($sig.Status); signer: $($sig.SignerCertificate.Subject)"
+      - name: The real CLI keeps the telemetry settings file the scripts write (no secret, no Store)
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe="$(cygpath -u "${RUNNER_TEMP}")/msstore/msstore.exe"
+          bash ci/store-telemetry-rehearsal.sh "${exe}"
       - name: The scripts against the fake CLI (CRLF, a banner, an empty credential, a pending draft, an unknown status, a call that cannot be answered)
         shell: bash
         run: bash ci/store-scripts-self-test.sh

@@ -82,12 +82,53 @@ store_run_quiet() {
     "$@" < /dev/null > "${out}" 2>&1
 }
 
-# store_sign_in: sign in, then switch the CLI's own telemetry off (a warning only if that fails). The ORDER is
-# the CLI's: every command but `reconfigure` stops with "SellerId is not set" until it is configured, which the
-# rehearsal on windows-latest showed for `settings` (run 51961444880); so the one `reconfigure` call runs with the
-# CLI's default telemetry, and the calls after it with telemetry off.
+# store_settings_dir: sets STORE_CLI_SETTINGS in the form the shell needs: the folder in which the Store CLI keeps
+# its settings files, `<LocalApplicationData>/Microsoft/MSStore.CLI` (the CLI's source, v0.4.5:
+# MSStore.CLI/Services/ConfigurationManager.cs line 22 and 43; on Windows LocalApplicationData is %LOCALAPPDATA%).
+# STORE_CLI_SETTINGS_DIR overrides it (the self-test).
+store_settings_dir() {
+    if [[ -n "${STORE_CLI_SETTINGS_DIR:-}" ]]; then
+        STORE_CLI_SETTINGS="${STORE_CLI_SETTINGS_DIR}"
+        return 0
+    fi
+    if [[ -z "${LOCALAPPDATA:-}" ]]; then
+        store_fail "The folder of the Store CLI's settings is not known on this runner (LOCALAPPDATA is not set). Nothing was published. The Store jobs run on windows-latest; check the runner."
+    fi
+    local base="${LOCALAPPDATA}"
+    if command -v cygpath >/dev/null 2>&1; then base="$(cygpath -u "${base}")"; fi
+    STORE_CLI_SETTINGS="${base%/}/Microsoft/MSStore.CLI"
+}
+
+# store_telemetry_off: writes the CLI's telemetry settings file BEFORE the first command, so that even the
+# `reconfigure` call runs with telemetry off. The form is the CLI's own, read from its source (v0.4.5):
+# `Main` reads `telemetrySettings.json` before any command (MSStore.CLI/Program.cs line 49-53), as JSON of the
+# class TelemetryConfigurations (Services/Telemetry/TelemetryConfigurations.cs line 8-13: bool? TelemetryEnabled,
+# string? TelemetryGuid, DateTime? TelemetryGuidDateTime), with the serializer's default (Pascal-case) property
+# names (Services/Telemetry/TelemetrySourceGenerationContext.cs line 11-12, no naming option); when
+# TelemetryEnabled is not true, the CLI sets `DisableTelemetry = true` (Program.cs line 307-310). The file is
+# read back and checked, and the step stops if it cannot be written: the Store's own seller id is a property of
+# every event the CLI sends when telemetry is on (TelemetryHelper.cs line 43).
+store_telemetry_off() {
+    store_settings_dir
+    local file="${STORE_CLI_SETTINGS}/telemetrySettings.json"
+    if ! mkdir -p "${STORE_CLI_SETTINGS}" 2> /dev/null || ! printf '{"TelemetryEnabled":false}\n' > "${file}" 2> /dev/null; then
+        store_fail "The Store CLI's telemetry settings file could not be written, so its telemetry could not be switched off before the first command. Nothing was published. Check the runner's profile folder, then rerun this job."
+    fi
+    local native status=0
+    native="$(store_native_path "${file}")"
+    "${STORE_PY}" -I -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1], encoding="utf-8")) == {"TelemetryEnabled": False} else 1)' "${native}" || status=$?
+    if [[ "${status}" -ne 0 ]]; then
+        store_fail "The Store CLI's telemetry settings file was written but does not read back as expected. Nothing was published. Rerun this job."
+    fi
+}
+
+# store_sign_in: the telemetry file first (above), then sign in, then the CLI's own switch once more (a warning
+# only if that fails). The ORDER is the CLI's: every command but `reconfigure` stops with "SellerId is not set"
+# until it is configured, which the rehearsal on windows-latest showed for `settings` (run 51961444880); so the
+# file, not the command, is what makes the `reconfigure` call itself run with telemetry off.
 store_sign_in() {
     local log="${STORE_WORK}/signin.txt" status=0
+    store_telemetry_off
     store_run_quiet "${log}" store_cli reconfigure \
         --tenantId "${AZURE_AD_TENANT_ID}" --sellerId "${SELLER_ID}" \
         --clientId "${AZURE_AD_APPLICATION_CLIENT_ID}" --clientSecret "${AZURE_AD_APPLICATION_SECRET}" || status=$?
@@ -95,7 +136,7 @@ store_sign_in() {
         store_fail "Signing in to the Store failed (the CLI's exit code was ${status}): the Store refused the credentials or could not be reached. Nothing was published. The CLI's answer is not shown. Check the application key's expiry in Partner Center, then rerun this job."
     fi
     if ! store_run_quiet "${STORE_WORK}/telemetry.txt" store_cli settings --enableTelemetry false; then
-        echo "::warning::The Store CLI's telemetry could not be switched off; continuing (nothing secret is in its telemetry; see the CLI's privacy page)."
+        echo "::warning::The Store CLI's own telemetry command ('settings --enableTelemetry false') failed; the telemetry settings file was written before the first command, so telemetry stays off; continuing."
     fi
 }
 

@@ -896,8 +896,12 @@ pub(super) fn run(base: &Path, lib: &Path, args: &[String]) -> ! {
             break;
         }
         t.examined += 1;
+        // progress on standard error only (a long run prints nothing else until the end): the number of the file in
+        // the sorted listing and the number of files listed; no name, no path
+        eprintln!("measuring document {} of {}", i + 1, listing.files.len());
         measure(&o, i + 1, f, &mut t);
     }
+    eprintln!("done");
     totals(&t, max_docs);
     let _ = fs::remove_dir_all(base);
     std::process::exit(0);
@@ -1232,13 +1236,22 @@ mod tests {
                 .args(extra);
             c
         }
-        fn run(&self, docs: &Path, extra: &[&str]) -> (i32, String) {
+        /// (exit code, standard output, standard error)
+        fn run_split(&self, docs: &Path, extra: &[&str]) -> (i32, String, String) {
             let world = docs.with_file_name(format!("world-{}", mono_ns()));
             let out = self.command(&world, docs, extra).output().unwrap();
             let _ = fs::remove_dir_all(&world);
-            let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
-            text.push_str(&String::from_utf8_lossy(&out.stderr));
-            (out.status.code().unwrap_or(-1), text)
+            (
+                out.status.code().unwrap_or(-1),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            )
+        }
+        /// (exit code, standard output followed by standard error)
+        fn run(&self, docs: &Path, extra: &[&str]) -> (i32, String) {
+            let (code, mut text, err) = self.run_split(docs, extra);
+            text.push_str(&err);
+            (code, text)
         }
     }
 
@@ -1263,12 +1276,19 @@ mod tests {
             marker_pdf("PTVS5MARKER", 0),
         )
         .unwrap();
-        let (code, out) = e.run(&docs, &[]);
+        let (code, out, err) = e.run_split(&docs, &[]);
         assert_eq!(code, 0, "{out}");
         assert!(
             out.contains("d1 size_bytes="),
             "the test must not pass on an empty run:\n{out}"
         );
+        // standard error holds the progress lines and nothing else (B2): fixed words and numbers
+        assert_eq!(
+            err, "measuring document 1 of 1\ndone\n",
+            "standard error: {err}"
+        );
+        assert!(out.trim_end().ends_with(LAST_LINE));
+        let out = format!("{out}{err}"); // the marker checks below cover both streams
         assert!(
             out.contains("search query_length=1") && out.contains("hits="),
             "{out}"
@@ -1290,8 +1310,26 @@ mod tests {
                 "the output holds `{needle}`:\n{out}"
             );
         }
-        assert!(out.trim_end().ends_with(LAST_LINE));
         assert!(!low.contains("complete"));
+    }
+
+    #[test]
+    fn s5_e2e_progress_goes_to_standard_error_only_as_numbers_and_fixed_words() {
+        let Some(e) = e2e() else { return };
+        let d = Dir::new("progress");
+        fs::write(d.path().join("a-first.pdf"), marker_pdf("M", 0)).unwrap();
+        fs::write(d.path().join("b-note.txt"), "text").unwrap();
+        fs::write(d.path().join("c-last.pdf"), marker_pdf("M", 0)).unwrap();
+        let (code, out, err) = e.run_split(d.path(), &[]);
+        assert_eq!(code, 0, "{out}");
+        assert_eq!(
+            err,
+            "measuring document 1 of 3\nmeasuring document 2 of 3\nmeasuring document 3 of 3\ndone\n"
+        );
+        assert!(
+            !out.contains("measuring document") && !out.lines().any(|l| l == "done"),
+            "{out}"
+        );
     }
 
     #[test]
@@ -1394,6 +1432,194 @@ mod tests {
         }
     }
 
+    /// The steps between `fork` and `exec` of a TEST child that gets a seccomp filter with a KILL action (B1 of the
+    /// follow-up: such a filter that fires leaves a crash dump on the machine): first the dump switch (core limit 0 and
+    /// "not dumpable"), then both are read back, and only then `install` runs. No allocation, no formatted text.
+    /// The core limit is inherited through `exec`; the "dumpable" flag is not (the example binary sets its own).
+    fn kill_filter_in_child(install: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+        let z = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: plain calls on this process
+        unsafe {
+            if libc::setrlimit(libc::RLIMIT_CORE, &z) != 0
+                || libc::prctl(
+                    libc::PR_SET_DUMPABLE,
+                    0 as c_long,
+                    0 as c_long,
+                    0 as c_long,
+                    0 as c_long,
+                ) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        dump_switch_is_on()?;
+        install()
+    }
+
+    /// Reads the switch back: core limit 0 and "not dumpable"; an error if either is not so.
+    fn dump_switch_is_on() -> io::Result<()> {
+        let mut got = libc::rlimit {
+            rlim_cur: 1,
+            rlim_max: 1,
+        };
+        // SAFETY: plain calls on this process
+        let (r, dumpable) = unsafe {
+            (
+                libc::getrlimit(libc::RLIMIT_CORE, &mut got),
+                libc::prctl(
+                    libc::PR_GET_DUMPABLE,
+                    0 as c_long,
+                    0 as c_long,
+                    0 as c_long,
+                    0 as c_long,
+                ),
+            )
+        };
+        if r != 0 || got.rlim_cur != 0 || dumpable != 0 {
+            return Err(io::Error::from_raw_os_error(libc::EINVAL));
+        }
+        Ok(())
+    }
+
+    /// The one filter of the tests that has a KILL action: it kills the process on any call that creates, binds,
+    /// listens on, accepts on or connects a socket (the children inherit it). Only ever through `kill_filter_in_child`.
+    fn install_kill_on_socket_filter() -> io::Result<()> {
+        let ins = |code: u16, jt: u8, jf: u8, k: u32| libc::sock_filter { code, jt, jf, k };
+        let denied = [41u32, 42, 43, 49, 50, 53, 288]; // socket connect accept bind listen socketpair accept4
+        let mut p = vec![
+            ins(0x20, 0, 0, 4),
+            ins(0x15, 1, 0, 0xC000_003E),
+            ins(0x06, 0, 0, 0x7fff_0000),
+            ins(0x20, 0, 0, 0),
+        ];
+        for (i, nr) in denied.iter().enumerate() {
+            p.push(ins(0x15, (denied.len() - i) as u8, 0, *nr));
+        }
+        p.push(ins(0x06, 0, 0, 0x7fff_0000)); // allow
+        p.push(ins(0x06, 0, 0, 0x8000_0000)); // kill the process
+        let fprog = libc::sock_fprog {
+            len: p.len() as u16,
+            filter: p.as_mut_ptr(),
+        };
+        // SAFETY: prctl and seccomp with a program that outlives the call
+        unsafe {
+            if libc::prctl(
+                libc::PR_SET_NO_NEW_PRIVS,
+                1 as c_long,
+                0 as c_long,
+                0 as c_long,
+                0 as c_long,
+            ) != 0
+                || libc::syscall(
+                    libc::SYS_seccomp,
+                    1 as c_long,
+                    0 as c_long,
+                    &fprog as *const libc::sock_fprog,
+                ) != 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn s5_a_test_child_with_a_kill_filter_has_the_dump_switch_on_before_the_filter_is_installed() {
+        // the "installation" step here only OBSERVES: it fails the spawn unless the switch is on when it runs
+        let mut ok = Command::new("/bin/sh");
+        ok.args(["-c", "ulimit -c"]);
+        // SAFETY: only async-signal-safe calls run between fork and exec
+        unsafe {
+            ok.pre_exec(|| kill_filter_in_child(dump_switch_is_on));
+        }
+        let out = ok.output().expect(
+            "the child could not start: the switch was not on before the installation step",
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            "0",
+            "the core limit must reach the exec'd program"
+        );
+
+        // control: the same observation WITHOUT the steps of the helper fails, when this process is dumpable
+        // SAFETY: plain call
+        let dumpable_here = unsafe {
+            libc::prctl(
+                libc::PR_GET_DUMPABLE,
+                0 as c_long,
+                0 as c_long,
+                0 as c_long,
+                0 as c_long,
+            )
+        } == 1;
+        if dumpable_here {
+            let mut bad = Command::new("/bin/true");
+            // SAFETY: only async-signal-safe calls run between fork and exec
+            unsafe {
+                bad.pre_exec(dump_switch_is_on);
+            }
+            assert!(
+                bad.output().is_err(),
+                "the control passed: the observation cannot tell"
+            );
+        }
+    }
+
+    #[test]
+    fn s5_the_kill_action_is_written_once_in_the_tests_and_only_installed_behind_the_dump_switch() {
+        // every source of the probe (not the macOS and Windows ones) is scanned for a seccomp KILL return; the words
+        // are assembled so that this test does not find itself
+        let kill_literal = concat!("0x8000", "_0000");
+        let names = [
+            concat!("RET_", "KILL"),
+            concat!("KILL_", "PROCESS"),
+            concat!("KILL_", "THREAD"),
+        ];
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/sandbox_probe");
+        let mut hits: Vec<(String, usize)> = Vec::new();
+        let mut stack = vec![dir];
+        while let Some(d) = stack.pop() {
+            for e in fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                    continue;
+                }
+                let name = p.file_name().unwrap().to_string_lossy().to_string();
+                if !name.ends_with(".rs") || name.contains("macos") || name.contains("windows") {
+                    continue;
+                }
+                let text = fs::read_to_string(&p).unwrap();
+                let n = text.matches(kill_literal).count()
+                    + names
+                        .iter()
+                        .map(|w| text.matches(*w).count())
+                        .sum::<usize>();
+                if n > 0 {
+                    hits.push((name, n));
+                }
+            }
+        }
+        assert_eq!(
+            hits,
+            vec![("s5.rs".to_string(), 1)],
+            "a seccomp KILL return exists outside the one test helper"
+        );
+        // and that helper is installed only through the function that sets the switch first
+        let src = include_str!("s5.rs");
+        let direct = concat!("install_kill_on_socket_filter", "()");
+        assert_eq!(
+            src.matches(direct).count(),
+            1,
+            "the kill filter is installed other than through kill_filter_in_child"
+        );
+        let via = concat!("kill_filter_in_child(install_kill_on_socket_filter", ")");
+        assert_eq!(src.matches(via).count(), 1);
+    }
+
     #[test]
     fn s5_e2e_the_program_creates_no_socket_at_all() {
         let Some(e) = e2e() else { return };
@@ -1401,45 +1627,9 @@ mod tests {
         fs::write(d.path().join("a.pdf"), marker_pdf("M", 0)).unwrap();
         let world = d.path().with_file_name(format!("world-{}", mono_ns()));
         let mut c = e.command(&world, d.path(), &[]);
-        // SAFETY: only prctl and seccomp run between fork and exec; the filter kills the process on any call that
-        // creates, binds, listens on, accepts on or connects a socket (the children inherit it)
+        // SAFETY: only async-signal-safe calls run between fork and exec (setrlimit, prctl, seccomp)
         unsafe {
-            c.pre_exec(|| {
-                let ins = |code: u16, jt: u8, jf: u8, k: u32| libc::sock_filter { code, jt, jf, k };
-                let denied = [41u32, 42, 43, 49, 50, 53, 288]; // socket connect accept bind listen socketpair accept4
-                let mut p = vec![
-                    ins(0x20, 0, 0, 4),
-                    ins(0x15, 1, 0, 0xC000_003E),
-                    ins(0x06, 0, 0, 0x7fff_0000),
-                    ins(0x20, 0, 0, 0),
-                ];
-                for (i, nr) in denied.iter().enumerate() {
-                    p.push(ins(0x15, (denied.len() - i) as u8, 0, *nr));
-                }
-                p.push(ins(0x06, 0, 0, 0x7fff_0000)); // allow
-                p.push(ins(0x06, 0, 0, 0x8000_0000)); // kill the process
-                let fprog = libc::sock_fprog {
-                    len: p.len() as u16,
-                    filter: p.as_mut_ptr(),
-                };
-                if libc::prctl(
-                    libc::PR_SET_NO_NEW_PRIVS,
-                    1 as c_long,
-                    0 as c_long,
-                    0 as c_long,
-                    0 as c_long,
-                ) != 0
-                    || libc::syscall(
-                        libc::SYS_seccomp,
-                        1 as c_long,
-                        0 as c_long,
-                        &fprog as *const libc::sock_fprog,
-                    ) != 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
-                Ok(())
-            });
+            c.pre_exec(|| kill_filter_in_child(install_kill_on_socket_filter));
         }
         let out = c.output().unwrap();
         let _ = fs::remove_dir_all(&world);

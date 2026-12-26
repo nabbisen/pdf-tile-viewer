@@ -32,6 +32,8 @@ EOF
 chmod +x "${WORK}/msstore"
 export MSSTORE="${WORK}/msstore"
 export FAKE_MSSTORE_DIR="${FAKE_DIR}"
+# The folder in which the (fake and the real) Store CLI keeps telemetrySettings.json: a scratch folder here.
+export STORE_CLI_SETTINGS_DIR="${WORK}/cli-settings"
 
 # Fake credentials (not real, and chosen so that a leak is easy to grep for).
 export AZURE_AD_TENANT_ID="11111111-2222-3333-4444-555555555555"
@@ -48,7 +50,7 @@ printf 'not a real package' > "${PKG}"
 OUT="${WORK}/out.txt"
 CASES=0
 
-reset_fake() { rm -rf "${FAKE_DIR}"; mkdir -p "${FAKE_DIR}"; }
+reset_fake() { rm -rf "${FAKE_DIR}" "${STORE_CLI_SETTINGS_DIR}"; mkdir -p "${FAKE_DIR}"; }
 
 # case_run <label> <expect ok|fail> <fragment or -> <mode> <command...>
 # Runs with FAKE_MSSTORE_MODE=<mode>; captures stdout+stderr; checks the exit status, the fragment, and the leaks.
@@ -90,19 +92,33 @@ PUBLISH=(bash "${SCRIPT_DIR}/store-publish.sh" "${PKG}" "${VERSION}")
 
 # ── store-check ─────────────────────────────────────────────────────────────────────────────────────────
 case_run "check: ok" ok "no draft pending" ok "${CHECK[@]}"
-expect_calls_contain "reconfigure --tenantId --sellerId --clientId --clientSecret"
-# the order the real CLI needs: configure first (settings before it fails with "SellerId is not set"), then telemetry off
-if [[ "$(calls | sed -n 1p | cut -d' ' -f1)" != "reconfigure" || "$(calls | sed -n 2p)" != "settings" ]]; then
+expect_calls_contain "reconfigure --tenantId --sellerId --clientId --clientSecret telemetry=off"
+# the order the real CLI needs: configure first (settings before it fails with "SellerId is not set"), then the
+# CLI's own telemetry switch
+if [[ "$(calls | sed -n 1p | cut -d' ' -f1)" != "reconfigure" || "$(calls | sed -n 2p | cut -d' ' -f1)" != "settings" ]]; then
     echo "ERROR: the CLI must be called with reconfigure first and settings second; calls were:" >&2; calls >&2; exit 1
 fi
-if grep -q "telemetry could not be switched off" "${OUT}"; then echo "ERROR: the telemetry switch failed in the plain case (wrong order?)" >&2; cat "${OUT}" >&2; exit 1; fi
+# the telemetry file is there BEFORE the first call (also the reconfigure call ran with it), and no call saw it missing
+expect_calls_lack "telemetry=on"
+if grep -q "own telemetry command" "${OUT}"; then echo "ERROR: the telemetry switch failed in the plain case (wrong order?)" >&2; cat "${OUT}" >&2; exit 1; fi
+if [[ "$(tr -d '\r\n' < "${STORE_CLI_SETTINGS_DIR}/telemetrySettings.json")" != '{"TelemetryEnabled":false}' ]]; then
+    echo "ERROR: the telemetry settings file is not the expected one" >&2; exit 1
+fi
 expect_calls_contain "apps get"
 expect_calls_lack "publish"
 expect_calls_lack "submission"
 FAKE_MSSTORE_EOL=crlf case_run "check: CRLF answers" ok "no draft pending" ok "${CHECK[@]}"
 FAKE_MSSTORE_BANNER=1 case_run "check: banner lines before the JSON" ok "no draft pending" ok "${CHECK[@]}"
 FAKE_MSSTORE_EOL=crlf FAKE_MSSTORE_BANNER=1 case_run "check: CRLF and a banner" ok "no draft pending" ok "${CHECK[@]}"
-case_run "check: telemetry cannot be switched off (a warning only)" ok "telemetry could not be switched off" telemetry-fail "${CHECK[@]}"
+case_run "check: the CLI's own telemetry command fails (a warning only; the file already says off)" ok "own telemetry command" telemetry-fail "${CHECK[@]}"
+expect_calls_lack "telemetry=on"
+# the telemetry file cannot be written: the run stops before any call to the CLI (a path below a plain file)
+saved_dir="${STORE_CLI_SETTINGS_DIR}"
+: > "${WORK}/not-a-folder"
+export STORE_CLI_SETTINGS_DIR="${WORK}/not-a-folder/inner"
+case_run "check: the telemetry file cannot be written" fail "telemetry settings file could not be written" ok "${CHECK[@]}"
+if [[ -e "${FAKE_DIR}/calls.txt" ]]; then echo "ERROR: the CLI was called although its telemetry could not be switched off" >&2; exit 1; fi
+export STORE_CLI_SETTINGS_DIR="${saved_dir}"
 case_run "check: a draft is pending" fail "A Store draft is still pending. Submit it or delete it in Partner Center, then rerun this job. Nothing was published." pending "${CHECK[@]}"
 case_run "check: a pending value of an unknown form" fail "does not understand" pending-odd "${CHECK[@]}"
 case_run "check: the Store refuses the sign-in" fail "Signing in to the Store failed" signin-fail "${CHECK[@]}"
@@ -126,6 +142,7 @@ export AZURE_AD_TENANT_ID="${saved}"
 case_run "publish: ok, not committed" ok "NOT submitted" ok "${PUBLISH[@]}"
 expect_calls_contain "publish -id --noCommit package=pdf-tile-viewer-${VERSION}.0.msix tmp_is_set=yes"
 expect_calls_contain "submission get"
+expect_calls_lack "telemetry=on"
 if [[ -e "${FAKE_DIR}/committed" ]]; then echo "ERROR: the fake draft was committed" >&2; exit 1; fi
 masks="$(grep -c '^::add-mask::https://fakestore.invalid/blob/upload?sig=FAKE-SAS-VALUE-7f3a$' "${OUT}" || true)"
 if [[ "${masks}" != "1" ]]; then echo "ERROR: expected exactly one clean ::add-mask:: line for the upload address, found ${masks}" >&2; cat "${OUT}" >&2; exit 1; fi
