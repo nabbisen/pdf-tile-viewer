@@ -23,6 +23,15 @@ name: Release
 # workflow artifacts only (retention 7 days). It lets release machinery be tested
 # in this repository, on the commit to be released, before the tag.
 #
+# THE STORE DRAFT (RFC 052). The same tag run builds the MSIX (job `msix`, the reusable msix-build.yml; a
+# failure is found BEFORE the GitHub Release exists), and, only if the owner switched it on, checks the Store
+# (`store-check`, read-only) before `release` and, after `release`, puts THIS run's package into a Store draft
+# that is NOT committed (`publish`); the owner finishes the listing and submits in Partner Center. The two Store
+# jobs run only for a pushed stable tag with the repository variable STORE_PUBLISH set to `true`, decided once
+# in `verify-tag` (output `store`); only they name the environment `microsoft-store`, which accepts tags only.
+# A manual run never reaches the Store or the environment: it rehearses the Store scripts against a fake CLI
+# (job `store-rehearsal`). ci/check-store-workflows.py enforces this structure.
+#
 # RFC 018 packaged-artifact smoke runs a host helper that binds the packaged
 # PDFium library. Each runner OS/architecture must therefore match the
 # artifact/PDFium architecture it builds.
@@ -51,6 +60,9 @@ jobs:
   verify-tag:
     name: verify tag
     runs-on: ubuntu-latest
+    outputs:
+      # `true` only for a pushed STABLE tag with the repository variable STORE_PUBLISH == 'true' (RFC 052 R1).
+      store: ${{ steps.store.outputs.on }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,6 +75,32 @@ jobs:
         run: bash ci/verify-release-tag.sh "${TAG}"
       - name: Version files agree (Cargo, MSIX manifest, CHANGELOG)
         run: bash ci/verify-version-consistency.sh
+      # RFC 052 R1: the one place that decides whether the Store jobs run, and says so in plain words.
+      - name: "Store draft: on or off for this tag"
+        id: store
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+          STORE_PUBLISH: ${{ vars.STORE_PUBLISH }}
+        run: |
+          set -euo pipefail
+          on=false
+          if [[ "${EVENT}" != "push" || "${REF_TYPE}" != "tag" ]]; then
+            why="this is a manual run, which never reaches the Store"
+          elif [[ ! "${TAG}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            why="${TAG} is a pre-release tag, which never reaches the Store"
+          elif [[ "${STORE_PUBLISH}" != "true" ]]; then
+            why="the repository variable STORE_PUBLISH is not 'true'"
+          else
+            on=true
+            why="STORE_PUBLISH is 'true' and ${TAG} is a stable tag: the Store is checked before the release and a draft is prepared after it"
+          fi
+          echo "on=${on}" >> "${GITHUB_OUTPUT}"
+          line="Store draft: ${on} for this run: ${why}."
+          echo "${line}"
+          echo "${line}" >> "${GITHUB_STEP_SUMMARY}"
 
   # THIRD-PARTY-LICENSES.txt for every release target (RFC 046). Generated once, here, on Linux (the
   # pinned cargo-about has no macOS x64 build; `--target` selects each target's crate set) and handed
@@ -330,6 +368,69 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # ── The MSIX package (RFC 052 § 3.2, R3): built on every run, tag or manual; a failure is found before the
+  # GitHub Release exists. The package is the artifact `pdf-tile-viewer-msix`; no secret of the Store is used here.
+  msix:
+    name: MSIX
+    needs: verify-tag
+    uses: ./.github/workflows/msix-build.yml
+    secrets:
+      MSIX_CERT_BASE64: ${{ secrets.MSIX_CERT_BASE64 }}
+      MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+
+  # ── Read-only Store check, before `release` (RFC 052 § 3.3, R2, R4). Runs only when verify-tag says `store`. ──
+  store-check:
+    name: store check (read-only)
+    needs: verify-tag
+    if: ${{ needs.verify-tag.outputs.store == 'true' }}
+    runs-on: windows-latest
+    environment: microsoft-store
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Store CLI (pinned, checksum-verified)
+        shell: bash
+        run: bash ci/install-msstore.sh "${RUNNER_TEMP}/msstore"
+      - name: "Sign in, find the app, nothing pending (publishes nothing)"
+        shell: bash
+        env:
+          AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          AZURE_AD_APPLICATION_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          AZURE_AD_APPLICATION_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+          STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
+        run: bash ci/store-check.sh
+
+  # ── Manual runs only: the Store scripts and the pinned CLI, rehearsed on a Windows runner without any secret
+  # (RFC 052 § 3.6). It names no environment and reaches no Store.
+  store-rehearsal:
+    name: Store scripts rehearsal (manual run)
+    needs: verify-tag
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the Store CLI (pinned, checksum-verified; the real one)
+        shell: bash
+        run: bash ci/install-msstore.sh "${RUNNER_TEMP}/msstore"
+      - name: The installed CLI starts (telemetry off first) and is signed by Microsoft
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP "msstore\msstore.exe"
+          & $exe settings --enableTelemetry false
+          if ($LASTEXITCODE -ne 0) { throw "msstore settings failed (exit $LASTEXITCODE)" }
+          & $exe --help | Select-Object -First 6
+          $sig = Get-AuthenticodeSignature $exe
+          Write-Host "Authenticode: $($sig.Status); signer: $($sig.SignerCertificate.Subject)"
+      - name: The scripts against the fake CLI (CRLF, a banner, an empty credential, a pending draft, an unknown status, a call that cannot be answered)
+        shell: bash
+        run: bash ci/store-scripts-self-test.sh
+
   # ── Source archive (matches ci/archive-source.sh layout) ─────────────────
   source:
     name: source archive
@@ -396,10 +497,13 @@ jobs:
 
   # ── Publish the GitHub Release with all collected artifacts ──────────────
   # Only for a pushed tag: a build-only run never reaches this job.
+  # RFC 052 R3: the Release needs the MSIX build and, when the Store is on for this tag, a passing store-check.
+  # `!cancelled()` and the explicit results are needed because `store-check` is SKIPPED when the Store is off,
+  # and a skipped need would skip this job (no always(); every need is named).
   release:
     name: publish release
-    if: ${{ github.event_name == 'push' }}
-    needs: [build, source]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.verify-tag.result == 'success' && needs.build.result == 'success' && needs.source.result == 'success' && needs.msix.result == 'success' && (needs.verify-tag.outputs.store != 'true' || needs.store-check.result == 'success') }}
+    needs: [verify-tag, build, source, msix, store-check]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the Release and upload assets: the only write scope in this workflow
@@ -466,3 +570,35 @@ jobs:
           prerelease: ${{ steps.prerelease.outputs.prerelease }}
           body_path: ${{ runner.temp }}/release-notes.md
           fail_on_unmatched_files: true
+
+  # ── The Store draft, after the Release (RFC 052 § 3.4, R2): this run's package into a draft that is NOT
+  # committed. The owner finishes the listing and submits in Partner Center. Stable tag + STORE_PUBLISH only.
+  publish:
+    name: Store draft (not submitted)
+    needs: [verify-tag, msix, store-check, release]
+    if: ${{ needs.verify-tag.outputs.store == 'true' }}
+    runs-on: windows-latest
+    environment: microsoft-store
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download this run's MSIX
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pdf-tile-viewer-msix
+          path: msix
+      - name: Install the Store CLI (pinned, checksum-verified)
+        shell: bash
+        run: bash ci/install-msstore.sh "${RUNNER_TEMP}/msstore"
+      - name: Upload into a draft that is not committed, read it back
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+          AZURE_AD_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+          AZURE_AD_APPLICATION_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+          AZURE_AD_APPLICATION_SECRET: ${{ secrets.AZURE_AD_APPLICATION_SECRET }}
+          SELLER_ID: ${{ secrets.SELLER_ID }}
+          STORE_PRODUCT_ID: ${{ secrets.STORE_PRODUCT_ID }}
+        run: bash ci/store-publish.sh "msix/pdf-tile-viewer-${TAG}.0.msix" "${TAG}"

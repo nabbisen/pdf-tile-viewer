@@ -3,3 +3,8 @@
 # cargo-about 0.9.3 (EmbarkStudios/cargo-about, MIT OR Apache-2.0): the value was computed from our own download on 2026-12-07
 # and is identical to the .sha256 file Embark publishes next to the asset and to the GitHub release-asset digest.
 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4  cargo-about  0.9.3  cargo-about-0.9.3-x86_64-unknown-linux-musl.tar.gz
+# Microsoft Store Developer CLI (microsoft/msstore-cli, MIT), RFC 052: installed by ci/install-msstore.sh on the Windows runner of the
+# Store jobs only; never shipped, not in the app's dependencies. v0.4.5 (the vendor's latest release on 2026-12-26, published 2026-12-08).
+# The value was computed from our own download on 2026-12-26 and is identical to the GitHub release-asset digest and to the release's own
+# MSStoreCLI-win-x64.zip.sha256.txt (a UTF-16 file). Bump procedure: docs/src/contributors/dev.md.
+a47aac4fc8e48ea7a46d9ac6e99988a881000eb9750ecdc9632b90cd05389060  msstore-cli  0.4.5  MSStoreCLI-win-x64.zip

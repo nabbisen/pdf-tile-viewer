@@ -1,0 +1,501 @@
+name: MSIX build (reusable)
+
+# Builds and checks the Windows MSIX package of the Microsoft Store (RFC 047; RFC 052 § 3.2). One definition,
+# two callers:
+#   release.yml     on a tag run (stable and pre-release tags alike: the build is a check; RFC 052 R3) and on every
+#                   manual build-only run;
+#   msix-store.yml  the manual start of the package and of the QA copy.
+# It has no trigger of its own and uploads nothing to the Store: the Store draft is made by the `publish` job of
+# release.yml, from the package this build uploads as the artifact `pdf-tile-viewer-msix` (RFC 052 § 3.4).
+#
+# This is a SEPARATE pathway from the cross-platform executable release (the archives of release.yml):
+#   release.yml  → tag → .tar.gz/.zip per OS → GitHub Release
+#   this file    → .msix (artifact) → Store draft (release.yml, only if the owner switched it on) → Partner Center
+#
+# MSIX version: always "<Cargo core X.Y.Z>.0". The Store reserves the fourth
+# segment, so there is no revision input; re-submitting the same code means a
+# new patch version (RFC 036 § 5.7). The manifest in the repository carries the
+# real version (written by ci/set-version.sh); ci/stage-msix.sh verifies it.
+
+on:
+  workflow_call:
+    inputs:
+      qa_package:
+        description: >-
+          FOR TESTING ONLY. Also build a throw-away self-signed QA copy of the package
+          (artifact pdf-tile-viewer-msix-QA) for installing on a test machine. Never submit
+          it, never attach it to a release. Only msix-store.yml's manual start can turn it on.
+        type: boolean
+        default: false
+    secrets:
+      MSIX_CERT_BASE64:
+        description: Optional base64 of a .pfx code-signing certificate (unset today).
+        required: false
+      MSIX_CERT_PASSWORD:
+        description: Optional password of that certificate.
+        required: false
+
+# Least privilege (RFC 036 § 5.3): no write scope; the signing secrets are
+# referenced by the signing step only.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PDFIUM_RELEASE_TAG: chromium/8206
+  RUST_TARGET: x86_64-pc-windows-msvc
+  PLATFORM_SEGMENT: windows-x86_64
+
+jobs:
+  # THIRD-PARTY-LICENSES.txt of the Store package (RFC 046): the Windows crate set, PDFium's licence
+  # files and the Visual C++ runtime notice. Generated on Linux with the pinned cargo-about (a
+  # build-time tool, not part of the product) and handed to the Windows job.
+  licences:
+    name: third-party licences
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+      - name: Install cargo-about (pinned, checksum-verified)
+        run: bash ci/install-cargo-about.sh
+      - name: Generate THIRD-PARTY-LICENSES.txt (Store package)
+        run: bash ci/generate-third-party-licenses.sh windows-msix third-party/THIRD-PARTY-LICENSES.txt
+      - name: Upload the licence file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: third-party-licenses-msix
+          path: third-party/THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  msix:
+    name: build MSIX
+    needs: licences
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      # Boolean only: whether a signing certificate secret exists. The secret
+      # value is not exposed to this step (RFC 036 § 5.3).
+      - name: Check whether a signing certificate is configured
+        id: cert
+        shell: bash
+        env:
+          HAS_CERT: ${{ secrets.MSIX_CERT_BASE64 != '' }}
+        run: echo "has_cert=${HAS_CERT}" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          targets: ${{ env.RUST_TARGET }}
+
+      - name: Fetch PDFium (win-x64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="resources/pdfium/${PLATFORM_SEGMENT}"
+          mkdir -p "$dest"
+          asset="pdfium-win-x64.tgz"
+          url="https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_RELEASE_TAG}/${asset}"
+          curl -fSL --retry 3 -o /tmp/pdfium.tgz "$url"
+          # Fail closed before anything is extracted (RFC 036 § 5.1).
+          bash ci/verify-sha256.sh /tmp/pdfium.tgz "${PDFIUM_RELEASE_TAG}" "${asset}"
+          mkdir -p /tmp/pdfium-extract
+          tar -xzf /tmp/pdfium.tgz -C /tmp/pdfium-extract
+          if [ -f "/tmp/pdfium-extract/bin/pdfium.dll" ]; then
+            cp "/tmp/pdfium-extract/bin/pdfium.dll" "$dest/"
+          else
+            cp "/tmp/pdfium-extract/lib/pdfium.dll" "$dest/"
+          fi
+          ls -l "$dest"
+
+      - name: Build release binary
+        shell: bash
+        env:
+          NO_STRIP: "1"
+        run: cargo build --release -p app --target "${RUST_TARGET}"
+
+      - name: Verify PDFium binding (smoke test)
+        shell: bash
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/resources/pdfium/${{ env.PLATFORM_SEGMENT }}
+        run: cargo test -p pdf_engine --test smoke --release --target "${RUST_TARGET}" -- --test-threads=1
+
+      - name: Download the third-party licence file
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: third-party-licenses-msix
+          path: third-party
+
+      # Verifies that the manifest version is <Cargo core>.0 and writes
+      # dist/msix-version.txt (single source for the package file name).
+      - name: Stage MSIX package root
+        shell: bash
+        run: |
+          bash ci/stage-msix.sh \
+            "target/${RUST_TARGET}/release/pdf-tile-viewer.exe" \
+            "resources/pdfium/${PLATFORM_SEGMENT}/pdfium.dll" \
+            "dist/msix-root" \
+            "third-party/THIRD-PARTY-LICENSES.txt"
+
+      - name: Bundle Visual C++ runtime DLLs
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) {
+            throw "vswhere.exe not found: $vswhere"
+          }
+
+          $vsRoot = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Redist.14.Latest -property installationPath
+          if ([string]::IsNullOrWhiteSpace($vsRoot)) {
+            throw "Visual C++ redistributable component not found in Visual Studio installation."
+          }
+
+          $redistRoot = Join-Path $vsRoot "VC\Redist\MSVC"
+          $crtDir = Get-ChildItem $redistRoot -Directory |
+            Sort-Object Name -Descending |
+            ForEach-Object { Join-Path $_.FullName "x64\Microsoft.VC143.CRT" } |
+            Where-Object { Test-Path $_ } |
+            Select-Object -First 1
+          if (-not $crtDir) {
+            throw "Microsoft.VC143.CRT x64 redistributable directory not found under $redistRoot"
+          }
+
+          # Exactly the files that THIRD-PARTY-LICENSES.txt names (ci/third-party/vc-runtime-msix.txt), at the package
+          # root next to the executable. pdf-tile-viewer.exe imports vcruntime140.dll and vcruntime140_1.dll;
+          # msvcp140.dll is the C++ standard library they come with. pdfium.dll imports no Visual C++ runtime.
+          # Changing this list means changing that notice and the check below.
+          $files = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+          foreach ($file in $files) {
+            Copy-Item (Join-Path $crtDir $file) -Destination "dist/msix-root" -ErrorAction Stop
+          }
+
+          Write-Host "Bundled Visual C++ runtime DLLs from ${crtDir}: $($files -join ', ')"
+
+      - name: Verify staged MSIX manifest and runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -n -E '@[A-Za-z_]+@|Microsoft\.VCLibs|PackageDependency' dist/msix-root/AppxManifest.xml; then
+            echo "Unexpected MSIX manifest placeholder or framework dependency found." >&2
+            exit 1
+          fi
+          # Licence file (RFC 046): present, not under the floor, with its fixed sections, and the
+          # Visual C++ runtime notice for the DLLs that follow.
+          bash ci/check-third-party-licenses-file.sh dist/msix-root/THIRD-PARTY-LICENSES.txt
+          grep -q -F "Microsoft Visual C++ runtime (Microsoft Store package)" dist/msix-root/THIRD-PARTY-LICENSES.txt
+          test -f dist/msix-root/LICENSE
+          test -f dist/msix-root/NOTICE
+          # The DLLs are exactly the ones the notice names: no other file of the redistributable folder.
+          shopt -s nullglob dotglob
+          dlls=(dist/msix-root/*.dll)
+          root_dlls="$(printf '%s\n' "${dlls[@]##*/}" | LC_ALL=C sort | tr '\n' ' ')"
+          if [ "${root_dlls}" != "msvcp140.dll vcruntime140.dll vcruntime140_1.dll " ]; then
+            echo "::error::Package root DLLs are '${root_dlls}', expected the three named in the Visual C++ notice." >&2
+            exit 1
+          fi
+          pdfium_dir=(dist/msix-root/resources/pdfium/windows-x86_64/*)
+          pdfium_files="$(printf '%s\n' "${pdfium_dir[@]##*/}" | LC_ALL=C sort | tr '\n' ' ')"
+          if [ "${pdfium_files}" != "pdfium.dll " ]; then
+            echo "::error::resources/pdfium/windows-x86_64 holds '${pdfium_files}', expected only pdfium.dll." >&2
+            exit 1
+          fi
+
+      # RFC 047 § 3.1: the static requirements of the Store package, verifiable without the Windows SDK.
+      # Deterministic, so it BLOCKS (before packing); the Windows App Certification Kit below is report-only.
+      - name: Static MSIX check (blocking)
+        shell: bash
+        run: bash ci/check-msix-package.sh dist/msix-root dist/msix-version.txt
+
+      - name: Locate Windows SDK tools (makeappx, signtool)
+        id: sdk
+        shell: pwsh
+        run: |
+          $sdkRoot = "C:\Program Files (x86)\Windows Kits\10\bin"
+          $makeappx = Get-ChildItem -Path $sdkRoot -Recurse -Filter makeappx.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "x64" } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw "makeappx.exe not found in Windows SDK" }
+          $binDir = Split-Path $makeappx.FullName
+          echo "bin_dir=$binDir" >> $env:GITHUB_OUTPUT
+          echo "Found SDK tools in: $binDir"
+
+      # Informational only: is the Windows App Certification Kit on this runner, and what does the SDK
+      # offer? Nothing is installed from the internet (RFC 047 § 3.1).
+      - name: Probe the Windows App Certification Kit and the SDK
+        id: kit
+        shell: pwsh
+        run: |
+          $kitDir = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\App Certification Kit"
+          $present = Test-Path (Join-Path $kitDir "appcert.exe")
+          $sdkBin = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+          $sdks = @(Get-ChildItem $sdkBin -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^10\.' } | ForEach-Object { $_.Name })
+          "kit_present=$($present.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          $lines = @(
+            "### MSIX tooling probe (informational)",
+            "- Runner image version: $env:ImageVersion",
+            "- Windows App Certification Kit (appcert.exe): $(if ($present) { 'PRESENT' } else { 'absent' })",
+            "- Windows SDK versions under Windows Kits\10\bin: $($sdks -join ', ')"
+          )
+          $lines | ForEach-Object { Write-Host $_ }
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          if (-not $present) {
+            Write-Host "::notice::The Windows App Certification Kit is not on this runner: run it manually (docs/src/contributors/release-qa.md). Nothing is installed here."
+          }
+
+      - name: Build MSIX package
+        shell: pwsh
+        env:
+          SDK_BIN: ${{ steps.sdk.outputs.bin_dir }}
+        run: |
+          $ver = (Get-Content "dist/msix-version.txt" -Raw).Trim()
+          if ($ver -notmatch '^\d+\.\d+\.\d+\.0$') {
+            throw "Unexpected MSIX version '$ver' (expected X.Y.Z.0)"
+          }
+          $out = "dist/pdf-tile-viewer-$ver.msix"
+          & "$env:SDK_BIN\makeappx.exe" pack `
+            /d "dist/msix-root" `
+            /p $out `
+            /overwrite
+          echo "MSIX_PATH=$out" >> $env:GITHUB_ENV
+          Get-ChildItem $out
+
+      # ── Optional code signing ─────────────────────────────────────────────
+      # Provide these repository secrets to enable signing:
+      #   MSIX_CERT_BASE64    — base64 of a .pfx code-signing certificate
+      #   MSIX_CERT_PASSWORD  — its password
+      # Without them the MSIX is produced UNSIGNED (Partner Center re-signs
+      # Store submissions with the Store certificate, so an unsigned package
+      # is acceptable for Store upload; sideloading would require signing).
+      # This is the only step that receives the secrets.
+      - name: Sign MSIX (if certificate provided)
+        if: ${{ steps.cert.outputs.has_cert == 'true' }}
+        shell: pwsh
+        env:
+          MSIX_CERT_BASE64: ${{ secrets.MSIX_CERT_BASE64 }}
+          MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}
+          SDK_BIN: ${{ steps.sdk.outputs.bin_dir }}
+        run: |
+          $pfx = "cert.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:MSIX_CERT_BASE64))
+          & "$env:SDK_BIN\signtool.exe" sign `
+            /fd SHA256 `
+            /a /f $pfx `
+            /p $env:MSIX_CERT_PASSWORD `
+            "$env:MSIX_PATH"
+          Remove-Item $pfx
+
+      - name: Upload MSIX artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pdf-tile-viewer-msix
+          path: ${{ env.MSIX_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      # ── Report-only checks of the finished package (RFC 047 § 3.1): they never turn the job red. ──
+      - name: Windows App Certification Kit (REPORT-ONLY)
+        if: ${{ steps.kit.outputs.kit_present == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 30
+        shell: pwsh
+        run: |
+          $appcert = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\App Certification Kit\appcert.exe"
+          $report = Join-Path $PWD "dist/pdf-tile-viewer-msix-kit-report.xml"
+          $package = (Resolve-Path $env:MSIX_PATH).Path
+          # Command lines: Microsoft's "Windows App Certification Kit" page (reset, then test -appxpackagepath ... -reportoutputpath ...).
+          & $appcert reset
+          & $appcert test -appxpackagepath $package -reportoutputpath $report
+          $code = $LASTEXITCODE
+          if ($code -ne 0 -or -not (Test-Path $report)) {
+            Write-Host "::warning::Windows App Certification Kit (report-only): appcert exit code $code, report present: $(Test-Path $report). Read the report artifact; this does not fail the build."
+          }
+          exit 0
+
+      - name: Upload the Kit report
+        if: ${{ always() && steps.kit.outputs.kit_present == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pdf-tile-viewer-msix-kit-report
+          path: dist/pdf-tile-viewer-msix-kit-report.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Unpack the built package (REPORT-ONLY)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force dist/msix-unpacked -ErrorAction SilentlyContinue
+          & "$env:SDK_BIN\makeappx.exe" unpack /o /p $env:MSIX_PATH /d "dist/msix-unpacked"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::warning::makeappx unpack failed (exit $LASTEXITCODE); the unpacked-package check is skipped (report-only)."
+          }
+          exit 0
+        env:
+          SDK_BIN: ${{ steps.sdk.outputs.bin_dir }}
+
+      - name: Static MSIX check of the unpacked package (REPORT-ONLY)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ ! -d dist/msix-unpacked ]; then
+            echo "::warning::No unpacked package to check (report-only)."
+            exit 0
+          fi
+          if ! bash ci/check-msix-package.sh dist/msix-unpacked dist/msix-version.txt --unpacked; then
+            echo "::warning::The static check of the UNPACKED package reported problems (see the log above); report-only, does not fail the build."
+          fi
+          exit 0
+
+      - name: Where this package goes
+        shell: bash
+        run: |
+          echo "::notice::MSIX built and checked. On a tag run of a stable version with the Store switched on (repository variable STORE_PUBLISH), the publish job of release.yml puts THIS package into a Store draft that is not submitted; otherwise it stays an artifact (14 days) to upload by hand. See docs/src/contributors/release-qa.md."
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # QA package (RFC 047 § 3.2): a SEPARATE job that exists only for a manual dispatch with
+  # qa_package = true. It takes the unsigned package the `msix` job built and uploaded, signs a COPY with a
+  # throw-away self-signed certificate whose private key never leaves this runner (non-exportable, not
+  # written anywhere, no secret), and uploads one artifact. It uses no secret. It cannot run for `release`
+  # or a tag run (release.yml does not pass the input), and its artifact is never attached to a GitHub Release.
+  # ───────────────────────────────────────────────────────────────────────────
+  qa-package:
+    name: QA package (TEST ONLY)
+    needs: msix
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.qa_package }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Download the unsigned package built by the msix job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pdf-tile-viewer-msix
+          path: unsigned
+
+      - name: Locate Windows SDK tools (signtool)
+        id: sdk
+        shell: pwsh
+        run: |
+          $sdkRoot = "C:\Program Files (x86)\Windows Kits\10\bin"
+          $signtool = Get-ChildItem -Path $sdkRoot -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match "x64" } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw "signtool.exe not found in Windows SDK" }
+          echo "bin_dir=$(Split-Path $signtool.FullName)" >> $env:GITHUB_OUTPUT
+
+      # Certificate: Subject = the manifest's Publisher (required by Microsoft: the certificate Subject must
+      # match the Publisher), code-signing EKU, 7 days, private key NON-EXPORTABLE. Only the public .cer is
+      # exported. (Parameters: Microsoft's "Create a certificate for package signing" page, and the
+      # New-SelfSignedCertificate reference for -KeyExportPolicy and -NotAfter.)
+      - name: Create the throw-away certificate (key stays on this runner)
+        id: cert
+        shell: pwsh
+        run: |
+          $manifest = [xml](Get-Content "packaging/windows/AppxManifest.xml" -Raw)
+          $publisher = $manifest.Package.Identity.Publisher
+          if ([string]::IsNullOrWhiteSpace($publisher)) { throw "Publisher is empty in packaging/windows/AppxManifest.xml" }
+          $notAfter = (Get-Date).AddDays(7)
+          $cert = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature `
+            -CertStoreLocation "Cert:\CurrentUser\My" `
+            -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}") `
+            -Subject $publisher -KeyExportPolicy NonExportable -NotAfter $notAfter `
+            -FriendlyName "PDF Tile Viewer QA - THROW-AWAY, 7 days, test only"
+          New-Item -ItemType Directory -Force qa | Out-Null
+          Export-Certificate -Cert $cert -FilePath "qa/pdf-tile-viewer-QA.cer" | Out-Null
+          "thumbprint=$($cert.Thumbprint)" >> $env:GITHUB_OUTPUT
+          "expires=$($notAfter.ToString('u'))" >> $env:GITHUB_OUTPUT
+          Write-Host "Certificate $($cert.Thumbprint), Subject '$publisher', expires $($notAfter.ToString('u')); public part exported, private key not exportable."
+
+      - name: Sign a COPY of the package (the unsigned original is untouched)
+        id: sign
+        shell: pwsh
+        env:
+          SDK_BIN: ${{ steps.sdk.outputs.bin_dir }}
+          THUMBPRINT: ${{ steps.cert.outputs.thumbprint }}
+        run: |
+          $orig = Get-ChildItem unsigned -Filter *.msix | Select-Object -First 1
+          if (-not $orig) { throw "no .msix in the downloaded artifact" }
+          $qaName = $orig.Name -replace '\.msix$', '-QA.msix'
+          if ($qaName -eq $orig.Name) { throw "unexpected package name $($orig.Name)" }
+          Copy-Item $orig.FullName (Join-Path qa $qaName)
+          # Before trusting anything: the unsigned original and the not-yet-trusted signed copy must NOT verify (job-log lines only).
+          & "$env:SDK_BIN\signtool.exe" verify /pa $orig.FullName
+          Write-Host "RECORD: signtool verify /pa on the UNSIGNED original -> exit $LASTEXITCODE (non-zero expected)"
+          & "$env:SDK_BIN\signtool.exe" sign /fd SHA256 /sha1 $env:THUMBPRINT /s My (Join-Path qa $qaName)
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE)" }
+          & "$env:SDK_BIN\signtool.exe" verify /pa (Join-Path qa $qaName)
+          Write-Host "RECORD: signtool verify /pa on the signed QA copy BEFORE trusting the certificate -> exit $LASTEXITCODE (non-zero expected)"
+          "qa_name=$qaName" >> $env:GITHUB_OUTPUT
+          exit 0
+
+      # On this runner only (a discarded VM), never in anything uploaded: trust the PUBLIC certificate in
+      # Trusted People, the store documented for installing a self-signed MSIX. (The dry run of 2.1.0 showed that
+      # Trusted People alone satisfies `signtool verify /pa`; no Root store is touched.)
+      - name: Trust the public certificate on this runner and verify the signature
+        id: verify
+        shell: pwsh
+        env:
+          SDK_BIN: ${{ steps.sdk.outputs.bin_dir }}
+          QA_NAME: ${{ steps.sign.outputs.qa_name }}
+        run: |
+          $qa = Join-Path qa $env:QA_NAME
+          Import-Certificate -FilePath "qa/pdf-tile-viewer-QA.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople" | Out-Null
+          & "$env:SDK_BIN\signtool.exe" verify /pa $qa
+          $store = "TrustedPeople"
+          $ok = ($LASTEXITCODE -eq 0)
+          Write-Host "RECORD: signtool verify /pa on the signed QA copy after trusting ($store) -> exit $LASTEXITCODE"
+          "verified=$($ok.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "store=$store" >> $env:GITHUB_OUTPUT
+          exit 0
+
+      - name: Upload the QA artifact (the QA package and the public certificate only)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pdf-tile-viewer-msix-QA
+          path: |
+            qa/${{ steps.sign.outputs.qa_name }}
+            qa/pdf-tile-viewer-QA.cer
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Job summary (banner and install steps)
+        shell: pwsh
+        env:
+          THUMBPRINT: ${{ steps.cert.outputs.thumbprint }}
+          EXPIRES: ${{ steps.cert.outputs.expires }}
+          VERIFIED: ${{ steps.verify.outputs.verified }}
+          STORE: ${{ steps.verify.outputs.store }}
+          QA_NAME: ${{ steps.sign.outputs.qa_name }}
+        run: |
+          $lines = @(
+            "## TEST PACKAGE - never submit, never release",
+            "",
+            "Artifact **pdf-tile-viewer-msix-QA** (7 days): ``$env:QA_NAME`` and ``pdf-tile-viewer-QA.cer``. Throw-away certificate, valid until $env:EXPIRES, thumbprint ``$env:THUMBPRINT``.",
+            "Signature check on the runner (signtool verify /pa, certificate trusted in: $env:STORE): **verified = $env:VERIFIED**.",
+            "",
+            "Install on a TEST machine (administrator PowerShell), details in docs/src/contributors/release-qa.md:",
+            "1. ``Import-Certificate -FilePath .\pdf-tile-viewer-QA.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople`` (Trusted People, NOT Trusted Root)",
+            "2. Double-click the .msix.",
+            "3. Afterwards: ``Get-AppxPackage *pdf-tile-viewer* | Remove-AppxPackage`` and remove the certificate with thumbprint ``$env:THUMBPRINT`` from Trusted People.",
+            "",
+            "**This package has the same identity as the Store app: it REPLACES a Store installation on that machine.**"
+          )
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Fail if the signature could not be verified on the runner
+        if: ${{ steps.verify.outputs.verified != 'true' }}
+        shell: bash
+        run: |
+          echo "::error::signtool verify /pa did not succeed for the QA package on the runner; the artifact was uploaded but is NOT proven installable."
+          exit 1

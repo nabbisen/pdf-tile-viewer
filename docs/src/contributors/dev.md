@@ -73,7 +73,7 @@ PDF Tile Viewer has two independent release outputs:
 | Pathway | Workflow | Trigger | Output | Distribution |
 |---------|----------|---------|--------|--------------|
 | Executable build | `release.yml` | semver tag (`2.0.0`) | `.tar.gz` / `.zip` per OS | GitHub Release |
-| Microsoft Store | `msix-store.yml` | successful `release.yml`, manually published GitHub Release, or manual (`workflow_dispatch`) | `.msix` | Partner Center (Windows) |
+| Microsoft Store | `msix-build.yml` (reusable), called by `release.yml` on every run and by `msix-store.yml` (manual start only) | the same tag run as the executable build; or manual (`workflow_dispatch`) | `.msix`; with the owner's switch on, a Store **draft** (not submitted) | Partner Center (Windows) |
 
 ### Executable build (Linux, macOS, Windows)
 
@@ -83,14 +83,60 @@ licenses, and docs, attached to a GitHub Release.
 
 ### Microsoft Store (Windows MSIX)
 
-The MSIX artifact builds automatically after a successful `release.yml` run.
-This is necessary because `release.yml` creates the GitHub Release with
-`GITHUB_TOKEN`, and GitHub does not create follow-on workflow runs for most
-events caused by `GITHUB_TOKEN`. The workflow also runs for manually published
-GitHub Releases and can be started manually from the **Microsoft Store (MSIX)**
-workflow in the Actions tab. It builds the Windows binary, bundles PDFium,
-stages the package layout via `ci/stage-msix.sh`, and runs `makeappx` to
-produce a `.msix`. Uploading to Partner Center remains manual.
+The MSIX is built by the **same tag run** as the executable archives (RFC 052): `release.yml` calls the
+reusable workflow `msix-build.yml` (job `msix`) for every tag, stable or pre-release, and for every manual
+build-only run, so a package that cannot be built is found *before* the GitHub Release exists, and no package is
+built twice. `msix-store.yml` is only the manual start (Actions tab → *Microsoft Store (MSIX)*, with the
+optional `qa_package`); it has no automatic trigger any more. The build makes the Windows binary, bundles PDFium,
+stages the package layout via `ci/stage-msix.sh`, and runs `makeappx` to produce a `.msix` (artifact
+`pdf-tile-viewer-msix`, 14 days).
+
+**The Store draft (RFC 052).** What happens on a tag run, in order:
+
+1. `verify-tag` checks the tag and the version files, and decides **once** whether the Store is involved: only for
+   a pushed **stable** tag (`X.Y.Z`) **and** the repository variable **`STORE_PUBLISH`** set to `true` (Settings →
+   Secrets and variables → Actions → Variables; the owner sets it, and sets it back to anything else to switch
+   the Store off). It writes one plain line (summary and log): `Store draft: on|off for this run: <why>.`
+2. `build`, `source` and `msix` run. If the Store is on, `store-check` (environment `microsoft-store`, read-only:
+   it signs in, finds the app by its Store ID and refuses when a draft is already pending; it publishes nothing)
+   runs too.
+3. `release` creates the GitHub Release. It needs `msix` and, when the Store is on, a passing `store-check`:
+   a Store problem stops the run **before** anything is published.
+4. `publish` (Store on only; environment `microsoft-store`) uploads **this run's** `pdf-tile-viewer-msix`
+   into a Store draft with `msstore publish --noCommit` and reads the draft back (status, package listed, the
+   draft is the app's pending submission). It does **not** submit: the owner opens Partner Center, writes the
+   "What's new" text for each language, and submits.
+
+The environment `microsoft-store` accepts **tags only** (deployment rule `[0-9]*.[0-9]*.[0-9]*`); its secrets
+(`AZURE_AD_TENANT_ID`, `AZURE_AD_APPLICATION_CLIENT_ID`, `AZURE_AD_APPLICATION_SECRET`, `SELLER_ID`,
+`STORE_PRODUCT_ID`) exist only there. A manual run on `main` that names it is refused by GitHub (proved once, RFC
+052 R6). Manual runs never reach the Store: the Store jobs are skipped and the job `store-rehearsal` runs the
+Store scripts against a fake CLI on `windows-latest`.
+
+**What each failure means** (every message says whether anything was published; none of them ever has):
+
+| Message / job | Meaning | What to do |
+|---|---|---|
+| `store-check`: "Not set on the environment…: NAME" | a secret of the environment is missing or empty | set it in the environment; rerun the failed job |
+| `store-check`: "Signing in to the Store failed" | the Azure AD secret expired or is wrong | renew the secret in Azure/Partner Center; update the environment secret; rerun |
+| `store-check`: "does not name the app" / "did not answer" | `STORE_PRODUCT_ID` is wrong, or the account has no access | correct it; rerun |
+| `store-check` / `publish`: "A Store draft is still pending" | a draft exists in Partner Center; the CLI would **delete** it | submit or delete it in Partner Center; rerun the failed job |
+| `publish`: "Nothing was committed… A half-made draft may exist" | the upload failed | look at Partner Center, delete the half-made draft, rerun `publish` |
+| `publish`: "may have been committed although --noCommit was given. Do NOT rerun" | the CLI behaved unlike the version tested (the status is not `PendingCommit`) | look at Partner Center; report to the architect; the CLI pin may need review |
+| the whole run fails at `store-check` | the GitHub Release was **not** created | fix the Store side and rerun the failed jobs; no tag change needed |
+
+**Bumping the CLI pin.** The Store CLI (`msstore`, Microsoft, MIT) is installed by `ci/install-msstore.sh` from
+the vendor's GitHub release, over https, and the SHA-256 of the archive is checked against
+`ci/tool-checksums.txt` (a mismatch deletes the download and unpacks nothing). To move to a newer version: change
+`ci/msstore-cli.version`, add the new line to `ci/tool-checksums.txt` (hash from your own download, compared with
+the release's `.sha256.txt` and the digest GitHub shows for the asset), then start a build-only run of *Release*
+(its `store-rehearsal` job starts the real CLI). Re-read the CLI's help for `publish --noCommit` first: the
+whole design relies on it.
+
+The scripts: `ci/store-lib.sh`, `ci/store-check.sh`, `ci/store-publish.sh`, `ci/store_tool.py`,
+`ci/install-msstore.sh`, the fake CLI `ci/fake-msstore.sh`, and two self-tests that CI runs:
+`ci/store-scripts-self-test.sh` and `ci/check-store-workflows-self-test.sh` (mutations of the workflow structure
+checked by `ci/check-store-workflows.py`).
 
 Notes:
 
@@ -134,11 +180,9 @@ Notes:
   used) and uploads `pdf-tile-viewer-msix-QA` (the QA `.msix` and the public `.cer`, 7 days). The `release` and
   `workflow_run` triggers cannot start it, it is never attached to a GitHub Release, and the package for Partner
   Center is always the unsigned `pdf-tile-viewer-msix`. Install steps and warnings: `release-qa.md` § 10.
-- **Submission is not automated.** The workflow produces the `.msix` as an
-  artifact and stops. Uploading to Partner Center and submitting for
-  certification is a deliberate, human-reviewed step. Wiring an automated
-  Partner Center submission would require Partner Center API credentials and
-  is intentionally left out.
+- **Submission is not automated (RFC 052).** The tag run may put the package into a Store **draft** (see above),
+  but it never commits or submits it: writing the "What's new" text and submitting for certification stay a
+  deliberate, human step in Partner Center.
 
 
 ## Code style
@@ -314,8 +358,9 @@ patch, minor or major version means is defined in the
 3. Readiness check (architect) on the printed commit.
 4. The owner tags **that commit** (annotated, no `v`) and pushes the tag:
    `git tag -a X.Y.Z <commit> -m "X.Y.Z" && git push origin X.Y.Z`.
-5. `release.yml` publishes the GitHub Release, then `msix-store.yml` builds the
-   `.msix` artifact; the Store upload stays manual. Verify the published assets
+5. `release.yml` builds the archives and the `.msix` (and, with `STORE_PUBLISH` on, checks the Store), publishes
+   the GitHub Release, then puts the `.msix` into a Store draft that is **not** submitted (RFC 052; see *Microsoft
+   Store*, above). Open Partner Center, finish the listing, submit. Verify the published assets
    (the five names above) and read the release notes on the Release page: they are
    the CHANGELOG text plus the footer.
 6. If a workflow fails: never re-tag a published name; fix forward on `main` and use
@@ -438,7 +483,10 @@ or `gh workflow run release.yml --ref main`) that runs everything up to the publ
 are checked, the licences, the four platform builds and the source archive are made, and the asset gate runs (job
 *check assets (build-only run)*, which also prints the release notes the commit would get). It creates **no tag and no
 release**; the `release` job runs only for a pushed tag. The results are workflow artifacts (7 days). A build-only run
-does not start the Microsoft Store workflow; start that by hand (with `qa_package` for a QA copy).
+builds the MSIX through the same reusable workflow (artifact `pdf-tile-viewer-msix`) and rehearses the Store scripts
+(job *Store scripts rehearsal*, fake CLI plus the real pinned CLI starting); the Store jobs and the environment
+`microsoft-store` are **not** reached (the decision step says `off … a manual run`). The QA copy is still started
+by hand from *Microsoft Store (MSIX)* with `qa_package`.
 
 The tag check (`verify-tag`) and the publishing job cannot run without a tag; they and *Prepare release* were last
 tested in the 2.0.2 dry run on a throw-away repository (head `852b07f`, 2026-10-27/29) and are re-tested only when

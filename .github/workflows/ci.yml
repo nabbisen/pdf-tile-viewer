@@ -473,6 +473,17 @@ jobs:
         run: bash ci/check-msix-package-self-test.sh
       - name: Self-test stage-linux-runtime-libs
         run: bash ci/stage-linux-runtime-libs-self-test.sh
+      # The Store draft of the tag run (RFC 052): the scripts against a FAKE Store CLI (CRLF answers, a banner
+      # line, an empty credential, a pending draft, an unknown status, a hostile archive, a checksum mismatch, one
+      # real call to an address that cannot answer), and the structure of the release workflows, every rule proved
+      # by a mutation. No secret and no Store is involved. The Windows path is rehearsed by every manual run of
+      # release.yml (job store-rehearsal).
+      - name: Self-test the Store scripts (fake CLI)
+        run: bash ci/store-scripts-self-test.sh
+      - name: Release workflow structure (RFC 052) and its mutation self-test
+        run: |
+          python3 ci/check-store-workflows.py
+          bash ci/check-store-workflows-self-test.sh
       - name: Licence allow-lists agree (about.toml, deny.toml)
         run: |
           bash ci/check-licence-lists.sh

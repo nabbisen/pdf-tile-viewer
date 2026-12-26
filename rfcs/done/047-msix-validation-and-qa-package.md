@@ -21,6 +21,10 @@ the owner uploads**, and **(2) a clearly separate, installable QA package** so a
 release candidate can be tried on a real Windows machine as an installed app.
 Uploading to Partner Center stays a manual act.
 
+> **Amended by RFC 052:** the tag run may now put its package into a Store *draft* (never committed or submitted;
+> the owner finishes and submits in Partner Center), and `msix-store.yml` is now only the manual start of the
+> reusable `msix-build.yml`. The rest of this RFC (the checks and the QA package) stands.
+
 ## 2. What exists (2.0.2, verified)
 
 On every successful *Release*, a manual dispatch, or a manually published release:

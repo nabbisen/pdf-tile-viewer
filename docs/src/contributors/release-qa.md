@@ -186,7 +186,10 @@ Use `text-100.pdf` or `text-1000.pdf`: a word that occurs on several pages, and 
 
 ## 10. Windows package: the QA MSIX (owner, release candidates; RFC 047)
 
-The Store package is unsigned and cannot be installed as it is. For a real install test, start the workflow
+The Store package is unsigned and cannot be installed as it is. (The tag run builds it and, when the owner's
+switch `STORE_PUBLISH` is on for a stable tag, puts it into a Store **draft** that is not submitted: after the
+run, open Partner Center, check the draft, write the "What's new" text per language and submit; see `dev.md`,
+*Microsoft Store*, for the order and for what each failure message means.) For a real install test, start the workflow
 **Microsoft Store (MSIX)** by hand (Actions tab, *Run workflow*) with **`qa_package` switched on**: a separate
 job signs a *copy* of the package with a throw-away certificate (valid 7 days; its private key never leaves the
 runner and is not downloadable). Download the artifact **`pdf-tile-viewer-msix-QA`** (the QA `.msix` and
@@ -211,7 +214,7 @@ Three warnings:
 2. **The QA package has the same identity as the Store app: it replaces a Store installation on that machine.** Use a
    test machine, or expect to reinstall the Store version afterwards.
 3. **It is a test package: never submit it to Partner Center, never attach it to a release.** The package for
-   submission is the unsigned `pdf-tile-viewer-msix` artifact.
+   submission is the unsigned `pdf-tile-viewer-msix` artifact (the one the tag run's draft already holds).
 
 - [ ] **Windows App Certification Kit, run manually — only if** the *MSIX tooling probe* in the job summary of the
   MSIX workflow says the Kit is **absent** (then CI could not run it): on a Windows machine with the Kit, run
