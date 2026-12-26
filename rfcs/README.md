@@ -62,9 +62,9 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 029 | [Zoom Overlay Scale Preservation](proposed/029-zoom-overlay-scale-preservation.md) | Proposed — post-2.0 candidate |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
 | 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.3.0 (owner, 2026-12-12; needs RFC 031 and 044) |
-| 052 | [The Store Submission Is Made by the Tag, After the Checks](proposed/052-store-publication-from-the-release-workflow.md) | Proposed 2026-12-26 — waits for the owner's decisions D1–D6 |
 | 049 | [The App Never Looks Stuck: One Engine Request Model](accepted/049-engine-request-model.md) | Accepted 2026-12-19 — 2.2.0 item A3; § 9a refinements; first dev task measures only |
 | 051 | [A Damaged PDF Must Not Take the App Down or Reach Your Files: PDFium in Its Own Restricted Process](accepted/051-pdfium-process-isolation.md) | Accepted 2026-12-21 — 2.2.0 item A4 (design + spike only); § 9a refinements; build decision after the spike |
+| 052 | [The Tag Prepares the Store Submission, After the Checks](accepted/052-store-publication-from-the-release-workflow.md) | Accepted 2026-12-26 — release hygiene; Store jobs off until the owner switches them on |
 
 ---
 
@@ -113,6 +113,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 051 | [RFC 051 spike S4b: failure classes and a learned deadline (Linux), then the supervisor on Windows and macOS (CI)](handoffs/release-2.2.0/051-spike-s4b-supervisor-windows-macos.md) |
 | 051 | [RFC 051 spike S4c: crash artefacts with a marker string, parent death with a stuck child, a deadline that learns from timeouts and pixels, the 58 dumps](handoffs/release-2.2.0/051-spike-s4c-open-items.md) |
 | 051 | [RFC 051 spike S5 (Linux): a run on the owner's real documents — numbers only, nothing copied](handoffs/release-2.2.0/051-spike-s5-real-documents-linux.md) |
+| 052 | [RFC 052: the tag prepares the Store draft (workflow, scripts, fakes, tests, documents)](handoffs/release-2.2.0/052-store-draft-from-the-tag.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
