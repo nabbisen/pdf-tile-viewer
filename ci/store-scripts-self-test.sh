@@ -91,6 +91,11 @@ PUBLISH=(bash "${SCRIPT_DIR}/store-publish.sh" "${PKG}" "${VERSION}")
 # ── store-check ─────────────────────────────────────────────────────────────────────────────────────────
 case_run "check: ok" ok "no draft pending" ok "${CHECK[@]}"
 expect_calls_contain "reconfigure --tenantId --sellerId --clientId --clientSecret"
+# the order the real CLI needs: configure first (settings before it fails with "SellerId is not set"), then telemetry off
+if [[ "$(calls | sed -n 1p | cut -d' ' -f1)" != "reconfigure" || "$(calls | sed -n 2p)" != "settings" ]]; then
+    echo "ERROR: the CLI must be called with reconfigure first and settings second; calls were:" >&2; calls >&2; exit 1
+fi
+if grep -q "telemetry could not be switched off" "${OUT}"; then echo "ERROR: the telemetry switch failed in the plain case (wrong order?)" >&2; cat "${OUT}" >&2; exit 1; fi
 expect_calls_contain "apps get"
 expect_calls_lack "publish"
 expect_calls_lack "submission"

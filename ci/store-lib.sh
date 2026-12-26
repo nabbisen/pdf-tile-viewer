@@ -82,17 +82,20 @@ store_run_quiet() {
     "$@" < /dev/null > "${out}" 2>&1
 }
 
-# store_sign_in: the CLI's own telemetry off (a warning only if it cannot be switched off), then sign in.
+# store_sign_in: sign in, then switch the CLI's own telemetry off (a warning only if that fails). The ORDER is
+# the CLI's: every command but `reconfigure` stops with "SellerId is not set" until it is configured, which the
+# rehearsal on windows-latest showed for `settings` (run 51961444880); so the one `reconfigure` call runs with the
+# CLI's default telemetry, and the calls after it with telemetry off.
 store_sign_in() {
     local log="${STORE_WORK}/signin.txt" status=0
-    if ! store_run_quiet "${STORE_WORK}/telemetry.txt" store_cli settings --enableTelemetry false; then
-        echo "::warning::The Store CLI's telemetry could not be switched off; continuing (nothing secret is in its telemetry; see the CLI's privacy page)."
-    fi
     store_run_quiet "${log}" store_cli reconfigure \
         --tenantId "${AZURE_AD_TENANT_ID}" --sellerId "${SELLER_ID}" \
         --clientId "${AZURE_AD_APPLICATION_CLIENT_ID}" --clientSecret "${AZURE_AD_APPLICATION_SECRET}" || status=$?
     if [[ "${status}" -ne 0 ]]; then
         store_fail "Signing in to the Store failed (the CLI's exit code was ${status}): the Store refused the credentials or could not be reached. Nothing was published. The CLI's answer is not shown. Check the application key's expiry in Partner Center, then rerun this job."
+    fi
+    if ! store_run_quiet "${STORE_WORK}/telemetry.txt" store_cli settings --enableTelemetry false; then
+        echo "::warning::The Store CLI's telemetry could not be switched off; continuing (nothing secret is in its telemetry; see the CLI's privacy page)."
     fi
 }
 

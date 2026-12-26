@@ -32,6 +32,8 @@ app_id() {
 case "${cmd}" in
     settings)
         echo "settings" >> "${dir}/calls.txt"
+        # like the real CLI: nothing but `reconfigure` works before it ("SellerId is not set", exit -1)
+        [[ -f "${dir}/configured" ]] || exit 255
         [[ "${mode}" == "telemetry-fail" ]] && exit 1
         exit 0
         ;;
@@ -40,6 +42,7 @@ case "${cmd}" in
         for a in "$@"; do case "${a}" in --tenantId | --sellerId | --clientId | --clientSecret) flags="${flags} ${a}" ;; esac; done
         echo "reconfigure${flags}" >> "${dir}/calls.txt"
         [[ "${mode}" == "signin-fail" ]] && exit 255
+        : > "${dir}/configured"
         exit 0
         ;;
     apps)

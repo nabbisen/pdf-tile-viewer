@@ -418,13 +418,14 @@ jobs:
       - name: Install the Store CLI (pinned, checksum-verified; the real one)
         shell: bash
         run: bash ci/install-msstore.sh "${RUNNER_TEMP}/msstore"
-      - name: The installed CLI starts (telemetry off first) and is signed by Microsoft
+      - name: The installed CLI starts and is signed by Microsoft
         shell: pwsh
         run: |
+          # `--help` needs no configuration (every other command stops with "SellerId is not set" until
+          # `reconfigure`, which needs the Store's secrets and is never run here).
           $exe = Join-Path $env:RUNNER_TEMP "msstore\msstore.exe"
-          & $exe settings --enableTelemetry false
-          if ($LASTEXITCODE -ne 0) { throw "msstore settings failed (exit $LASTEXITCODE)" }
           & $exe --help | Select-Object -First 6
+          if ($LASTEXITCODE -ne 0) { throw "msstore --help failed (exit $LASTEXITCODE)" }
           $sig = Get-AuthenticodeSignature $exe
           Write-Host "Authenticode: $($sig.Status); signer: $($sig.SignerCertificate.Subject)"
       - name: The scripts against the fake CLI (CRLF, a banner, an empty credential, a pending draft, an unknown status, a call that cannot be answered)

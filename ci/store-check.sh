@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # `store-check` (RFC 052 § 3.3, R1, R2, R4): read-only proof, before the GitHub Release exists, that the Store
 # will take this tag's draft: the five values are present, the sign-in works, the app answers to the Store ID,
-# and NO submission is pending. It publishes, commits and deletes nothing: it runs `settings`, `reconfigure`
+# and NO submission is pending. It publishes, commits and deletes nothing: it runs `reconfigure`, `settings`
 # and `apps get` of the Store CLI and nothing else.
 #
 # Environment: AZURE_AD_TENANT_ID, AZURE_AD_APPLICATION_CLIENT_ID, AZURE_AD_APPLICATION_SECRET, SELLER_ID,
