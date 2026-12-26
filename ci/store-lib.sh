@@ -100,7 +100,8 @@ store_sign_in() {
 # CLI's progress text on its stderr is dropped.
 store_apps_get() {
     local out="$1" status=0
-    local message="${2:-The Store did not answer for the app. Nothing was published. The CLI's answer is not shown. Check STORE_PRODUCT_ID and the application's role in Partner Center, then rerun this job.}"
+    local default_message="The Store did not answer for the app. Nothing was published. The CLI's answer is not shown. Check STORE_PRODUCT_ID and the application's role in Partner Center, then rerun this job."
+    local message="${2:-${default_message}}"
     store_cli apps get "${STORE_PRODUCT_ID}" < /dev/null > "${out}" 2> "${STORE_WORK}/apps-get-stderr.txt" || status=$?
     if [[ "${status}" -ne 0 ]]; then
         store_fail "${message} (The CLI's exit code was ${status}.)"

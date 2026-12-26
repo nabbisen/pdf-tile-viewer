@@ -73,9 +73,11 @@ mutation "the build job names another environment" 3 "${R}" $'    name: build ${
 mutation "a Store secret is used by the release job" 4 "${R}" $'    name: publish release\n' $'    name: publish release\n    env:\n      X: ${{ secrets.STORE_PRODUCT_ID }}\n'
 mutation "secrets are inherited by the MSIX job" 4 "${R}" $'    secrets:\n      MSIX_CERT_BASE64: ${{ secrets.MSIX_CERT_BASE64 }}\n      MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERT_PASSWORD }}\n\n  # ── Read-only' $'    secrets: inherit\n\n  # ── Read-only'
 mutation "the switch is read outside verify-tag" 4 "${R}" $'    name: source archive\n' $'    name: source archive\n    env:\n      S: ${{ vars.STORE_PUBLISH }}\n'
+# shellcheck disable=SC2016 # the texts are workflow text, to be matched literally
 mutation "the gate no longer refuses a manual run" 5 "${R}" '[[ "${EVENT}" != "push" || "${REF_TYPE}" != "tag" ]]' '[[ "${REF_TYPE}" != "tag" ]]'
 mutation "the gate lets a pre-release through" 5 "${R}" '^[0-9]+\.[0-9]+\.[0-9]+$' '^[0-9]+\.[0-9]+\.[0-9]+'
 mutation "the gate ignores the owner's switch" 5 "${R}" $'          elif [[ "${STORE_PUBLISH}" != "true" ]]; then' $'          elif false; then'
+# shellcheck disable=SC2016 # workflow text, matched literally
 mutation "the gate no longer reads the variable" 5 "${R}" 'STORE_PUBLISH: ${{ vars.STORE_PUBLISH }}' 'STORE_PUBLISH: "true"'
 mutation "store-check can run when the Store is off" 6 "${R}" $'    needs: verify-tag\n    if: ${{ needs.verify-tag.outputs.store == \'true\' }}\n    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 15' $'    needs: verify-tag\n    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 15'
 mutation "publish can run when the Store is off" 6 "${R}" $'    if: ${{ needs.verify-tag.outputs.store == \'true\' }}\n    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 45' $'    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 45'
