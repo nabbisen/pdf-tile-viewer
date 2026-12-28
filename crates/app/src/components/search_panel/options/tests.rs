@@ -248,8 +248,8 @@ fn the_panel_has_two_checkboxes_never_disabled() {
     for b in &boxes {
         // a disabled control drops the focus in the web view (RFC 050 Part 0)
         assert!(!b.contains("disabled"), "{b}");
-        // keys as in every editable control; Escape closes the panel, Enter submits
-        assert!(b.contains("editable_field_keys(on_escape, Some(on_submit))"));
+        // the keys of the search field: Escape closes the panel, Enter / Shift+Enter submit, F3 bubbles
+        assert!(b.contains("search_field_keys(on_escape, on_submit)"));
     }
     // the panel puts this row in, whatever a search is doing
     assert!(PANEL_FILE.contains("SearchOptionsRow { on_escape"));

@@ -145,14 +145,6 @@ pub fn SearchPanel(
         }
     });
 
-    // `Enter` on one of the options' checkboxes is the same `Enter` as in the field (an implicit
-    // submit, as in a form): a new search for a changed query, a step for an unchanged one. A toggle
-    // itself (`Space`, a click) only sets the option and searches nothing (RFC 053 § 4.2).
-    // A callback that stays the same between renders (`use_callback`): the row is then not rendered again
-    // for every typed character of the field, which re-renders this panel.
-    let submit_from_option = use_callback(move |_: ()| on_submit.call(false));
-    let close_from_option = on_close;
-
     let mut do_clear = move || {
         announce_state(search_state, status_seq, SearchState::Idle);
         input_text.set(String::new());
@@ -236,7 +228,7 @@ pub fn SearchPanel(
                 }
             }
 
-            SearchOptionsRow { on_escape: close_from_option, on_submit: submit_from_option }
+            SearchOptionsRow { on_escape: on_close, on_submit }
 
             StatusLine {
                 text: summary,

@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use domain::search::SearchQuery;
 
 use crate::i18n::{Locale, MessageKey, t};
-use crate::keys::editable_field_keys;
+use crate::keys::search_field_keys;
 
 /// **Match case** and **Whole word**: two booleans, off at every start of the app, never written to
 /// disk (RFC 053 § 4.4).
@@ -83,8 +83,11 @@ pub fn no_matches_text(locale: Locale, options: SearchOptions) -> String {
 pub fn SearchOptionsRow(
     /// `Escape` on a checkbox: close the panel, as in the field.
     on_escape: Callback<()>,
-    /// `Enter` on a checkbox: the same `Enter` as in the field (an implicit submit, as in a form).
-    on_submit: Callback<()>,
+    /// The panel's submit (`backward` for `Shift+Enter`): the keys of a checkbox are the keys of the search
+    /// field (`search_field_keys`, RFC 053 follow-up): `Enter` / `Shift+Enter` search or step exactly as in the
+    /// field, `F3` / `Shift+F3` bubble to the viewer, `Escape` closes the panel. A toggle itself (`Space`, a
+    /// click) only sets the option and searches nothing (RFC 053 § 4.2).
+    on_submit: Callback<bool>,
 ) -> Element {
     let locale: Memo<Locale> = use_context();
     let SearchOptionsMemory(mut options) = use_context();
@@ -99,7 +102,7 @@ pub fn SearchOptionsRow(
                     r#type: "checkbox",
                     checked: options.read().match_case,
                     onchange: move |e| options.with_mut(|o| o.match_case = e.checked()),
-                    onkeydown: editable_field_keys(on_escape, Some(on_submit)),
+                    onkeydown: search_field_keys(on_escape, on_submit),
                 }
                 " " {t(locale(), MessageKey::SearchOptionMatchCase)}
             }
@@ -110,7 +113,7 @@ pub fn SearchOptionsRow(
                     "aria-describedby": "search-whole-word-help",
                     checked: options.read().whole_word,
                     onchange: move |e| options.with_mut(|o| o.whole_word = e.checked()),
-                    onkeydown: editable_field_keys(on_escape, Some(on_submit)),
+                    onkeydown: search_field_keys(on_escape, on_submit),
                 }
                 " " {t(locale(), MessageKey::SearchOptionWholeWord)}
             }

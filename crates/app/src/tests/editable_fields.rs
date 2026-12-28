@@ -45,7 +45,7 @@ fn every_input_element_uses_the_editable_field_helper() {
 }
 
 #[test]
-fn only_the_search_field_uses_the_search_variant() {
+fn only_the_search_panel_uses_the_search_variant() {
     let mut users = Vec::new();
     for (path, source) in app_sources() {
         for tag in ["input", "textarea"] {
@@ -56,8 +56,13 @@ fn only_the_search_field_uses_the_search_variant() {
             }
         }
     }
-    assert_eq!(users.len(), 1, "{users:?}");
-    assert!(users[0].contains("search_panel"), "{users:?}");
+    // the search field and the two option checkboxes (RFC 053 follow-up): exactly these three, all in the
+    // search panel's files
+    assert_eq!(users.len(), 3, "{users:?}");
+    assert!(
+        users.iter().all(|u| u.contains("search_panel")),
+        "{users:?}"
+    );
 }
 
 #[test]
