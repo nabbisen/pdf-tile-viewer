@@ -6,7 +6,7 @@ Governing: `rfcs/accepted/051-pdfium-process-isolation.md` § 12 (S5), `.git-exc
 The owner asked (2026-12-28) that the dev team or the architect run the S5 mode instead of the owner. The mode was built so that the person who starts it learns **only numbers, fixed words and system-call names**. That is why it can be handed over. It does not change the owner's rules: **nothing is copied, written, uploaded or looked at.**
 
 ## The folder
-**The folder is named by the owner in the message that hands you this file** (the owner writes it once; it is the only place the real path appears). If no folder is named, **stop and say so in the report; do not choose one.** Run on that folder and no other.
+**The folder is named by the owner, in one of two places: in the message that hands you this file, or in the one-line file `.git-exclude/review-request/051-s5-real/folder.txt`** (the owner writes the path there; it is the only place the real path appears; read that one line and nothing else of the owner's folder). If neither names a folder, **stop and say so in the report; do not choose one.** Run on that folder and no other. Do not copy the path into any report; delete `folder.txt` when the run is finished (the architect does not need it).
 
 ## What you must not do (binding)
 1. **Do not open, list, read, copy, move or inspect anything in the folder yourself.** No `ls`, `find`, `file`, `cat`, `head`, `stat`, no file manager, no PDF viewer. The program lists it; you do not. (A `--docs` argument that does not exist or is not a folder makes the program say so; that is all you need.)

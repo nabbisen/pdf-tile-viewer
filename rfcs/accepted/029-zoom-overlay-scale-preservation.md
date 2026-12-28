@@ -68,4 +68,4 @@ session-only because it is simple and matches the user's immediate workflow.
 4. **No visible new control and no announcement:** the percentage that is already shown is simply the remembered one. Screen readers hear nothing new.
 5. **The tile grid's scale is untouched** and independent (§ 3). Highlights, text selection and link rectangles are computed from the scale in use (existing tests); a test must show them aligned at a remembered scale other than the default.
 6. **Release QA gets lines** (change the scale on one page, close, open another page: the same percentage; the grid scale unchanged; restart the app: the settings value).
-
+7. **Reset all settings… clears the remembered scale** (added 2026-12-28 at review; the dev team's idea, accepted): after a completed reset the file holds the default and the Settings text says Reset restores the zoom; a remembered scale would make the zoom view disagree with a reset. One rule: *the zoom view starts from the settings value until you change it, and Reset takes you back there.*
