@@ -1,0 +1,22 @@
+# RFC 053 — the two search options in the panel (plan item B5, step 2)
+
+Governing: `rfcs/accepted/053-search-options-match-case-whole-word.md` (**read it whole; § 4 decides the design**), `.git-exclude/review-request/063-search-options-engine/` (the measured behaviour and `observed.txt`), `rfcs/accepted/050-search-next-previous.md` (stepping rule, focus rules, `aria-disabled` pattern), RFC 029's state-at-the-root pattern, the standing rules (main only, no install, no tag or release action, no repository setting, scratch below `.git-exclude/tmp/`, `export TMPDIR=...` first, no `/tmp`, fmt, clippy `-D warnings`, tests and all `ci/*-self-test.sh` green before every push, `cargo tree -p app` identical, no new dependency, at most **2 CI iterations**, one push). **The engine is not changed**: `SearchQuery` already has `case_sensitive` and `whole_word`.
+
+## Build
+1. **State at the app root** (like the zoom scale memory of RFC 029): two booleans, off at start, never written. A pure type for "what the panel searches for" if it makes the tests simpler.
+2. **The panel** (`crates/app/src/components/search_panel.rs` and its folder): two native checkboxes with labels in `i18n` (en and ja; the ja wording of RFC 053 § 4.1 is a first value: say if you find the project's own glossary uses other words), never `disabled`, no layout shift, the same height in both languages (the CSS rule of the B3 T3 fix covers text buttons; check that the checkbox row obeys the same independence from label length, **no per-language width**). The Whole word **description** (§ 4.5) with `aria-describedby` and the same text as `title`.
+3. **The rule**: `do_search` builds the query from the text **and** both options; the "same query steps" check (today `results.query.text.trim() == text`, around line 126) compares the whole `SearchQuery`; `F3`/Previous/Next unchanged. A toggle calls nothing but the state setter.
+4. **The status** (§ 4.3): the summary and the "No matches found." line name the options that were on **for the shown result** (taken from the result's query, not from the checkboxes now); nothing added when both are off. The existing announcement rules are unchanged (one announcement per action); say in the report whether the longer summary text changes what is spoken and how.
+5. Release QA lines (`docs/src/contributors/release-qa.md`, the search section) and `docs/src/new-users/search.md` (the options, the limits: separators, digits and underscore, Japanese). **No CHANGELOG line.**
+
+## Tests and evidence (cheapest first)
+1. Unit tests (§ 6.1): the stepping rule over text × options; the summary strings for the four settings in en and ja; the state outlives the panel's close (state at the root).
+2. Render tests (§ 6.2), including: not `disabled` while a search runs; the description attached.
+3. **Stand** (Broadway, `bw-keys.py`, each key once, the first key after focusing is never relied on): open `crates/pdf_engine/tests/fixtures/search-options-latin.pdf` (the file of the engine test). Read the panel's counts for `word` and `art` with each option setting and **compare them with the engine test's numbers in `observed.txt` for the whole file** (a search covers every page: add the pages as the report of the engine task says). Toggle with `Space`, then `Enter`: a new search; `Enter` again: a step. A toggle alone: no search (the status text unchanged). Focus never leaves the control you used. Panel height equal in English and Japanese (the extents method of the B3 report).
+4. Evidence for the Japanese part: only the description text and the counts of `search-options-japanese.pdf` for `東京`, default against whole word (equal, as measured). No more.
+
+## Do not
+Change the engine, the settings schema or the settings file; add a shortcut key; start a search from a toggle; hold the options per document; touch RFC 049's search-job design (it is a later, separate piece, and this panel work must not make it harder: the options live in the query, which a job will carry).
+
+## Report
+`.git-exclude/review-request/053-search-options-ui/README.md`: what was built and where; every test and what it shows; the stand table (panel count against engine count, per query and setting); the announcement finding (item 4 of Build); deviations; cargo tree comparison; CI run id; closing state. End with one line: what could not be tested and why (real input method, Windows and macOS, a real screen reader are the expected answers).

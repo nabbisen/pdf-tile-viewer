@@ -47,7 +47,7 @@ conversion may start a search.
 
 ## 4. Non-goals
 
-Case-sensitive and whole-word options (issue #63; the query type already has the two flags, the panel does not offer them: separate item);
+Case-sensitive and whole-word options (issue #63; the query type already has the two flags, the panel does not offer them: separate item, now RFC 053);
 progress and cancel of the search (RFC 049; this RFC must work with the model of today and not block it); results list/sidebar;
 "replace"; search across several documents; selecting the matched text for copy.
 

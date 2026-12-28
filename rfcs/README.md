@@ -114,11 +114,13 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 051 | [RFC 051 spike S4c: crash artefacts with a marker string, parent death with a stuck child, a deadline that learns from timeouts and pixels, the 58 dumps](handoffs/release-2.2.0/051-spike-s4c-open-items.md) |
 | 051 | [RFC 051 spike S5 (Linux): a run on the owner's real documents — numbers only, nothing copied](handoffs/release-2.2.0/051-spike-s5-real-documents-linux.md) |
 | 052 | [RFC 052: the tag prepares the Store draft (workflow, scripts, fakes, tests, documents)](handoffs/release-2.2.0/052-store-draft-from-the-tag.md) |
+| 053 | [Search options: match case and whole word](accepted/053-search-options-match-case-whole-word.md) | Accepted 2026-12-28 — 2.2.0 item B5 |
 | 052 | [RFC 052 follow-ups: the Windows rehearsal, the CLI's telemetry from its source; S5: dump switch before kill filters, progress on stderr](handoffs/release-2.2.0/052-follow-ups-and-s5-dump-switch.md) |
 | 051 | [Spike S5: the run on the owner's documents, by the dev team](handoffs/release-2.2.0/051-s5-run-on-the-owners-documents.md) |
 | 028/029 | [Session memory: the picker's last folder, the zoom view's scale](handoffs/release-2.2.0/028-029-session-memory.md) |
 | 063 | [Search options (#63), step 1: what PDFium does with match case and whole word — engine only](handoffs/release-2.2.0/063-search-options-engine-check.md) |
 | B3 | [Small truths, first batch (button rule, window title, panel shift, macOS wording, a comment) and stand hygiene](handoffs/release-2.2.0/b3-small-truths-1.md) |
+| 053 | [RFC 053: the two search options in the panel](handoffs/release-2.2.0/053-search-options-ui.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
