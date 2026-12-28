@@ -135,9 +135,10 @@ pub fn schedule_visible_renders(
                 // visible tasks before us.
             }
             let result = rs.get_or_render(request).await;
-            // A result is current only for the layout generation it was requested in and
-            // for the scale bucket that is still wanted (RFC 035 § 5.4). "Generation" here is
-            // the layout/scale/document one; a scroll is not a change of it.
+            // A result is current only for the count of scale changes (`render_gen`) it was
+            // requested in and for the scale bucket that is still wanted (RFC 035 § 5.4). The
+            // count changes with the scale only (`invalidate` in `viewer.rs`); a scroll is not a
+            // change of it.
             if *rg.peek() != current_gen
                 || ScaleBucket::from_scale(*scale_now.peek()) != scale_bucket
             {

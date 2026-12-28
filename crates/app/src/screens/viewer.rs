@@ -450,12 +450,14 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                         if *scroll_row.peek() != row {
                             scroll_row.set(row);
                         }
-                        // `render_gen` is the layout/scale/document generation (RFC 007, RFC 035
-                        // § 5.4): it changes when a render in flight has become wrong, and a scroll
-                        // does not do that. The scheduling effect reads `scroll_y` and
-                        // `viewport_height`, so a scroll re-runs it without a bump; a bump per
-                        // scroll event made the scheduler drop about half of the finished renders
-                        // during a scroll (RFC 049, measured). Do not bump it here.
+                        // `render_gen` counts changes of the **scale**: `invalidate` bumps it, and it is called
+                        // only after a change of the scale (`change_scale`, and a "Reset all settings" that
+                        // changes it). It starts at 0 in every viewer, so a new document is a new count; a
+                        // resize and a change of the columns do not bump it. A render that was started before
+                        // a bump is dropped when it finishes (`render.rs`). A scroll is not a change of the
+                        // scale: the scheduling effect reads `scroll_y` and `viewport_height`, so a scroll
+                        // re-runs it without a bump; a bump per scroll event made the scheduler drop about
+                        // half of the finished renders during a scroll (RFC 049, measured). Do not bump it here.
                         let h = evt.client_height() as f32;
                         if h > 0.0 { viewport_height.set(h); }
                     },
