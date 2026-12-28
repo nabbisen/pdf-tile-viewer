@@ -45,6 +45,15 @@ Fixtures:
                           of its bytes (a damaged file). The JPEG data are the
                           literals below, made once with PIL (see there).
 
+  search-options-latin.pdf, search-options-japanese.pdf
+                          Issue #63 (search options "match case" and "whole word"):
+                          one text page per case, Helvetica for the Latin file, a
+                          NON-embedded CID font (HeiseiMin-W3, Adobe-Japan1,
+                          UniJIS-UCS2-H) for the Japanese file, whose text PDFium
+                          extracts without any font installed (the char codes are
+                          Unicode). The pages are listed in the test
+                          `crates/pdf_engine/tests/smoke/search_options.rs`.
+
 Expected display-space geometry (RFC 034 section 5.3: origin top-left, y down,
 points; user-space point (ux, uy) in page box (x0 y0 x1 y1)):
   r0   (ux-x0, y1-uy)    r90  (uy-y0, ux-x0)
@@ -444,6 +453,78 @@ def build_jpeg_pdf(data: bytes, colorspace: str, decode: str = "") -> bytes:
     )
 
 
+SEARCH_OPTIONS_LATIN_PAGES = [
+    ["Word word WORD wOrd"],  # 1: case
+    ["art part artist art. art, art-house (art) art2 art_x"],  # 2: whole word
+    ["Art art ART"],  # 3: both
+    ["big dog, big  dog, BIG DOG"],  # 4: a phrase, a double space
+    ["a word here, word"],  # 5: a query with spaces around it
+    ["the Tile and the tile", "TILE again", "tiles and a tile"],  # 6: lines, geometry
+    # 7: one token per line, so that the matches of "art" tell which tokens whole word accepts
+    ["art", "art.", "art,", "(art)", "part", "artist", "art-house", "art2", "art_x", "art's", "art:", "\"art\""],
+]
+
+SEARCH_OPTIONS_JAPANESE_PAGES = [
+    ["\u4eca\u65e5\u306f\u6771\u4eac\u90fd\u3067\u4f1a\u8b70\u304c\u3042\u308a\u307e\u3059\u3002"],  # 1: running text with a word
+    ["\u6771\u4eac", "\u6771\u4eac\u3001\u5927\u962a\u3002", "\u6771\u4eac \u5927\u962a"],  # 2: the word alone, between marks, with a space
+    ["\u30c8\u30a6\u30ad\u30e7\u30a6 \u30bf\u30ef\u30fc", "\u30e9\u30b8\u30aa"],  # 3: katakana
+    ["\uff21\uff22\uff23 \uff41\uff42\uff43", "ABC abc", "ABCabc ABC"],  # 4: full-width and half-width Latin
+]
+
+
+def build_search_options_pdf(pages: list[list[str]], japanese: bool) -> bytes:
+    """One page per entry, one line of text per list item (24 pt, 40 pt apart from y=700 down).
+    Latin: Helvetica. Japanese: a Type0 font with a standard CMap and no embedded font program."""
+    if japanese:
+        font = (
+            b"<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /UniJIS-UCS2-H "
+            b"/DescendantFonts [4 0 R] >>"
+        )
+        descendant = (
+            b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 "
+            b"/CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> "
+            b"/FontDescriptor 5 0 R /DW 1000 >>"
+        )
+        descriptor = (
+            b"<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 "
+            b"/FontBBox [-123 -257 1001 910] /ItalicAngle 0 /Ascent 859 /Descent -140 "
+            b"/CapHeight 709 /StemV 69 >>"
+        )
+    else:
+        font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+        descendant = b"<< >>"
+        descriptor = b"<< >>"
+    n = len(pages)
+    first_page, first_content = 6, 6 + n
+    kids = " ".join(f"{first_page + i} 0 R" for i in range(n))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {n} >>".encode(),
+        font,
+        descendant,
+        descriptor,
+    ]
+    for i in range(n):
+        objects.append(
+            (
+                f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+                f"/Resources << /Font << /F1 3 0 R >> >> /Contents {first_content + i} 0 R >>"
+            ).encode()
+        )
+    for lines in pages:
+        ops = []
+        for k, line in enumerate(lines):
+            y = 700 - 40 * k
+            if japanese:
+                shown = "<" + line.encode("utf-16-be").hex().upper() + ">"
+            else:
+                shown = f"({pdf_string(line)})"
+            ops.append(f"BT /F1 24 Tf 72 {y} Td {shown} Tj ET")
+        stream = "\n".join(ops).encode()
+        objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream))
+    return assemble_objects(objects)
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -509,6 +590,13 @@ def main() -> None:
         build_jpeg_pdf(JPEG_RGB[: len(JPEG_RGB) * 6 // 10], "DeviceRGB")
     )
 
+    (OUT_DIR / "search-options-latin.pdf").write_bytes(
+        build_search_options_pdf(SEARCH_OPTIONS_LATIN_PAGES, japanese=False)
+    )
+    (OUT_DIR / "search-options-japanese.pdf").write_bytes(
+        build_search_options_pdf(SEARCH_OPTIONS_JAPANESE_PAGES, japanese=True)
+    )
+
     for name in (
         "single-page-basic.pdf",
         "multi-page-search.pdf",
@@ -526,6 +614,8 @@ def main() -> None:
         "jpeg-progressive.pdf",
         "jpeg-cmyk.pdf",
         "jpeg-truncated.pdf",
+        "search-options-latin.pdf",
+        "search-options-japanese.pdf",
     ):
         print(f"wrote {OUT_DIR / name}")
 
