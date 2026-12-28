@@ -128,7 +128,7 @@ outline navigation, and the picker remains a reliable intake path.
 
 ## Future RFC-F08 — File Picker Initial Directory Memory
 
-> Proposed as [RFC 028](../../rfcs/proposed/028-file-picker-initial-directory-memory.md).
+> Proposed as [RFC 028](../../rfcs/accepted/028-file-picker-initial-directory-memory.md).
 
 Planning status: deferred candidate, not part of RFC 026 or the 2.0.0 final
 release gate.
@@ -176,7 +176,7 @@ Icon-only toolbar buttons now use fixed square inline-flex centering.
 
 ## Future RFC-F10 — Zoom Scale Persistence
 
-> Proposed as [RFC 029](../../rfcs/proposed/029-zoom-overlay-scale-preservation.md).
+> Proposed as [RFC 029](../../rfcs/accepted/029-zoom-overlay-scale-preservation.md).
 
 Planning status: deferred candidate, not part of RFC 026 or the 2.0.0 final
 release gate.

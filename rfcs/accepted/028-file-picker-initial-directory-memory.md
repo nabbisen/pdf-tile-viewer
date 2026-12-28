@@ -3,9 +3,9 @@ project: PDF Tile Viewer
 document_family: Post-2.0 / v2.1 candidate RFCs
 language: English
 date: 2026-07-10
-status: Proposed
-baseline: PDF Tile Viewer 2.0.0 release candidate line
-priority: Post-2.0 candidate
+status: Accepted 2026-12-28 (owner: "Approved as suggested", 2.2.0 item B1; the design points of § 7 were decided by the architect against the owner's philosophy and are open to the owner's veto)
+baseline: PDF Tile Viewer 2.1.1 plus the unreleased 2.2.0 work
+priority: 2.2.0 Tier B item B1
 depends_on: RFC 002, RFC 016, RFC 025
 ---
 
@@ -40,7 +40,6 @@ persistent history.
 - Adding recent-file history.
 - Adding global settings for picker behavior.
 - Recording failed picker selections.
-- Entering the 2.0.0 final release gate.
 
 ## 5. Proposed Behavior
 
@@ -64,3 +63,12 @@ more predictable and avoids blending it with history semantics.
 - [ ] Password cancellation does not update the remembered directory.
 - [ ] The remembered directory is cleared when the app exits.
 - [ ] No path is written to settings, logs, or release artifacts.
+
+## 7. Design points decided 2026-12-28 (checked against "clean, safe, secure, robust, never confusing")
+
+1. **One rule, stated in one sentence: the picker starts in the folder of the document you opened last.** The first draft (§ 5) left out documents opened by drag and drop (or any other way than the picker). That would make the rule "the folder of the last document you opened *with the picker*", which a person cannot predict. **So every successful open updates the memory, whatever the way** (picker, drop, a file handed to the app at start). One place does it: where an open ends in `Opened`. A document that opens only after the password was given counts; one whose password was cancelled does not (§ 6).
+2. **Memory only, and not even a log line.** The folder is held in process memory, never written (settings, logs, error texts, test output), and is gone when the app exits. Nothing about it is shown in the interface.
+3. **No test of the folder on our side.** A check that the folder exists could block the interface on an unreachable network share. The folder is **passed as a hint**; the platform picker ignores a folder that does not exist and starts where it always does. (A test must show that nothing in our code touches the file system for this.)
+4. **Where the platform picker cannot honour the hint** (a sandbox that hands out its own paths, a picker without the option) the picker starts where it starts today. Nothing breaks and nothing is said.
+5. **Release QA gets lines** (Linux and Windows: the next *Open PDF…* starts in the last document's folder; after a failed open and after a cancelled password it does not move; after a drop it follows the dropped document). The CHANGELOG line is written only after the owner's check on Windows (the platform picker differs).
+

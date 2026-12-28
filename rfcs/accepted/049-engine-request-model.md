@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.2.0 candidate RFCs
 language: English
 date: 2026-12-19
-status: Accepted 2026-12-19 — the four decisions of § 9 accepted as recommended; philosophy refinements in § 9a
+status: Accepted 2026-12-19 — the four decisions of § 9 accepted as recommended; philosophy refinements in § 9a. RE-SCOPED 2026-12-28 (§ 11, owner: "Approved"): the render half is withdrawn; the search half stays in a smaller form that waits for real numbers
 baseline: PDF Tile Viewer 2.1.1 plus RFC 042 and RFC 050 (unreleased)
 priority: 2.2.0 committed item A3
 depends_on: RFC 005, RFC 007, RFC 010, RFC 035, RFC 040, RFC 050
@@ -141,3 +141,21 @@ The owner accepted the four decisions as recommended and asked that each be chec
 - [ ] Stop is a separate, always-present button; `Escape` stops a running search before it closes the panel; closing the panel stops the search (§ 9a R1–R3).
 - [ ] After Stop: no results, query kept, one announcement, focus unmoved; a dropped request is never shown as an error and never leaves a tile `Rendering` (§ 9a R4–R5).
 - [ ] When scrolling stops, a waiting search resumes; Stop is immediate within one unit (§ 9a R6).
+
+## 11. Re-scope (2026-12-28; owner: "Approved")
+
+**Why.** § 7a measured what the first draft only assumed. The engine thread stands still during a scroll; a visible render waits 15 / 45 / 122 ms behind the queue a scheduling pass makes; `End` to the last tile took 185 ms, of which about 15 ms is the queue; the only real loss was the per-scroll generation bump, and that is fixed (`984965d`). What is slow is **a search** (every other command waits for the rest of it) and, as S3 and S5 showed, **PNG encoding** (85–90 % of a tile's engine time at scale 5.0).
+
+**Withdrawn.** § 5.1 (classes, groups, epochs, upgrade of queued renders), § 5.2 as a general scheduler, goals 1 and 2 (priority and dropping of render work), the render parts of § 7 and of the acceptance list (first and second boxes), and R5's render case. A render request is not superseded or upgraded: it runs, and the app discards a stale result as it does today. *Reopened only by a measurement* that shows a visible render waiting behind renders for a time a person notices; it is not reopened by theory.
+
+**Kept, in the smallest form that does the job.**
+- **Search is a job on the engine thread**, run in units of N pages. **Two levels of service only:** every other request (render, outline, links, text layer, open, close) first, the next search unit only when none waits. Between two units the engine looks at its channel, so a render waits at most **one unit**, not the rest of the search.
+- **Progress** (`pages_done`, `pages_total`, `matches_so_far`; only the newest is kept) and **cancel by job id** (a new search for the document, closing it, or Stop). The result at the end equals the old single command's (page order, counts, highlight sets; a test shows it).
+- Messages stay **plain data** (ids, enums, numbers; no closure, `Arc` or channel in them: a test), so that they can cross the process boundary of RFC 051 later.
+- **The behaviour the owner accepted is unchanged:** § 5.4 and § 9a R1–R4 and R6 (a separate always-present Stop button, `Escape` stops a running search before it closes the panel, closing the panel stops it, a stopped search shows no partial results and one announcement, the search yields to scrolling and rendering). Only the machinery under them is smaller.
+
+**N and the progress rate are not set.** They wait for the real-document numbers of the S5 run (per page: the search time; per document: the whole search time of the one-character query `e`). **A rule fixed before the numbers are read:** the search half proceeds as designed only if the **longest whole-document search on the owner's documents is at least one second** (the commonly used limit below which a wait is felt as the app's own reaction, not as waiting; Nielsen 1993). Below that, a Stop button and a progress line would be controls for a wait nobody sees, which is the confusing kind of interface: then the Stop and progress parts are withdrawn too and only the yield (a render waits at most one unit) remains, if the numbers show it matters at all. The architect writes this decision down with the numbers beside it before any dev handoff of the job.
+
+**PNG encoding is a separate, measured task, not part of this RFC's mechanism.** Facts from the code: the encode runs on the engine thread right after the render (`pdf_engine/src/render.rs`, `encode_png`, the `png` crate with its default settings), and the app turns the bytes into a base64 data address for the web view. The S5 output shows render against encode time on the owner's real documents at each scale. **No change is proposed before those numbers are read.** What the task may then examine (each lossless, pixel-identical after decoding, by test): the encoder's compression and filter settings; encoding off the engine thread; the size of the answer. The handoff is written after the numbers.
+
+**Acceptance of this RFC after re-scope** (replaces § 10's first three and fifth boxes): the S5 numbers exist and the one-second rule is applied in writing; **if** the search half proceeds: a search shows progress, can be stopped by the control and by `Escape`, a render requested during a search waits at most one unit, the job's result equals the old command's on the test files, no closure/`Arc`/channel in a message type, and the R1–R4 and R6 boxes below hold. The render boxes are struck.
