@@ -73,3 +73,38 @@ fn the_grids_scale_is_not_touched_by_the_zoom_view() {
         assert!(!overlay.contains(word), "`{word}` in the zoom view");
     }
 }
+
+#[test]
+fn the_scale_buttons_at_their_limits_stay_focusable() {
+    // RFC 050 § 5.6 and Part 0: a `disabled` button drops the keyboard focus (in this modal view it would
+    // land on the close button, 8 presses of Zoom out away from the last useful one). B3 batch 2, U3.
+    let overlay = source("components/zoom_overlay.rs");
+    let blocks = super::source_scan::element_blocks(&overlay, "button");
+    for (title, test, limit) in [
+        (
+            "ZoomOut",
+            "*zoom_scale.read() <= ZOOM_SCALE_MIN",
+            "*zoom_scale.peek() <= ZOOM_SCALE_MIN",
+        ),
+        (
+            "ZoomIn",
+            "*zoom_scale.read() >= ZOOM_SCALE_MAX",
+            "*zoom_scale.peek() >= ZOOM_SCALE_MAX",
+        ),
+    ] {
+        let button = blocks
+            .iter()
+            .find(|b| b.text.contains(&format!("MessageKey::{title}")))
+            .unwrap_or_else(|| panic!("{title} button"));
+        assert!(
+            button
+                .text
+                .contains(&format!("\"aria-disabled\": if {test}"))
+        );
+        // the click at the limit returns before it changes anything
+        assert!(button.text.contains(&format!("if {limit} {{\n")));
+        assert!(button.text.contains("return;"));
+    }
+    let css = include_str!("../../assets/main.css");
+    assert!(css.contains("button.icon-btn[aria-disabled=\"true\"]"));
+}

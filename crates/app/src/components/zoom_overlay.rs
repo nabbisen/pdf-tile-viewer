@@ -246,8 +246,13 @@ pub fn ZoomOverlay(
                                 class: "ghost icon-btn",
                                 title: t(locale(), MessageKey::ZoomOut),
                                 "aria-label": t(locale(), MessageKey::ZoomOut),
-                                disabled: *zoom_scale.read() <= ZOOM_SCALE_MIN,
+                                // Not `disabled`: a disabled button drops the keyboard focus out of the modal view
+                                // (RFC 050 § 5.6); it stays focusable, the click at the limit changes nothing.
+                                "aria-disabled": if *zoom_scale.read() <= ZOOM_SCALE_MIN { "true" } else { "false" },
                                 onclick: move |_| {
+                                    if *zoom_scale.peek() <= ZOOM_SCALE_MIN {
+                                        return;
+                                    }
                                     let v = (*zoom_scale.peek() - ZOOM_SCALE_STEP).max(ZOOM_SCALE_MIN);
                                     set_scale(v);
                                 },
@@ -260,8 +265,11 @@ pub fn ZoomOverlay(
                                 class: "ghost icon-btn",
                                 title: t(locale(), MessageKey::ZoomIn),
                                 "aria-label": t(locale(), MessageKey::ZoomIn),
-                                disabled: *zoom_scale.read() >= ZOOM_SCALE_MAX,
+                                "aria-disabled": if *zoom_scale.read() >= ZOOM_SCALE_MAX { "true" } else { "false" },
                                 onclick: move |_| {
+                                    if *zoom_scale.peek() >= ZOOM_SCALE_MAX {
+                                        return;
+                                    }
                                     let v = (*zoom_scale.peek() + ZOOM_SCALE_STEP).min(ZOOM_SCALE_MAX);
                                     set_scale(v);
                                 },
