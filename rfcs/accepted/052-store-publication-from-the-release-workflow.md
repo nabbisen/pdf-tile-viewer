@@ -53,3 +53,6 @@ Each decision was read against "clean, safe, secure, robust, sophisticated; neve
 
 ## 6. Plan
 Handoff `rfcs/handoffs/release-2.2.0/052-store-draft-from-the-tag.md`, started only after the architect has read the environment rule back. A readiness check of mine includes the three read-only facts (R1). No tag is made by anyone but the owner.
+
+**Follow-ups reviewed 2026-12-27 (`.git-exclude/reviewed/052-follow-ups-review-2026-12-27.md`; `5a6907a`, `6e7498f`).** The Windows rehearsal of the scripts runs and passes on `windows-latest` (44 cases) and the real CLI is rehearsed against the telemetry file. From the CLI's source (v0.4.5, checked by the architect): with its default, every event carries the seller id; the scripts therefore write `{"TelemetryEnabled":false}` into `%LOCALAPPDATA%\Microsoft\MSStore.CLI\telemetrySettings.json` **before** `reconfigure`. Not verifiable: the receiver's address, what the Application Insights library adds itself, and that no event is sent. The two conditions for switching `STORE_PUBLISH` on are met; the real Store path remains unproven until the first stable tag with the variable set.
+
