@@ -121,6 +121,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 063 | [Search options (#63), step 1: what PDFium does with match case and whole word — engine only](handoffs/release-2.2.0/063-search-options-engine-check.md) |
 | B3 | [Small truths, first batch (button rule, window title, panel shift, macOS wording, a comment) and stand hygiene](handoffs/release-2.2.0/b3-small-truths-1.md) |
 | 053 | [RFC 053: the two search options in the panel](handoffs/release-2.2.0/053-search-options-ui.md) |
+| 053 | [RFC 053 follow-up: F3 and Shift+Enter on the option checkboxes](handoffs/release-2.2.0/053-follow-up-f3-on-checkboxes.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
