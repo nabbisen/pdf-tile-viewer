@@ -393,9 +393,13 @@ button:focus-visible, input:focus-visible, .page-tile:focus-visible {
    win and made it a large button among the compact ones of the row; the element selector gives this rule the
    same specificity and, being later, the win. */
 button.search-btn { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
-.search-summary { margin: 0; font-size: 0.85rem; }
+/* One height for the text buttons of the search panel, and one line height for its texts, as for the viewer's bars
+   above: left to the font, Japanese made the buttons and the status lines a few pixels taller than English, and the
+   rest of the page moved when the language changed. Nothing here depends on a label's length or language. */
+.search-panel button:not(.icon-btn) { height: 1.8rem; padding-top: 0; padding-bottom: 0; }
+.search-summary { margin: 0; font-size: 0.85rem; line-height: 1.3; }
 .search-summary.no-results { color: var(--muted); }
-.search-pages { margin: 0; font-size: 0.8rem; }
+.search-pages { margin: 0; font-size: 0.8rem; line-height: 1.3; }
 
 /* ── Tile search match marker ─────────────────────────────── */
 .page-tile.search-match .tile-image-area {
