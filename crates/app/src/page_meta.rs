@@ -4,7 +4,7 @@
 //! script that contains no logic: screen readers pick the voice from `lang`, and the document name
 //! they announce is `document.title` (it used to be the framework default and an empty language).
 
-use crate::i18n::Locale;
+use crate::i18n::{Locale, MessageKey, t};
 
 /// The BCP 47 tag of a catalog language.
 pub fn lang_tag(locale: Locale) -> &'static str {
@@ -12,6 +12,14 @@ pub fn lang_tag(locale: Locale) -> &'static str {
         Locale::En => "en",
         Locale::Ja => "ja",
     }
+}
+
+/// The title the window is **created** with, before the page runs and sets its own (`app.rs`,
+/// `window_title`): the app title in the language the app will use. It is the app's own rule,
+/// [`Locale::resolve`], applied to the same settings value (`ui.locale`), so the title bar does not
+/// start in English under a Japanese setting and then change.
+pub fn first_window_title(preference: Option<&str>) -> &'static str {
+    t(Locale::resolve(preference), MessageKey::AppTitle)
 }
 
 /// `<file> — <app title>` while a document is open, the app title otherwise. `document_name` is

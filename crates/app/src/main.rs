@@ -21,7 +21,6 @@ mod state;
 
 use app_services::engine_boot;
 use app_services::settings_service::SettingsStore;
-use i18n::{MessageKey, en};
 use packaging::pdfium_bundle::PdfiumLoadMode;
 
 #[cfg(test)]
@@ -57,7 +56,7 @@ fn main() {
         .with_cfg(
             dioxus::desktop::Config::new().with_window(
                 dioxus::desktop::WindowBuilder::new()
-                    .with_title(en::message(MessageKey::AppTitle))
+                    .with_title(page_meta::first_window_title(settings.ui.locale.as_deref()))
                     .with_inner_size(dioxus::desktop::LogicalSize::new(win_w, win_h)),
             ),
         )
