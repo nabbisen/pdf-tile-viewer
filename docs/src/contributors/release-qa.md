@@ -167,6 +167,19 @@ Use `text-100.pdf` or `text-1000.pdf`: a word that occurs on several pages, and 
 - [ ] **Screen reader (owner):** after a search, each `Enter` / `F3` / **Next match** is announced once ("Match 3 of 12 — page 5"); with a one-match word, pressing it again announces the end message again (each announcement is a new message, so identical text is heard twice). A new search announces **once**, the position of the first match (not "Searching…", the summary and the position one after another).
 - [ ] **Held key (owner):** hold `Enter` in the field with results: the view follows, the status settles on the last step, nothing freezes.
 
+### Match case and Whole word (RFC 053)
+
+Use `search-options-latin.pdf` (the file of the engine test, `crates/pdf_engine/tests/fixtures/`): a search covers every page, so the counts are the sums per row of the engine test (`crates/pdf_engine/tests/smoke/search_options.rs`, which prints them).
+
+- [ ] Under the search field there are two checkboxes, **Match case** and **Whole word**, in both languages, both off at the start of the app, the same panel height in English and Japanese.
+- [ ] Ticking or clearing a box starts **no** search (the status line does not change). `Enter` afterwards (in the field or on the checkbox) searches again; `Enter` once more steps to the next match.
+- [ ] `word` with **Match case** finds fewer matches than without; `art` with **Whole word** does not find `part`, `artist`, `art2`, `art_x`, and does find `art-house`, `(art)`.
+- [ ] The result names the options it was made with ("12 matches found (whole word) / 4p", "No matches found (match case)."); with both off nothing is added.
+- [ ] After a search with an option on, close the panel (`Escape`), open another document, open the panel: the boxes are still as you left them; after restarting the app both are off. Nothing about them appears in the settings file; **Reset all settings** leaves them alone.
+- [ ] A box can be ticked while a search runs; the running search is not changed, the next one uses it. A box never loses the keyboard focus.
+- [ ] **Screen reader (owner):** **Whole word** is announced with its description ("… It has no effect on Japanese text."), once, when the box gets the focus.
+- [ ] **Japanese (owner, with the input method):** a Japanese word (`東京`) with **Whole word** on finds the same as with it off; the description says so.
+
 ## 7. Outline and links (`navigation-links-outline.pdf`)
 
 - [ ] The ☰ button opens the outline panel; entries are listed.

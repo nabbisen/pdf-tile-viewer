@@ -16,6 +16,7 @@ use domain::document::DocumentPassword;
 
 use crate::components::error_panel::ErrorPanel;
 use crate::components::password_prompt::PasswordPrompt;
+use crate::components::search_panel::options::{SearchOptions, SearchOptionsMemory};
 use crate::components::settings_dialog::{SettingsDialog, SettingsDialogOpen, SettingsResetEpoch};
 use crate::components::settings_notice_region::SettingsNoticeRegion;
 use crate::components::zoom_overlay::ZoomScaleMemory;
@@ -59,6 +60,9 @@ pub fn App() -> Element {
     // opening another document. Memory only; the settings file keeps the starting value.
     let zoom_scale_memory = use_signal(|| None::<f32>);
     use_context_provider(|| ZoomScaleMemory(zoom_scale_memory));
+    // Match case / Whole word (RFC 053): off at every start, kept for the run above the viewer, never written.
+    let search_options = use_signal(SearchOptions::default);
+    use_context_provider(|| SearchOptionsMemory(search_options));
     // A completed "Reset all settings" gives the zoom view the settings value again (the file now
     // holds the default), like the grid's scale: only the counter changes it, not other edits.
     let mut zoom_reset_seen = use_signal(|| *settings_reset_epoch.peek());

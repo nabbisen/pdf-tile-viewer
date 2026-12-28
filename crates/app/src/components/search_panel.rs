@@ -9,13 +9,18 @@
 
 use dioxus::prelude::*;
 
-use domain::search::{Direction, SearchQuery, SearchRequest, match_position};
+use domain::search::{Direction, SearchRequest, match_position};
 use pdf_engine::worker::EngineHandle;
 
 use crate::i18n::failure;
 use crate::i18n::{Locale, MessageKey, fill, plural, t};
 use crate::keys::{install_search_field_guard, search_field_keys};
 use crate::state::{SearchMove, SearchState};
+
+pub mod options;
+use options::{
+    SearchOptions, SearchOptionsMemory, SearchOptionsRow, no_matches_text, same_query, summary_note,
+};
 
 #[component]
 pub fn SearchPanel(
@@ -30,6 +35,8 @@ pub fn SearchPanel(
     on_close: Callback<()>,
 ) -> Element {
     let locale: Memo<Locale> = use_context();
+    // Match case and Whole word (RFC 053): held at the app root, so they outlive this panel.
+    let SearchOptionsMemory(options) = use_context();
     let mut input_text = use_signal(|| {
         // Pre-fill if there's an existing confirmed query.
         match &*search_state.read() {
@@ -50,7 +57,7 @@ pub fn SearchPanel(
         }
         step_hint.set(false);
         let text = input_text.read().trim().to_string();
-        let query = SearchQuery::plain(text);
+        let query = options.peek().query(text);
         if !query.is_runnable() {
             // A visible hint instead of doing nothing (RFC 037 § 5.6.6).
             announce_state(search_state, status_seq, SearchState::QueryTooShort);
@@ -120,10 +127,12 @@ pub fn SearchPanel(
         if matches!(*search_state.peek(), SearchState::Searching) {
             return;
         }
+        // The query is the text and both options (RFC 053 § 4.2).
         let text = input_text.peek().trim().to_string();
+        let current = *options.peek();
         let unchanged = matches!(
             &*search_state.peek(),
-            SearchState::Results { results, .. } if results.query.text.trim() == text
+            SearchState::Results { results, .. } if same_query(&results.query, &text, current)
         );
         if unchanged {
             on_step.call(if backward {
@@ -135,6 +144,14 @@ pub fn SearchPanel(
             do_search.call(());
         }
     });
+
+    // `Enter` on one of the options' checkboxes is the same `Enter` as in the field (an implicit
+    // submit, as in a form): a new search for a changed query, a step for an unchanged one. A toggle
+    // itself (`Space`, a click) only sets the option and searches nothing (RFC 053 § 4.2).
+    // A callback that stays the same between renders (`use_callback`): the row is then not rendered again
+    // for every typed character of the field, which re-renders this panel.
+    let submit_from_option = use_callback(move |_: ()| on_submit.call(false));
+    let close_from_option = on_close;
 
     let mut do_clear = move || {
         announce_state(search_state, status_seq, SearchState::Idle);
@@ -218,6 +235,8 @@ pub fn SearchPanel(
                     "×"
                 }
             }
+
+            SearchOptionsRow { on_escape: close_from_option, on_submit: submit_from_option }
 
             StatusLine {
                 text: summary,
@@ -339,13 +358,14 @@ pub fn status_text(locale: Locale, state: &SearchState, step_hint: bool) -> Opti
                         t(locale, MessageKey::SearchSummaryMatches),
                     );
                     format!(
-                        "{n} {label} / {p}{}",
+                        "{n} {label}{} / {p}{}",
+                        summary_note(locale, SearchOptions::of(&results.query)),
                         t(locale, MessageKey::PageCountSuffix)
                     )
                 }
             },
         ),
-        SearchState::NoResults { .. } => Some(t(locale, MessageKey::SearchNoMatches).to_string()),
+        SearchState::NoResults { query } => Some(no_matches_text(locale, SearchOptions::of(query))),
         SearchState::QueryTooShort => Some(t(locale, MessageKey::SearchQueryTooShort).to_string()),
     }
 }
@@ -373,3 +393,66 @@ pub fn position_status(
 
 #[cfg(test)]
 mod tests;
+
+/// Builders of states and texts for the tests of the options (`options/tests.rs`).
+#[cfg(test)]
+mod tests_support {
+    use super::*;
+    use domain::search::{SearchHighlightSet, SearchResultSet};
+
+    /// The summary line of a finished search of `matches` matches on `pages` pages made under `options`.
+    pub fn summary_of(
+        locale: Locale,
+        options: SearchOptions,
+        matches: usize,
+        pages: usize,
+    ) -> String {
+        let state = SearchState::Results {
+            results: results_for(options, matches, pages),
+            highlights: highlights_for(options),
+            current: None,
+            wrapped: None,
+        };
+        status_text(locale, &state, false).unwrap()
+    }
+
+    /// A result of two matches on page 1 with the first (or the given) one current.
+    pub fn results_state(options: SearchOptions, current: Option<(usize, usize)>) -> SearchState {
+        SearchState::Results {
+            results: results_for(options, 2, 1),
+            highlights: highlights_for(options),
+            current: current.map(|(page, index)| domain::search::MatchRef {
+                page: domain::document::PageIndex(page),
+                index,
+            }),
+            wrapped: None,
+        }
+    }
+
+    fn results_for(options: SearchOptions, matches: usize, pages: usize) -> SearchResultSet {
+        let per_page = matches / pages.max(1);
+        let rest = matches - per_page * pages;
+        SearchResultSet {
+            document_id: domain::document::DocumentId(1),
+            generation: domain::document::DocumentGeneration(0),
+            query: options.query("word"),
+            pages: (0..pages)
+                .map(|i| domain::search::PageSearchSummary {
+                    page_index: domain::document::PageIndex(i),
+                    match_count: per_page + if i == 0 { rest } else { 0 },
+                })
+                .collect(),
+            total_matches: matches,
+            searched_at: std::time::SystemTime::UNIX_EPOCH,
+        }
+    }
+
+    fn highlights_for(options: SearchOptions) -> SearchHighlightSet {
+        SearchHighlightSet {
+            document_id: domain::document::DocumentId(1),
+            generation: domain::document::DocumentGeneration(0),
+            query: options.query("word"),
+            pages: Vec::new(),
+        }
+    }
+}

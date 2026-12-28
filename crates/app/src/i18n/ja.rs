@@ -124,6 +124,16 @@ pub fn message(key: MessageKey) -> Option<&'static str> {
             "{total} 件中 {number} 件目 \u{2014} ページ {page}。先頭まで到達したため、最後から続けます。"
         }
         MessageKey::SearchNothingToStep => "移動できる検索結果がまだありません。",
+        MessageKey::SearchOptionMatchCase => "大文字と小文字を区別する",
+        MessageKey::SearchOptionWholeWord => "単語単位で検索",
+        MessageKey::SearchWholeWordHelp => {
+            "単語全体に一致するものだけを探します。単語の区切りは空白と句読点で、数字とアンダースコアは単語の一部として扱います。日本語のテキストには効果がありません。"
+        }
+        MessageKey::SearchOptionMatchCaseNote => "大文字と小文字を区別",
+        MessageKey::SearchOptionWholeWordNote => "単語単位",
+        MessageKey::SearchOptionsJoin => "、",
+        MessageKey::SearchSummaryOptionsNote => "（{options}）",
+        MessageKey::SearchNoMatchesWithOptions => "一致するテキストが見つかりません（{options}）。",
         MessageKey::SettingsNoticeDamagedFile => {
             "設定ファイルを読み込めなかったため、初期設定を使用しています。破損したファイルは同じフォルダーに保管されています。"
         }

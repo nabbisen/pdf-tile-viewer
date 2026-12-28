@@ -127,6 +127,16 @@ pub fn message(key: MessageKey) -> &'static str {
             "Match {number} of {total} \u{2014} page {page}. Reached the start, continued from the end."
         }
         MessageKey::SearchNothingToStep => "There are no search results to move through yet.",
+        MessageKey::SearchOptionMatchCase => "Match case",
+        MessageKey::SearchOptionWholeWord => "Whole word",
+        MessageKey::SearchWholeWordHelp => {
+            "Matches whole words only. Words are separated by spaces and punctuation; digits and underscores belong to the word. It has no effect on Japanese text."
+        }
+        MessageKey::SearchOptionMatchCaseNote => "match case",
+        MessageKey::SearchOptionWholeWordNote => "whole word",
+        MessageKey::SearchOptionsJoin => ", ",
+        MessageKey::SearchSummaryOptionsNote => " ({options})",
+        MessageKey::SearchNoMatchesWithOptions => "No matches found ({options}).",
         MessageKey::SettingsNoticeDamagedFile => {
             "The settings file could not be read, so default settings are in use. The damaged file was kept next to it."
         }

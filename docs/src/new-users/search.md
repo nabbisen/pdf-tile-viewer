@@ -40,6 +40,30 @@ page; it is the only one with the outline, so it does not depend on colour.
 - **The search field is not disabled while a search runs;** it only waits. A second `Enter` during that time is ignored.
 - A match whose position could not be worked out (see the last note) is still counted and reached: the view goes to its page.
 
+## Match case and Whole word
+
+Two checkboxes under the search field change what counts as a match. Both are off when the app starts and stay as
+you set them until you quit (they are kept while you close the panel and while you open another document; they are
+not saved in the settings file).
+
+- **Match case**: `word` no longer finds `Word` or `WORD`.
+- **Whole word**: `art` finds `art`, `art.`, `(art)`, `art-house` and `art's`, but not `part` or `artist`. Words are
+  separated by spaces and punctuation. **Digits and the underscore belong to the word**, so `art2` and `art_x` are not
+  matches for `art`.
+- **Whole word has no effect on Japanese text.** Japanese is written without spaces between words, so there is
+  nothing to separate; a search for `東京` finds the same places with the box ticked or not (also inside `東京都`).
+  It works for Latin letters inside a Japanese document. Full-width Latin letters (`ＡＢＣ`) match full-width letters
+  only, not the half-width ones.
+
+Ticking or clearing a box **does not start a search**; it applies to the next one. A search is a new search when the
+word or either box differs from the one whose result is shown: `Enter` (in the field or on a checkbox) then searches
+again; with the same word and the same boxes, `Enter` steps to the next match as before. `F3`, **Previous match**
+and **Next match** always step through the result that is shown. The status line says which options that result was
+made with ("No matches found (whole word).", "12 matches found (match case, whole word) / 4p"), so a box left on
+never silently narrows a result.
+
+A run of spaces in the search text counts as one space; spaces at the start and the end are ignored.
+
 ## Clearing search
 
 Click **Clear** to remove all markers. The document is not reloaded;
@@ -47,7 +71,7 @@ the highlight state is app-side only.
 
 ## Notes
 
-- The search is case-insensitive by default (PDFium's default options).
+- The search is case-insensitive by default (PDFium's default options); **Match case** changes that.
 - Search never modifies the PDF file on disk (RFC 010/011 non-mutating rule).
 - Highlights in the zoom overlay are aligned using coordinate transforms from
   PDF point space to the displayed page, including rotated and cropped pages (RFC 011, RFC 034).
