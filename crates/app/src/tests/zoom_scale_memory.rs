@@ -102,7 +102,7 @@ fn the_scale_buttons_at_their_limits_stay_focusable() {
                 .contains(&format!("\"aria-disabled\": if {test}"))
         );
         // the click at the limit returns before it changes anything
-        assert!(button.text.contains(&format!("if {limit} {{\n")));
+        assert!(button.text.contains(&format!("if {limit} {{")));
         assert!(button.text.contains("return;"));
     }
     let css = include_str!("../../assets/main.css");
