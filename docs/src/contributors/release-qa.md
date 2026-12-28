@@ -37,6 +37,9 @@ Record: version, commit, platform, date, tester.
 - [ ] Choosing `not-a-pdf.pdf` shows "This file is not a valid PDF document." and stays on the dashboard.
 - [ ] Dropping one `.pdf` on the dashboard opens it (Linux drag/drop: see RFC 027).
 - [ ] After **← Back**, the dashboard lists the document under "This session"; clicking it reopens it.
+- [ ] The first **Open PDF…** after the start uses the chooser's own default folder. Open a document from a folder you do not usually use, press **← Back**, then **Open PDF…**: the chooser starts in that document's folder (RFC 028; Linux and Windows).
+- [ ] That folder moves only when a document opened: after choosing `not-a-pdf.pdf` from another folder (it fails), and after cancelling a password prompt for a document from another folder, the next **Open PDF…** still starts in the folder of the document that opened last. A document opened by dropping, from "This session", or after giving its password counts as opened: the next chooser starts in its folder.
+- [ ] Close the application and start it again: the first **Open PDF…** is back at the chooser's default folder (the folder is not saved anywhere).
 
 ## 2. Scale: shortcuts and gestures (viewer focused, 100-page document)
 

@@ -50,7 +50,9 @@ linearly.
 
 ## File opening
 
-- **File picker**: click "Open PDF…" on the dashboard.
+- **File picker**: click "Open PDF…" on the dashboard. The picker starts in
+  the folder of the document you opened last; this is kept only until you close
+  the app.
 - **Drag and drop**: drop a single PDF file onto the dashboard window.
 - **History**: documents opened during the current session are listed for
   quick re-opening. History is session-only by default (privacy safe).

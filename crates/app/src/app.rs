@@ -1,6 +1,6 @@
 //! Root component (RFC 001 shell, M5: settings persistence + drag-drop).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dioxus::document::{self, Title};
 use dioxus::prelude::*;
@@ -42,6 +42,9 @@ pub fn App() -> Element {
     let history = use_signal(SessionHistory::default);
     let last_error: Signal<Option<MessageKey>> = use_signal(|| None);
     let password_prompt: Signal<Option<PasswordPromptState>> = use_signal(|| None);
+    // The folder of the document opened last in this run (RFC 028): process memory only, never
+    // written, never logged, and not shown. The next `Open PDF…` starts there.
+    let last_folder: Signal<Option<PathBuf>> = use_signal(|| None);
 
     use_context_provider(|| settings);
     use_context_provider(|| locale);
@@ -129,6 +132,7 @@ pub fn App() -> Element {
                 history,
                 last_error,
                 password_prompt,
+                last_folder,
                 session_service.clone(),
                 None,
             );
@@ -144,6 +148,7 @@ pub fn App() -> Element {
                         let history2 = history;
                         let last_error2 = last_error;
                         let password_prompt2 = password_prompt;
+                        let last_folder2 = last_folder;
                         let session_service2 = session_service.clone();
                         Callback::new(move |path: PathBuf| {
                             open_action(
@@ -151,6 +156,7 @@ pub fn App() -> Element {
                                 history2,
                                 last_error2,
                                 password_prompt2,
+                                last_folder2,
                                 session_service2.clone(),
                                 Some(path),
                             ).call(());
@@ -259,6 +265,7 @@ pub fn App() -> Element {
                                 }
                                 match result {
                                     Ok(OpenDocumentOutcome::Opened(session)) => {
+                                        remember_opened_folder(last_folder, &path);
                                         if let Some(service) = &session_service {
                                             service.opened(&session);
                                         }
@@ -294,6 +301,7 @@ fn open_action(
     mut history: Signal<SessionHistory>,
     mut last_error: Signal<Option<MessageKey>>,
     mut password_prompt: Signal<Option<PasswordPromptState>>,
+    last_folder: Signal<Option<PathBuf>>,
     session_service: Option<SessionService>,
     path: Option<PathBuf>,
 ) -> Callback<()> {
@@ -303,7 +311,11 @@ fn open_action(
         spawn(async move {
             let resolved = match path_opt {
                 Some(p) => Some(p),
-                None => app_services::platform::pick_pdf_file().await,
+                // The folder is a hint, passed as it is: no check that it exists (RFC 028 § 7.3).
+                None => {
+                    let start_in = last_folder.peek().clone();
+                    app_services::platform::pick_pdf_file(start_in).await
+                }
             };
             let Some(resolved_path) = resolved else {
                 return; // cancelled
@@ -320,6 +332,7 @@ fn open_action(
 
             match document_service::open_document(&engine, &resolved_path).await {
                 Ok(OpenDocumentOutcome::Opened(session)) => {
+                    remember_opened_folder(last_folder, &resolved_path);
                     if let Some(service) = &session_service {
                         service.opened(&session);
                     }
@@ -341,4 +354,16 @@ fn open_action(
             }
         });
     })
+}
+
+/// Remember the folder of a document that has just opened, whatever the way it was opened
+/// (picker, drop, the recent list, a password given): called from the two places where an open
+/// ends in `Opened`, and nowhere else (RFC 028 § 7.1).
+fn remember_opened_folder(mut memory: Signal<Option<PathBuf>>, opened: &Path) {
+    let next = app_services::platform::folder_after(
+        memory.peek().clone(),
+        opened,
+        app_services::platform::OpenEnd::Opened,
+    );
+    memory.set(next);
 }

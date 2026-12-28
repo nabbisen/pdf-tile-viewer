@@ -7,6 +7,7 @@ mod engine_baseline_mirror;
 mod i18n;
 pub(crate) mod node;
 mod own_scroll_keys;
+mod picker_memory;
 mod save_errors;
 mod scroll_generation;
 mod search_field;
