@@ -24,6 +24,8 @@ Use PDF Tile Viewer when you need to:
 
 The Latest executables on multiple platforms are in [Releases](https://github.com/nabbisen/pdf-tile-viewer/releases). No Installation is required. Just launch the executable to start.
 
+The macOS builds are built and tested by the project's continuous integration; nobody on the project has tried them by hand.
+
 ### Note: This app is not code-signed.
 
 Your OS (Windows / macOS) may show a security warning.

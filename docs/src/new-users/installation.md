@@ -76,6 +76,8 @@ The `2.0.2` release is **unsigned**. On macOS or Windows the OS may show a secur
 prompt the first time you run the executable. See `NOTICE` for PDFium
 provenance and version information.
 
+The macOS builds are built and tested by the project's continuous integration; nobody on the project has tried them by hand.
+
 ## Licences of the included libraries
 
 Every program archive (Linux, Windows, macOS) and the Microsoft Store package contain `THIRD-PARTY-LICENSES.txt` next to `LICENSE` and
