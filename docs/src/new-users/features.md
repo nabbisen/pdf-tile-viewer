@@ -31,6 +31,8 @@ linearly.
 - Click any tile to open it in a full-page zoom overlay.
 - Navigate previous/next/first/last page inside the overlay.
 - Adjust zoom scale independently from the tile grid.
+- The zoom overlay keeps the scale you chose until you close the app, also
+  when you open another page or another document.
 - Search highlights remain visible in the zoomed view.
 - Select and copy visible PDF text in the zoomed page when the PDF exposes a
   usable text layer.

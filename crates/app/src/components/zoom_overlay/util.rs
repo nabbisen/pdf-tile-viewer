@@ -9,6 +9,16 @@ use domain::search::PageHighlightSet;
 use crate::components::highlight::{HighlightBox, highlight_boxes};
 use domain::text::{PageTextLayer, TextLayerSegment};
 
+/// The scale the zoom view opens at (RFC 029 § 7.1, § 7.3): the scale remembered in this run if
+/// there is one, else the settings value; either way within the view's own limits. A remembered
+/// value that is not a number is ignored.
+pub fn start_scale(settings_value: f32, remembered: Option<f32>) -> f32 {
+    remembered
+        .filter(|value| value.is_finite())
+        .unwrap_or(settings_value)
+        .clamp(super::ZOOM_SCALE_MIN, super::ZOOM_SCALE_MAX)
+}
+
 /// Extract PNG image dimensions from the IHDR chunk without full decode.
 pub fn png_dimensions(data: &[u8]) -> Option<(u32, u32)> {
     if data.len() < 24 || &data[..8] != b"\x89PNG\r\n\x1a\n" {

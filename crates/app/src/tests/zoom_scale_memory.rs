@@ -1,0 +1,75 @@
+//! Guards for the zoom view's scale of the session (RFC 029 § 7): it lives at the app root, one
+//! function changes it, the settings file is never written from it, and the grid's scale is not
+//! touched.
+
+use std::path::Path;
+
+use super::source_scan::app_sources;
+
+fn source(name: &str) -> String {
+    app_sources()
+        .into_iter()
+        .find(|(path, _)| path == Path::new(name))
+        .map(|(_, text)| text)
+        .unwrap_or_else(|| panic!("{name}"))
+}
+
+#[test]
+fn the_memory_is_provided_by_the_app_root_and_by_nothing_below_it() {
+    assert_eq!(
+        source("app.rs")
+            .matches("use_context_provider(|| ZoomScaleMemory(")
+            .count(),
+        1
+    );
+    for (path, text) in app_sources() {
+        if path != Path::new("app.rs") {
+            assert!(
+                !text.contains("ZoomScaleMemory(zoom")
+                    && !text.contains("use_context_provider(|| ZoomScaleMemory"),
+                "{}: a viewer-level value would be lost when another document is opened",
+                path.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn the_scale_changes_in_one_place_and_the_memory_is_written_there_only() {
+    let overlay = source("components/zoom_overlay.rs");
+    // `set_scale` is the only writer of the overlay's scale and of the remembered one.
+    assert_eq!(overlay.matches("zoom_scale.set(").count(), 1);
+    assert_eq!(overlay.matches("remembered_scale.set(").count(), 1);
+    // The four ways (two keys, two buttons) go through it.
+    assert_eq!(overlay.matches("set_scale(v)").count(), 4);
+}
+
+#[test]
+fn the_remembered_scale_is_never_written_to_the_settings() {
+    for (path, text) in app_sources() {
+        for (n, line) in text.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            assert!(
+                !(code.contains("zoom_overlay_scale") && code.contains(" = ")),
+                "{}:{}: the zoom view's scale must not be assigned to the settings",
+                path.display(),
+                n + 1
+            );
+        }
+    }
+}
+
+#[test]
+fn the_remembered_scale_is_read_once_at_the_start_of_the_view() {
+    let overlay = source("components/zoom_overlay.rs");
+    assert_eq!(overlay.matches("remembered_scale.peek()").count(), 1);
+    assert!(overlay.contains("util::start_scale("));
+}
+
+#[test]
+fn the_grids_scale_is_not_touched_by_the_zoom_view() {
+    let overlay = source("components/zoom_overlay.rs");
+    for word in ["ViewerScale", "ScaleChange", "default_scale"] {
+        assert!(!overlay.contains(word), "`{word}` in the zoom view");
+    }
+}

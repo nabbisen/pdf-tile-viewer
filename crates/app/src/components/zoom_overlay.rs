@@ -42,6 +42,13 @@ const ZOOM_SCALE_MIN: f32 = 0.5;
 const ZOOM_SCALE_MAX: f32 = 8.0;
 const ZOOM_SCALE_STEP: f32 = 0.3;
 
+/// The zoom view's scale as the person last set it in this run (RFC 029 § 7.1, § 7.2). Held by the
+/// root component, above the viewer: going **Back** and opening another document destroys the
+/// viewer, and the scale must survive that. `None` until the scale was changed once; then the
+/// settings value is the start. Process memory only: **never written to the settings file**.
+#[derive(Clone, Copy)]
+pub struct ZoomScaleMemory(pub Signal<Option<f32>>);
+
 #[component]
 pub fn ZoomOverlay(
     document_id: DocumentId,
@@ -63,13 +70,19 @@ pub fn ZoomOverlay(
     let render_service: RenderService = use_context();
     let text_service: TextLayerService = use_context();
 
+    let ZoomScaleMemory(mut remembered_scale) = use_context();
+    // Starts from the remembered scale, else from the settings value (RFC 029 § 7.1).
     let mut zoom_scale = use_signal(|| {
-        settings
-            .read()
-            .viewer
-            .zoom_overlay_scale
-            .clamp(ZOOM_SCALE_MIN, ZOOM_SCALE_MAX)
+        util::start_scale(
+            settings.read().viewer.zoom_overlay_scale,
+            *remembered_scale.peek(),
+        )
     });
+    // The one way a scale changes: the overlay shows it and the session remembers it.
+    let mut set_scale = move |value: f32| {
+        zoom_scale.set(value);
+        remembered_scale.set(Some(value));
+    };
     let zoom_image: Signal<ZoomImageState> =
         use_signal(|| ZoomImageState::Loading { previous: None });
     let zoom_text_layer: Signal<ZoomTextLayerState> = use_signal(|| ZoomTextLayerState::Loading);
@@ -202,11 +215,11 @@ pub fn ZoomOverlay(
                         ShortcutAction::ZoomLast => goto(page_count.saturating_sub(1)),
                         ShortcutAction::ZoomScaleUp => {
                             let v = (*zoom_scale.peek() + ZOOM_SCALE_STEP).min(ZOOM_SCALE_MAX);
-                            zoom_scale.set(v);
+                            set_scale(v);
                         }
                         ShortcutAction::ZoomScaleDown => {
                             let v = (*zoom_scale.peek() - ZOOM_SCALE_STEP).max(ZOOM_SCALE_MIN);
-                            zoom_scale.set(v);
+                            set_scale(v);
                         }
                         _ => {}
                     }
@@ -236,7 +249,7 @@ pub fn ZoomOverlay(
                                 disabled: *zoom_scale.read() <= ZOOM_SCALE_MIN,
                                 onclick: move |_| {
                                     let v = (*zoom_scale.peek() - ZOOM_SCALE_STEP).max(ZOOM_SCALE_MIN);
-                                    zoom_scale.set(v);
+                                    set_scale(v);
                                 },
                                 "−"
                             }
@@ -250,7 +263,7 @@ pub fn ZoomOverlay(
                                 disabled: *zoom_scale.read() >= ZOOM_SCALE_MAX,
                                 onclick: move |_| {
                                     let v = (*zoom_scale.peek() + ZOOM_SCALE_STEP).min(ZOOM_SCALE_MAX);
-                                    zoom_scale.set(v);
+                                    set_scale(v);
                                 },
                                 "+"
                             }

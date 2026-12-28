@@ -367,3 +367,122 @@ fn keep_previous_is_false_for_the_same_page_and_bucket() {
         ScaleBucket(270)
     ));
 }
+
+// ── The scale the zoom view starts at (RFC 029 § 7) ───────────────────────────
+
+#[test]
+fn start_scale_is_the_settings_value_when_nothing_is_remembered() {
+    assert_eq!(start_scale(2.7, None), 2.7);
+}
+
+#[test]
+fn start_scale_is_the_remembered_value_when_there_is_one() {
+    assert_eq!(start_scale(2.7, Some(4.2)), 4.2);
+    assert_eq!(start_scale(2.7, Some(1.5)), 1.5);
+}
+
+#[test]
+fn start_scale_keeps_a_settings_value_outside_the_views_range_inside_it() {
+    // The settings accept 0.2 to 8.0; the view works between 0.5 and 8.0 (RFC 029 § 7.3).
+    assert_eq!(start_scale(0.2, None), super::super::ZOOM_SCALE_MIN);
+    assert_eq!(start_scale(8.0, None), super::super::ZOOM_SCALE_MAX);
+    assert_eq!(start_scale(100.0, None), super::super::ZOOM_SCALE_MAX);
+}
+
+#[test]
+fn start_scale_keeps_a_remembered_value_at_each_limit() {
+    assert_eq!(
+        start_scale(2.7, Some(super::super::ZOOM_SCALE_MIN)),
+        super::super::ZOOM_SCALE_MIN
+    );
+    assert_eq!(
+        start_scale(2.7, Some(super::super::ZOOM_SCALE_MAX)),
+        super::super::ZOOM_SCALE_MAX
+    );
+}
+
+#[test]
+fn start_scale_ignores_a_remembered_value_that_is_not_a_number() {
+    assert_eq!(start_scale(2.7, Some(f32::NAN)), 2.7);
+    assert_eq!(start_scale(2.7, Some(f32::INFINITY)), 2.7);
+}
+
+// ── The overlays stay aligned at a remembered scale that is not the default ──
+
+/// What the overlay does for a scale: the engine renders the page at the scale's bucket
+/// (`ScaleBucket`, 10 % steps), and the overlays are placed from the rendered size.
+fn rendered_size_at(scale: f32) -> (u32, u32) {
+    let bucket = ScaleBucket::from_scale(scale).as_scale();
+    let page = descriptor();
+    (
+        (page.display_width_points * bucket).round() as u32,
+        (page.display_height_points * bucket).round() as u32,
+    )
+}
+
+#[test]
+fn highlights_text_and_links_stay_aligned_at_remembered_scales() {
+    let text_layer = PageTextLayer {
+        document_id: DocumentId(1),
+        generation: DocumentGeneration(2),
+        page_index: PageIndex(0),
+        segments: vec![TextLayerSegment {
+            segment_index: 0,
+            text: "Hello".to_string(),
+            rect: page_rect(),
+        }],
+    };
+    let highlights = vec![PageHighlightSet {
+        page_index: PageIndex(0),
+        highlights: vec![TextHighlight {
+            match_index: 0,
+            page_rects: vec![page_rect()],
+        }],
+    }];
+    let page_links = PageLinkSet {
+        document_id: DocumentId(1),
+        generation: DocumentGeneration(2),
+        page_index: PageIndex(0),
+        links: vec![PageLink {
+            id: PageLinkId(7),
+            rect: page_rect(),
+            target: NavigationTarget::InternalDestination(NavigationDestination {
+                page_index: PageIndex(1),
+                view: DestinationView::PageOnly,
+            }),
+        }],
+        limit_status: NavigationLimitStatus::default(),
+    };
+    // The default (2.7), two values a person can have chosen with the keys, and both limits.
+    for scale in [1.5_f32, 2.7, 5.0, 0.5, 8.0] {
+        let remembered = start_scale(2.7, Some(scale));
+        let (w, h) = rendered_size_at(remembered);
+        let highlight =
+            zoom_highlight_rects(PageIndex(0), &[descriptor()], &highlights, None, w, h);
+        let text = zoom_text_segment_rects(PageIndex(0), &[descriptor()], &text_layer, w, h);
+        let link = zoom_page_link_rects(PageIndex(0), &[descriptor()], &page_links, w, h);
+        assert_eq!(
+            (highlight.len(), text.len(), link.len()),
+            (1, 1, 1),
+            "scale {scale}"
+        );
+        // The three layers are placed by one transform ...
+        assert_eq!(text[0].rect, highlight[0].rect, "text, scale {scale}");
+        assert_eq!(link[0].rect, highlight[0].rect, "link, scale {scale}");
+        // ... and it is the page rectangle times the scale the image was rendered at.
+        let factor = ScaleBucket::from_scale(remembered).as_scale();
+        let rect = &highlight[0].rect;
+        let expected = page_rect();
+        for (got, want, what) in [
+            (rect.x, expected.x * factor, "x"),
+            (rect.y, expected.y * factor, "y"),
+            (rect.width, expected.width * factor, "width"),
+            (rect.height, expected.height * factor, "height"),
+        ] {
+            assert!(
+                (got - want).abs() <= 0.01 * want.max(1.0) + 1.0,
+                "scale {scale}: {what} is {got}, expected about {want}"
+            );
+        }
+    }
+}

@@ -46,7 +46,7 @@ fn the_picker_gets_the_memory_as_a_hint_and_nothing_else_reads_it() {
     assert!(source.contains("pick_pdf_file(start_in)"));
     // Read by the picker call only (`peek` once), written by the one helper (`set` once).
     assert_eq!(source.matches("last_folder.peek()").count(), 1);
-    assert_eq!(source.matches("memory.set(").count(), 1);
+    assert_eq!(source.matches("memory.set(next)").count(), 1);
 }
 
 #[test]

@@ -97,6 +97,9 @@ must not close or freeze at any step.
 - [ ] `+` and `=` raise the overlay zoom by 30 percentage points; `-` lowers it; limits 50% and 800%.
 - [ ] The overlay's own `+`/`−` buttons do the same; neither the keys nor the buttons close the application.
 - [ ] While the overlay is open, `+` / `-` do not change the tile-grid scale after closing.
+- [ ] The zoom view keeps its scale for the run (RFC 029): press `+` twice on one page (note the percentage), close the view, open another page: the same percentage; close it and open the same page: the same. Go **← Back**, open another document, open the zoom view: still the same percentage. The tile grid's scale is unchanged by all of this.
+- [ ] With a search active and the zoom view at a scale that is not the starting one (for example 150% and 500%), the highlights, the selected text and a link's area still lie on the text they belong to.
+- [ ] Close the application and start it again: the zoom view opens at the settings value (270% by default); **Reset all settings…** also takes it back to that value.
 - [ ] `Escape` closes the overlay and the viewer stays open (one press closes one layer; also after stepping to the last page with the **Next** button).
 - [ ] The **Close** button closes the overlay and the viewer stays open.
 - [ ] With a search active, highlights appear on the zoomed page at the matching text.

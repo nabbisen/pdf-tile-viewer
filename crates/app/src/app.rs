@@ -18,6 +18,7 @@ use crate::components::error_panel::ErrorPanel;
 use crate::components::password_prompt::PasswordPrompt;
 use crate::components::settings_dialog::{SettingsDialog, SettingsDialogOpen, SettingsResetEpoch};
 use crate::components::settings_notice_region::SettingsNoticeRegion;
+use crate::components::zoom_overlay::ZoomScaleMemory;
 use crate::i18n::{self, Locale, MessageKey, t};
 use crate::page_meta;
 use crate::screens::dashboard::Dashboard;
@@ -54,6 +55,22 @@ pub fn App() -> Element {
     let settings_reset_epoch = use_signal(|| 0u64);
     use_context_provider(|| SettingsDialogOpen(settings_dialog_open));
     use_context_provider(|| SettingsResetEpoch(settings_reset_epoch));
+    // The zoom view's scale of this run (RFC 029): above the viewer, so it survives going Back and
+    // opening another document. Memory only; the settings file keeps the starting value.
+    let zoom_scale_memory = use_signal(|| None::<f32>);
+    use_context_provider(|| ZoomScaleMemory(zoom_scale_memory));
+    // A completed "Reset all settings" gives the zoom view the settings value again (the file now
+    // holds the default), like the grid's scale: only the counter changes it, not other edits.
+    let mut zoom_reset_seen = use_signal(|| *settings_reset_epoch.peek());
+    use_effect(move || {
+        let epoch_now = *settings_reset_epoch.read();
+        if epoch_now == *zoom_reset_seen.peek() {
+            return;
+        }
+        zoom_reset_seen.set(epoch_now);
+        let mut memory = zoom_scale_memory;
+        memory.set(None);
+    });
 
     // The services share one engine; `SessionService` owns the session lifecycle (RFC 035).
     let session_service: Option<SessionService> = state::engine().map(|engine| {
