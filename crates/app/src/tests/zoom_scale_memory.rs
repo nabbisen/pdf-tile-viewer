@@ -108,3 +108,25 @@ fn the_scale_buttons_at_their_limits_stay_focusable() {
     let css = include_str!("../../assets/main.css");
     assert!(css.contains("button.icon-btn[aria-disabled=\"true\"]"));
 }
+
+#[test]
+fn the_scale_is_a_live_region_with_a_hidden_prefix() {
+    // B3 batch 2, U3b: pressing + or - was silent. The value is announced once per change; the visible
+    // text stays "330%" (the prefix is `sr-only`), no new control, no new shortcut.
+    let overlay = source("components/zoom_overlay.rs");
+    let spans = super::source_scan::element_blocks(&overlay, "span");
+    let label = spans
+        .iter()
+        .find(|b| b.text.contains("scale-label"))
+        .expect("the scale label");
+    assert!(label.text.contains("role: \"status\""));
+    assert!(label.text.contains("class: \"sr-only\""));
+    assert!(label.text.contains("MessageKey::ZoomScaleLabel"));
+    assert!(
+        label
+            .text
+            .contains("(*zoom_scale.read() * 100.0).round() as i32")
+    );
+    // exactly one such live region in the overlay: one announcement per change
+    assert_eq!(overlay.matches("role: \"status\"").count(), 1);
+}

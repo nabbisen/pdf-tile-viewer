@@ -258,7 +258,11 @@ pub fn ZoomOverlay(
                                 },
                                 "−"
                             }
-                            span { class: "muted scale-label",
+                            // A polite live region that exists before its text changes: the new scale is read
+                            // once per change, with its meaning ("Zoom 330%": the prefix is not drawn). The
+                            // text is the same when the value is not, so nothing is written then.
+                            span { class: "muted scale-label", role: "status",
+                                span { class: "sr-only", {t(locale(), MessageKey::ZoomScaleLabel)} " " }
                                 "{(*zoom_scale.read() * 100.0).round() as i32}%"
                             }
                             button {
