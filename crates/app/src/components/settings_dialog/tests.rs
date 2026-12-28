@@ -316,11 +316,22 @@ fn the_languages_are_three_native_radios_in_one_named_group() {
         assert!(radio.text.contains("checked:"));
         assert!(radio.text.contains("onchange:"));
     }
-    // a fieldset with a legend names the group
+    // a fieldset with a legend names the one real group (the three language radios); the single check box is
+    // not a group: a plain block with a caption, its help attached to the check box itself (B3 batch 2, U1)
     let fieldsets = element_blocks(DIALOG, "fieldset");
-    assert_eq!(fieldsets.len(), 2);
-    assert!(fieldsets.iter().all(|f| f.text.contains("legend {")));
+    assert_eq!(fieldsets.len(), 1);
+    assert!(fieldsets[0].text.contains("legend {"));
     assert!(fieldsets[0].text.contains("SettingsLanguageLegend"));
+    let checkbox = element_blocks(DIALOG, "input")
+        .into_iter()
+        .find(|b| b.text.contains("settings-full-path-checkbox"))
+        .expect("the check box");
+    assert!(
+        checkbox
+            .text
+            .contains("\"aria-describedby\": \"settings-full-path-help\"")
+    );
+    assert_eq!(DIALOG.matches("id: \"settings-full-path-help\"").count(), 1);
 }
 
 #[test]

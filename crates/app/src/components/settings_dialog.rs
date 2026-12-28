@@ -305,24 +305,29 @@ pub fn SettingsDialog() -> Element {
                     }
                 }
 
-                fieldset {
-                    class: "settings-group",
-                    "aria-describedby": "settings-full-path-help",
-                    legend { {t(locale(), MessageKey::SettingsTitleLegend)} }
-                    div { class: "settings-option",
-                        input {
-                            id: "settings-full-path-checkbox",
-                            r#type: "checkbox",
-                            checked: show_full_path,
-                            onchange: move |e| apply.call(SettingsChange::SetFullPathInTitle(e.checked())),
-                            onkeydown: editable_field_keys(escape, None),
-                        }
-                        label { r#for: "settings-full-path-checkbox",
-                            {t(locale(), MessageKey::SettingsFullPathLabel)}
-                        }
+                // One checkbox is not a group: a plain block with a caption (a fieldset made the screen reader
+                // say "Window title, panel" before the checkbox), and the help is the checkbox's own description.
+                div { class: "settings-block",
+                    div { class: "settings-block-title",
+                        span { {t(locale(), MessageKey::SettingsTitleLegend)} }
                     }
-                    p { id: "settings-full-path-help", class: "muted settings-help",
-                        {t(locale(), MessageKey::SettingsFullPathHelp)}
+                    div { class: "settings-block-body",
+                        div { class: "settings-option",
+                            input {
+                                id: "settings-full-path-checkbox",
+                                r#type: "checkbox",
+                                "aria-describedby": "settings-full-path-help",
+                                checked: show_full_path,
+                                onchange: move |e| apply.call(SettingsChange::SetFullPathInTitle(e.checked())),
+                                onkeydown: editable_field_keys(escape, None),
+                            }
+                            label { r#for: "settings-full-path-checkbox",
+                                {t(locale(), MessageKey::SettingsFullPathLabel)}
+                            }
+                        }
+                        p { id: "settings-full-path-help", class: "muted settings-help",
+                            {t(locale(), MessageKey::SettingsFullPathHelp)}
+                        }
                     }
                 }
 

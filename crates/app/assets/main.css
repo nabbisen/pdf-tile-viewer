@@ -617,6 +617,17 @@ button.zoom-link-overlay.external:focus-visible {
 .settings-dialog h2 { margin: 0; font-size: 1.1rem; }
 .settings-group { margin: 0.9rem 0 0; padding: 0.5rem 0.8rem 0.7rem; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 6px; }
 .settings-group legend { padding: 0 0.3rem; font-size: 0.9rem; color: var(--muted); }
+/* A block with a caption on its border, drawn like a fieldset with a legend (the border starts at the middle of the
+   caption's line) but made of plain elements: the caption is in the flow of the page's text, not a group's name. */
+.settings-block { margin: 0.9rem 0 0; }
+/* The caption sits on the top border like a fieldset's legend: two border segments left and right of the text (their
+   height is half the caption's line, in any language) and the body below with the other three sides. */
+.settings-block-title { display: flex; align-items: flex-start; font-size: 0.9rem; color: var(--muted); }
+.settings-block-title span { padding: 0 0.3rem; }
+.settings-block-title::before, .settings-block-title::after { content: ""; box-sizing: border-box; height: 50%; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-bottom: none; }
+.settings-block-title::before { width: calc(0.8rem + 1px); border-right: none; border-top-left-radius: 6px; }
+.settings-block-title::after { flex: 1; border-left: none; border-top-right-radius: 6px; }
+.settings-block-body { padding: calc(0.45rem + 1px) 0.8rem 0.7rem; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-top: none; border-radius: 0 0 6px 6px; }
 .settings-option { display: flex; align-items: center; gap: 0.5rem; margin: 0.3rem 0; }
 .settings-option label { cursor: pointer; }
 .settings-help { margin: 0.4rem 0 0; font-size: 0.85rem; }
