@@ -389,7 +389,10 @@ button:focus-visible, input:focus-visible, .page-tile:focus-visible {
   background: var(--bg); color: var(--fg); font-size: 0.95rem;
 }
 .search-input:focus { outline: 2px solid var(--accent); border-color: transparent; }
-.search-btn { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
+/* The Search button is `primary search-btn`. `button.primary` (same specificity, earlier in the file) used to
+   win and made it a large button among the compact ones of the row; the element selector gives this rule the
+   same specificity and, being later, the win. */
+button.search-btn { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
 .search-summary { margin: 0; font-size: 0.85rem; }
 .search-summary.no-results { color: var(--muted); }
 .search-pages { margin: 0; font-size: 0.8rem; }
