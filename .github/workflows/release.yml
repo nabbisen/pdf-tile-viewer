@@ -442,7 +442,7 @@ jobs:
         shell: bash
         run: bash ci/store-scripts-self-test.sh
 
-  # ── Source archive (matches ci/archive-source.sh layout) ─────────────────
+  # ── Source archive: `git archive` of the tagged commit (ci/archive-source.sh, RFC 054) ─
   source:
     name: source archive
     needs: verify-tag

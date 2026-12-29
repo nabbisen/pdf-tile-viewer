@@ -474,6 +474,8 @@ jobs:
         run: bash ci/verify-release-tag-self-test.sh
       - name: Self-test verify-release-assets
         run: bash ci/verify-release-assets-self-test.sh
+      - name: Self-test archive-source (the source archive is a function of the commit)
+        run: bash ci/archive-source-self-test.sh
       - name: Self-test extract-changelog
         run: bash ci/extract-changelog-self-test.sh
       - name: Self-test set-version

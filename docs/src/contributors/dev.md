@@ -315,8 +315,8 @@ below), compresses them
 into a flat archive with `bin/` and `resources/` at archive root, then runs the
 RFC 018 packaged-artifact smoke gate against the final archive. Each build uploads
 exactly its own archive. A source archive (`ci/archive-source.sh`) is built in
-parallel **outside the checkout** (a checkout can still track an old tarball under
-`dist/`). The final `release` job — the only job with `contents: write` — refuses
+parallel **outside the checkout**: it is `git archive` of the tagged commit (the tracked files, nothing
+else; the same commit gives the same tar stream). The final `release` job — the only job with `contents: write` — refuses
 to publish unless `ci/verify-release-assets.sh` finds exactly the five expected,
 correctly versioned files, then creates the GitHub Release. The release notes are
 the **CHANGELOG section of that version** (`ci/extract-changelog.sh`, which fails if
