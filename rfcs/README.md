@@ -32,6 +32,7 @@ Execution order was serial and is recorded in the Developer Handoffs below.
 | 039 | [Viewer Scale Shortcut Crash (Emergency Fix)](done/039-scale-shortcut-crash-hotfix.md) | Implemented (v2.0.1) |
 | 040 | [Tile Retention Window](done/040-tile-retention-window.md) | Implemented (v2.0.2); measured acceptance partly met (§ 9) |
 | 041 | [Auto columns follow the space the page grid has](accepted/041-auto-columns-follow-the-grid-area.md) | Accepted 2026-12-29 — 2.2.0 item B2 |
+| 054 | [Release hygiene: PDFium pin note, source archive from the commit, build provenance, certification gate](proposed/054-release-hygiene.md) | Proposed 2026-12-29 — 2.2.0 item B4; decisions D1–D4 for the owner |
 | 043 | [System Locale Detection](done/043-system-locale-detection.md) | Implemented (v2.0.2) |
 
 ## Implemented — 2.1.0
