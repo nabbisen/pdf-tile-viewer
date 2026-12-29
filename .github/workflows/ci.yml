@@ -476,6 +476,18 @@ jobs:
         run: bash ci/verify-release-assets-self-test.sh
       - name: Self-test archive-source (the source archive is a function of the commit)
         run: bash ci/archive-source-self-test.sh
+      # The PDFium pin (RFC 054): the agreement of its five places blocks (one build must not test one PDFium and
+      # ship another); the age note only reports (a summary line; a warning only when the pin is older than 56
+      # days and a newer release exists; an unreachable API is a notice, never a failure). Read-only token.
+      - name: PDFium pin - the five places agree
+        run: bash ci/pdfium-pin.sh check
+      - name: PDFium pin - age note (never blocking)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash ci/pdfium-pin.sh age
+      - name: Self-test the PDFium pin script
+        run: bash ci/pdfium-pin-self-test.sh
       - name: Self-test extract-changelog
         run: bash ci/extract-changelog-self-test.sh
       - name: Self-test set-version

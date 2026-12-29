@@ -405,12 +405,18 @@ before anything is extracted. Honest limitation: a pin protects against later si
 replacement of an asset, not against a compromise that already existed when the hash
 was recorded.
 
+CI shows one line per push to `main` ("PDFium pin `chromium/8206` (date), N days old; latest
+`chromium/NNNN` (date)"). A warning appears only when the pin is **older than 56 days** (two
+Chrome stable cycles) **and** a newer release exists; it never fails a build, and updating
+stays a deliberate, reviewed act (this procedure).
+
 Bump procedure (one commit; tag and hashes change together):
 
 1. Choose the new `chromium/NNNN` release of `bblanchon/pdfium-binaries` that
    matches the `pdfium-render` symbol set, and set `PDFIUM_RELEASE_TAG` in
-   `ci.yml`, `release.yml`, `msix-store.yml` and `ci/fetch-pdfium.sh`, and the tag in
-   `ci/package-linux.sh`.
+   `ci.yml`, `release.yml`, `msix-build.yml` and `ci/fetch-pdfium.sh`, and the tag in
+   `ci/package-linux.sh`. `bash ci/pdfium-pin.sh check` fails when these five places
+   disagree or when `ci/pdfium-checksums.txt` lacks the five assets of the pin.
 2. Download each asset (`pdfium-linux-x64`, `pdfium-linux-arm64`, `pdfium-win-x64`,
    `pdfium-mac-arm64`, `pdfium-mac-x64`) **twice, in separate invocations**, and
    confirm the two SHA-256 values are identical; also compare them with GitHub's
