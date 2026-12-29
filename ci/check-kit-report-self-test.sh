@@ -15,20 +15,26 @@ BASELINE="${SCRIPT_DIR}/kit-baseline.txt"
 die() { echo "ERROR: $*" >&2; exit 1; }
 gate() { python3 -I "${SCRIPT_DIR}/check-kit-report.py" "$@"; }
 
-# make_report <file> [name=RESULT ...] [+name=RESULT to add a test] [-name to drop one]
+# make_report <file> [name=RESULT ...] [+name=RESULT to add a test] [-name to drop one] [@version=TEXT: the VERSION of the
+# report's root element (default: the baseline's own Kit version); '@version=' leaves the attribute out]
 make_report() {
     local file="$1"; shift
     python3 -I - "${BASELINE}" "${file}" "$@" <<'PY'
 import sys
 base, out, *edits = sys.argv[1:]
 tests = []
+version = ""
 for line in open(base, encoding="utf-8"):
     line = line.strip()
-    if line and not line.startswith("#"):
+    if line.startswith("# kit-version:"):
+        version = line.partition(":")[2].strip()
+    elif line and not line.startswith("#"):
         result, _, name = (p.strip() for p in line.partition("|"))
         tests.append([name, result])
 for e in edits:
-    if e.startswith("+"):
+    if e.startswith("@version="):
+        version = e[len("@version="):]
+    elif e.startswith("+"):
         name, _, result = e[1:].partition("=")
         tests.append([name, result])
     elif e.startswith("-"):
@@ -40,7 +46,7 @@ for e in edits:
                 t[1] = result
 body = ["\ufeff<?xml version=\"1.0\" encoding=\"utf-8\"?>",
         "<?xml-stylesheet type='text/xsl' href='C:\\ProgramData\\Windows App Certification Kit\\results.xsl'?>",
-        "<REPORT OVERALL_RESULT=\"WARNING\" VERSION=\"10.0.26100.9457\">", "  <REQUIREMENTS>",
+        "<REPORT OVERALL_RESULT=\"WARNING\"" + (f" VERSION=\"{version}\"" if version else "") + ">", "  <REQUIREMENTS>",
         "    <REQUIREMENT NUMBER=\"1\" TITLE=\"all tests of the fake\">"]
 for i, (name, result) in enumerate(tests):
     body += [f"      <TEST INDEX=\"{i}\" NAME=\"{name}\" OPTIONAL=\"FALSE\">", "        <MESSAGES />",
@@ -62,7 +68,7 @@ expect_not() { [[ "$2" != *"$1"* ]] || die "did not expect '$1' in: $2"; echo "o
 
 R="${WORK}/ok.xml"; make_report "${R}"
 run_expect_ok "a report equal to the baseline (22 PASS, one known WARNING, one known FAIL) passes" gate "${R}"
-if [[ -n "${KIT_REAL_REPORT:-}" ]]; then run_expect_ok "the REAL report of the 2.1.x package passes" gate "${KIT_REAL_REPORT}" --kit-version "$(sed -n 's/^# kit-version: //p' "${BASELINE}")"; fi
+if [[ -n "${KIT_REAL_REPORT:-}" ]]; then run_expect_ok "the REAL report of the 2.1.x package passes" gate "${KIT_REAL_REPORT}"; fi
 
 R="${WORK}/regress.xml"; make_report "${R}" "App manifest=FAIL"
 blocked "one PASS turned FAIL blocks, and names the test" "regression: 'App manifest' was PASS in the baseline and is now FAIL" "${R}"
@@ -71,38 +77,44 @@ blocked "one PASS turned WARNING blocks" "'Branding' was PASS in the baseline an
 R="${WORK}/worse.xml"; make_report "${R}" "DPIAwarenessValidation=FAIL"
 blocked "WARNING -> FAIL of a known weak test blocks" "'DPIAwarenessValidation' was WARNING in the baseline and is now FAIL" "${R}"
 R="${WORK}/vanished.xml"; make_report "${R}" "-Properties"
-# The Kit's version (follow-up): a MISSING baseline-PASS test blocks only under the baseline's own Kit.
+# The Kit's version (follow-up 2): the report itself says which Kit made it (`VERSION` of its root element), and the baseline
+# says which Kit it was taken from (`# kit-version:`); a MISSING baseline-PASS test blocks only when the two are equal.
 V="$(sed -n 's/^# kit-version: //p' "${BASELINE}")"
 [[ -n "${V}" ]] || die "ci/kit-baseline.txt has no '# kit-version:' line"
-blocked "a baseline-PASS test missing from the report, same Kit version, blocks" "'Properties' was PASS in the baseline and is not in the report" "${R}" --kit-version "${V}"
 CHANGED="the Kit has changed: update ci/kit-baseline.txt in a commit that says why"
+blocked "a baseline-PASS test missing from the report, report of the same Kit version, blocks" "'Properties' was PASS in the baseline and is not in the report" "${R}"
+o="$(output_of "${R}")"; expect_in "Kit version (from the report) ${V}, baseline's ${V}" "${o}" "the summary line says both versions"
 for other in "10.0.26100.9999" "11.0.1.0"; do
-    o="$(output_of "${R}" --kit-version "${other}")"; gate "${R}" --kit-version "${other}" >/dev/null 2>&1 || die "a missing test under another Kit (${other}) must not block"
-    expect_in "::warning::Kit test 'Properties' was PASS in the baseline and is not in the report: ${CHANGED}" "${o}" "same test missing, Kit ${other}: a warning that names the test and says the Kit has changed; does not block"
+    R="${WORK}/vanished-${other}.xml"; make_report "${R}" "-Properties" "@version=${other}"
+    o="$(output_of "${R}")"; gate "${R}" >/dev/null 2>&1 || die "a missing test in a report of another Kit (${other}) must not block"
+    expect_in "::warning::Kit test 'Properties' was PASS in the baseline and is not in the report: ${CHANGED}" "${o}" "same test missing, report of Kit ${other}: a warning that names the test and says the Kit has changed; does not block"
     expect_not "regression" "${o}" "...and it does not say 'regression'"
 done
-o="$(output_of "${R}")"; gate "${R}" >/dev/null 2>&1 || die "a missing test with no Kit version must not block"
-expect_in "${CHANGED}" "${o}" "no --kit-version at all behaves as a different Kit: a warning, no block"
-for odd in "unknown" "10.0.26100.9457::error::x" ""; do
-    o="$(gate "${R}" --kit-version "${odd}" 2>&1)" || die "an unusable Kit version (${odd}) must behave as unknown, not block"
-    expect_in "${CHANGED}" "${o}" "an unusable --kit-version (${odd:-empty}) behaves as an unknown Kit"
+R="${WORK}/vanished-noversion.xml"; make_report "${R}" "-Properties" "@version="
+o="$(output_of "${R}")"; gate "${R}" >/dev/null 2>&1 || die "a missing test in a report without a version must not block"
+expect_in "${CHANGED}" "${o}" "a report with no VERSION behaves as a different Kit: a warning, no block"
+expect_in "Kit version (from the report) unknown" "${o}" "...and the summary line says 'unknown'"
+for odd in "unknown" "10.0.26100.9457::error::x" "v10.0.26100.9457" "10.0.26100.9457.1"; do
+    R="${WORK}/vanished-odd.xml"; make_report "${R}" "-Properties" "@version=${odd}"
+    o="$(gate "${R}" 2>&1)" || die "an unusable report version (${odd}) must behave as unknown, not block"
+    expect_in "${CHANGED}" "${o}" "an unusable VERSION in the report (${odd}) behaves as an unknown Kit"
     expect_not "::error::x" "${o}" "...and is not printed into a workflow command"
 done
-o="$(gate "${R}" --kit-version 2>&1)" || die "--kit-version without a value (an empty variable is dropped by PowerShell) must not crash or block"
-expect_in "${CHANGED}" "${o}" "--kit-version without a value behaves as unknown"
-o="$(output_of "${R}" --kit-version "${V}")"; expect_in "Kit version ${V}, baseline's ${V}" "${o}" "the summary line says both versions"
-R="${WORK}/worse-newkit.xml"; make_report "${R}" "Branding=FAIL"
-blocked "a PASS test that is present and FAIL blocks under ANOTHER Kit version too" "'Branding' was PASS in the baseline and is now FAIL" "${R}" --kit-version "10.0.26100.9999"
-blocked "...and with an unknown Kit version" "'Branding' was PASS in the baseline and is now FAIL" "${R}"
-R="${WORK}/worse2-newkit.xml"; make_report "${R}" "DPIAwarenessValidation=FAIL"
-blocked "WARNING -> FAIL blocks under another Kit version too" "'DPIAwarenessValidation' was WARNING in the baseline and is now FAIL" "${R}" --kit-version "10.0.26100.9999"
-R="${WORK}/vanished-and-worse.xml"; make_report "${R}" "-Properties" "Branding=FAIL"
-blocked "another Kit: a vanished test only warns, but a present failing one still blocks" "'Branding' was PASS in the baseline and is now FAIL" "${R}" --kit-version "10.0.26100.9999"
-o="$(output_of "${R}" --kit-version "10.0.26100.9999")"; expect_in "Kit test 'Properties' was PASS in the baseline and is not in the report: ${CHANGED}" "${o}" "...and the vanished one is still named as a warning"
+R="${WORK}/worse-newkit.xml"; make_report "${R}" "Branding=FAIL" "@version=10.0.26100.9999"
+blocked "a PASS test that is present and FAIL blocks under ANOTHER Kit version too" "'Branding' was PASS in the baseline and is now FAIL" "${R}"
+R="${WORK}/worse-nokit.xml"; make_report "${R}" "Branding=FAIL" "@version="
+blocked "...and with no version in the report" "'Branding' was PASS in the baseline and is now FAIL" "${R}"
+R="${WORK}/worse2-newkit.xml"; make_report "${R}" "DPIAwarenessValidation=FAIL" "@version=10.0.26100.9999"
+blocked "WARNING -> FAIL blocks under another Kit version too" "'DPIAwarenessValidation' was WARNING in the baseline and is now FAIL" "${R}"
+R="${WORK}/vanished-and-worse.xml"; make_report "${R}" "-Properties" "Branding=FAIL" "@version=10.0.26100.9999"
+blocked "another Kit: a vanished test only warns, but a present failing one still blocks" "'Branding' was PASS in the baseline and is now FAIL" "${R}"
+o="$(output_of "${R}")"; expect_in "Kit test 'Properties' was PASS in the baseline and is not in the report: ${CHANGED}" "${o}" "...and the vanished one is still named as a warning"
 R="${WORK}/vanished.xml"
 grep -v '^# kit-version:' "${BASELINE}" > "${WORK}/noversion.txt"
-o="$(gate "${R}" --baseline "${WORK}/noversion.txt" --kit-version "${V}" 2>&1)" || die "a baseline without a Kit version: a missing test must not block"
+o="$(gate "${R}" --baseline "${WORK}/noversion.txt" 2>&1)" || die "a baseline without a Kit version: a missing test must not block"
 expect_in "baseline's unknown" "${o}" "a baseline without a version line never equals a Kit: a warning"
+o="$(gate "${R}" --kit-version "${V}" 2>&1)" && die "the removed --kit-version argument must not be accepted silently" || true
+expect_in "Usage" "${o}" "the removed --kit-version argument is refused (usage), not ignored"
 
 R="${WORK}/new.xml"; make_report "${R}" "+A brand new test=FAIL"
 o="$(output_of "${R}")"; gate "${R}" >/dev/null 2>&1 || die "a new test must never block"

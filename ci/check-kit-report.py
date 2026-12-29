@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """The Windows App Certification Kit gate (RFC 054 H4): blocks a release only on a REGRESSION.
 
-Usage: check-kit-report.py REPORT.xml [--baseline ci/kit-baseline.txt] [--kit-present true|false] [--kit-version N.N.N.N]
+Usage: check-kit-report.py REPORT.xml [--baseline ci/kit-baseline.txt] [--kit-present true|false]
 
 Rules (exactly what was measured, no more):
   * a test that is PASS in the baseline and is not PASS now (it is in the report with another result) -> blocking, under any Kit version
   * a test that is PASS in the baseline and is MISSING from the report                         -> blocking when the Kit is the baseline's
-        Kit (the line `# kit-version: N` of the baseline equals --kit-version); with another or an unknown Kit version it is a
+        Kit (the `VERSION` attribute of the report's root element equals the line `# kit-version: N` of the baseline: both are
+        the Kit's own statement of which Kit it is; the report is the evidence, no other reading is used); with another or an
+        absent or unusable report version it is a
         ::warning:: ("the Kit has changed: update ci/kit-baseline.txt in a commit that says why"), never blocking: a newer Kit
         may have renamed the test. A regression is only a regression against the same Kit.
   * a known non-passing test (WARNING/FAIL in the baseline) that is WORSE now (WARNING -> FAIL) -> blocking
@@ -78,7 +80,8 @@ def option(args, name):
 
 
 def read_report(path):
-    """{test name: result} (the worst, if a name occurs twice), or None when there is no usable report."""
+    """({test name: result} (the worst, if a name occurs twice), the report's `VERSION` as N.N.N.N or None), or None when there
+    is no usable report."""
     try:
         raw = open(path, "rb").read()
     except OSError:
@@ -100,7 +103,10 @@ def read_report(path):
         previous = found.get(name)
         if previous is None or RANK.get(result, 3) > RANK.get(previous, 3):
             found[name] = result
-    return found or None
+    if not found:
+        return None
+    version = (root.get("VERSION") or "").strip()
+    return found, (version if VERSION.match(version) else None)
 
 
 def main(argv):
@@ -110,9 +116,6 @@ def main(argv):
     baseline_path = os.path.join(here, "kit-baseline.txt")
     baseline_path = option(args, "--baseline") or baseline_path
     kit_present = option(args, "--kit-present") != "false"
-    kit_version = option(args, "--kit-version")
-    if kit_version is not None and not VERSION.match(kit_version):
-        kit_version = None  # an unknown Kit (also what a failed probe passes): treated as a Kit that has changed
     if len(args) != 1:
         print(__doc__, file=sys.stderr)
         return 2
@@ -129,13 +132,14 @@ def main(argv):
         return 0
 
     baseline, baseline_version = read_baseline(baseline_path)
-    same_kit = kit_version is not None and kit_version == baseline_version
-    report = read_report(args[0])
-    if report is None:
+    read = read_report(args[0])
+    if read is None:
         out("::error::The Kit did not produce a report: re-run the job. (The report is missing, empty or unreadable. This is a problem of the runner, not a finding about the package.)")
         flush(summary_path, lines)
         return 1
 
+    report, kit_version = read
+    same_kit = kit_version is not None and kit_version == baseline_version
     blocked, warned, better, changed = [], [], [], []
     for name, was in sorted(baseline.items()):
         now = report.get(name)
@@ -158,13 +162,13 @@ def main(argv):
 
     counts = {k: sum(1 for v in report.values() if v == k) for k in RANK}
     out(f"Kit report: {len(report)} tests, {counts['PASS']} PASS, {counts['WARNING']} WARNING, {counts['FAIL']} FAIL; "
-        f"baseline {len(baseline)} tests. Kit version {kit_version or 'unknown'}, baseline's {baseline_version or 'unknown'}. "
+        f"baseline {len(baseline)} tests. Kit version (from the report) {kit_version or 'unknown'}, baseline's {baseline_version or 'unknown'}. "
         f"Blocking: {len(blocked)}, warnings: {len(warned) + len(changed)}, better: {len(better)}.")
     for m in warned:
         out(f"::warning::Kit test {m}. It does not block; look at it and update ci/kit-baseline.txt in a commit that says why.")
     for m in changed:
         out(f"::warning::Kit test {m}: the Kit has changed: update ci/kit-baseline.txt in a commit that says why "
-            f"(Kit version now: {kit_version or 'unknown'}; the baseline's: {baseline_version or 'unknown'}). It does not block.")
+            f"(Kit version of the report: {kit_version or 'unknown'}; the baseline's: {baseline_version or 'unknown'}). It does not block.")
     for m in better:
         out(f"::notice::Kit test {m}: please update ci/kit-baseline.txt in a commit that says why.")
     for m in blocked:

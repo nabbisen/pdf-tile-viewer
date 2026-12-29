@@ -197,8 +197,8 @@ Notes:
   (RFC 054):** `ci/check-kit-report.py` compares it with `ci/kit-baseline.txt` (22 tests PASS, two known:
   *Blocked executables* FAIL, *DPIAwarenessValidation* WARNING) and **blocks only on a regression** (a test that
   passed and does not, a known weak test that got worse, and a baseline test the report lacks **when the Kit is the
-  baseline's own**: the probe step records the Kit's version, `ci/kit-baseline.txt` carries `# kit-version:`, and
-  with another or an unknown version a missing test only warns "the Kit has changed: update the baseline", because
+  baseline's own**: `ci/kit-baseline.txt` carries `# kit-version:` and the report states its Kit in its own `VERSION`
+  attribute; when the two differ (or the report has none) a missing test only warns "the Kit has changed: update the baseline", because
   a newer Kit may have renamed it; a test that is present and worse blocks under any version). A test the baseline
   does not know (a newer Kit) only warns; a better result is a notice asking for the baseline to be updated; a
   Kit that left no report blocks with "the Kit did not produce a report: re-run the job" (a runner problem). The
