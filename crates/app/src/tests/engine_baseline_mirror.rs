@@ -26,7 +26,13 @@ fn const_value(source: &str, name: &str) -> String {
     let needle = format!("const {name}:");
     let line = source
         .lines()
-        .find(|l| l.trim_start().starts_with(&needle))
+        .find(|l| {
+            let l = l.trim_start();
+            // `pub(super) const …` counts too (the tile constants live in `viewer/columns.rs`).
+            l.strip_prefix("pub(super) ")
+                .unwrap_or(l)
+                .starts_with(&needle)
+        })
         .unwrap_or_else(|| panic!("`const {name}` not found"));
     line.split('=')
         .nth(1)
@@ -42,8 +48,8 @@ fn the_example_mirrors_the_scheduling_constants_of_the_viewer() {
     let example = example();
     for (name, file) in [
         ("PREFETCH_MARGIN_PX", "screens/viewer/render.rs"),
-        ("TILE_GAP_PX", "screens/viewer.rs"),
-        ("TILE_PADDING_PX", "screens/viewer.rs"),
+        ("TILE_GAP_PX", "screens/viewer/columns.rs"),
+        ("TILE_PADDING_PX", "screens/viewer/columns.rs"),
     ] {
         assert_eq!(
             const_value(&example, name),

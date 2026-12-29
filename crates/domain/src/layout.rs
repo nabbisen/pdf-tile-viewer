@@ -116,18 +116,38 @@ fn tile_size(page: &PageDescriptor, scale: ViewerScale) -> (f32, f32) {
     )
 }
 
+/// The number of columns that fit in `viewport_width_px` (RFC 006 § 7, RFC 041 § 5.1): the one rule
+/// of Auto pages-per-row. `first_page_width_points` is the representative page (the first one); the
+/// available width is the viewport minus the padding on both sides; the result is clamped to
+/// `1..=MAX_AUTO_PAGES_PER_ROW`.
+pub fn auto_columns(
+    first_page_width_points: f32,
+    scale: ViewerScale,
+    viewport_width_px: f32,
+    gap_px: f32,
+    padding_px: f32,
+) -> usize {
+    let tile_w = first_page_width_points * scale.0;
+    let available = (viewport_width_px - 2.0 * padding_px).max(0.0);
+    if tile_w <= 0.0 {
+        return 1;
+    }
+    let candidate = ((available + gap_px) / (tile_w + gap_px)).floor() as usize;
+    candidate.clamp(1, MAX_AUTO_PAGES_PER_ROW)
+}
+
 /// Auto pages-per-row (RFC 006 §7): representative width is the first page.
 fn auto_pages_per_row(input: &TileLayoutInput) -> usize {
     let Some(first) = input.pages.first() else {
         return 1;
     };
-    let (tile_w, _) = tile_size(first, input.scale);
-    let available = (input.viewport_width_px - 2.0 * input.padding_px).max(0.0);
-    if tile_w <= 0.0 {
-        return 1;
-    }
-    let candidate = ((available + input.gap_px) / (tile_w + input.gap_px)).floor() as usize;
-    candidate.clamp(1, MAX_AUTO_PAGES_PER_ROW)
+    auto_columns(
+        first.display_width_points,
+        input.scale,
+        input.viewport_width_px,
+        input.gap_px,
+        input.padding_px,
+    )
 }
 
 fn pages_per_row(input: &TileLayoutInput) -> usize {

@@ -1,14 +1,18 @@
 //! Document viewer screen (M9: viewport-aware rendering, scroll tracking).
 
+mod columns;
+mod grid_size;
 mod persistence;
 mod render;
 mod search_move;
+mod settle_watch;
 mod shortcuts;
 mod toolbar;
 
 use shortcuts::LayerFlags;
 use toolbar::ViewerToolbar;
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use dioxus::document::eval;
@@ -23,9 +27,7 @@ use app_services::session_service::SessionService;
 use app_services::settings_service::SettingsStore;
 use domain::document::PageIndex;
 use domain::grid_focus::{GridKey, anchor_page, first_visible_row, grid_move, tab_stop_page};
-use domain::layout::{
-    LayoutGeneration, PagesPerRowMode, ScaleChange, TileLayoutInput, ViewerScale, compute_layout,
-};
+use domain::layout::{PagesPerRowMode, ScaleChange, ViewerScale};
 use domain::scrolling::{ScrollPoint, ScrollSize, scroll_target};
 use domain::search::{Direction, MatchRef, PageHighlightSet, PageSearchSummary};
 use domain::settings::{AppSettingsV1, DEFAULT_SCALE, PagesPerRowPreference};
@@ -42,12 +44,6 @@ use crate::i18n::failure;
 use crate::i18n::{Locale, MessageKey, t};
 use crate::settings_notice::SettingsNotice;
 use crate::state::{OpenDocumentView, Phase, SearchMove, SearchState, TileImageState, TileImages};
-
-const TILE_GAP_PX: f32 = 12.0;
-const TILE_PADDING_PX: f32 = 16.0;
-const TILE_LABEL_HEIGHT_PX: f32 = 20.0;
-const DEFAULT_VIEWPORT_PX: f32 = 1200.0;
-const DEFAULT_VIEWPORT_HEIGHT_PX: f32 = 800.0;
 
 #[component]
 pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
@@ -81,8 +77,10 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     let mut zen_mode: Signal<bool> = use_signal(|| false);
     let mut show_outline: Signal<bool> = use_signal(|| false);
     let mut show_search: Signal<bool> = use_signal(|| false);
-    let viewport_width: Signal<f32> = use_signal(|| DEFAULT_VIEWPORT_PX);
-    let mut viewport_height: Signal<f32> = use_signal(|| DEFAULT_VIEWPORT_HEIGHT_PX);
+    // The page area's settled size (RFC 041): until its first report, the starting values.
+    let viewport_width: Signal<f32> = use_signal(|| grid_size::DEFAULT_GRID_WIDTH_PX);
+    let mut viewport_height: Signal<f32> = use_signal(|| grid_size::DEFAULT_GRID_HEIGHT_PX);
+    let on_grid_resize = grid_size::use_grid_size(viewport_width, viewport_height);
     let mut scroll_y: Signal<f32> = use_signal(|| 0.0);
     let mut tile_images: Signal<TileImages> = use_signal(|| {
         session
@@ -116,34 +114,36 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         show_outline,
         outline_state,
     );
-    persistence::use_viewport_measurement(viewport_width, viewport_height);
     persistence::use_window_size_persistence(settings_store.clone(), settings_notice);
 
     // ── Layout memo ────────────────────────────────────────────────────────
-    let session_pages = session.pages.clone();
-    let layout = use_memo(move || {
-        compute_layout(
-            &TileLayoutInput {
-                pages: session_pages.clone(),
-                viewport_width_px: *viewport_width.read(),
-                scale: ViewerScale::clamped(*scale.read()),
-                mode: *mode.read(),
-                gap_px: TILE_GAP_PX,
-                padding_px: TILE_PADDING_PX,
-                label_height_px: if *show_page_numbers.read() {
-                    TILE_LABEL_HEIGHT_PX
-                } else {
-                    0.0
-                },
-            },
-            LayoutGeneration(0),
-        )
-    });
+    let layout = columns::use_layout(
+        session.pages.clone(),
+        viewport_width,
+        scale,
+        mode,
+        show_page_numbers,
+    );
 
-    // A tile that has focus stays in view when the layout changes: scale, columns, window (RFC 042 § 5.2).
+    // After the layout changed: a tile that has focus stays in view (RFC 042 § 5.2). When the page area
+    // re-flowed the grid (a new number of columns at the same scale and mode, RFC 041 § 5.4) the page that
+    // was first in view stays in view; the focused tile wins over that.
+    let previous_layout = use_hook(|| Rc::new(RefCell::new(None::<columns::Previous>)));
     use_effect(move || {
-        let _ = layout.read();
-        modal::keep_focused_tile_in_view();
+        let now = columns::Previous {
+            layout: layout.read().clone(),
+            scale: *scale.peek(),
+            mode: *mode.peek(),
+        };
+        let anchor = previous_layout
+            .borrow()
+            .as_ref()
+            .and_then(|before| columns::reflow_scroll(before, &now, *scroll_y.peek()));
+        *previous_layout.borrow_mut() = Some(now);
+        match anchor {
+            Some(y) => modal::keep_place_after_reflow(y),
+            None => modal::keep_focused_tile_in_view(),
+        }
     });
 
     // ── Viewport-aware render scheduling (M9 RFC 007 §8) ──────────────────
@@ -438,6 +438,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                     id: "viewer-scroll",
                     class: "tile-grid-scroll",
                     onmounted: move |evt: Event<MountedData>| scroll_element.set(Some(evt.data())),
+                    onresize: move |evt| on_grid_resize.call(evt),
                     onscroll: move |evt: Event<ScrollData>| {
                         scroll_y.set(evt.scroll_top() as f32);
                         // Coarse: only a change of the first visible row is a change of the tab stop.

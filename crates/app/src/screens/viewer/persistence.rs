@@ -1,13 +1,11 @@
 //! Viewer effects that load or persist state (a pure move out of `viewer.rs`): the outline loader,
-//! the viewport measurement, and the two settings writers (window size, scale/columns/page numbers).
+//! and the two settings writers (window size, scale/columns/page numbers).
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Instant;
 
 use dioxus::desktop::tao::event::Event;
 use dioxus::desktop::{WindowEvent, use_wry_event_handler, window};
-use dioxus::document::eval;
 use dioxus::prelude::*;
 
 use app_services::navigation_service::{NavigationService, default_outline_request};
@@ -16,12 +14,13 @@ use domain::document::{DocumentGeneration, DocumentId};
 use domain::layout::PagesPerRowMode;
 use domain::settings::window_size::{logical_window_size, window_size_to_save};
 use domain::settings::{AppSettingsV1, PagesPerRowPreference};
-use domain::settle::Settle;
 
 use crate::components::outline_panel::OutlinePanelState;
 use crate::i18n::MessageKey;
 use crate::i18n::failure;
 use crate::settings_notice::SettingsNotice;
+
+use super::settle_watch::{self, SettleWatch};
 
 /// Loads the outline when the panel is opened (RFC 026 PR2).
 pub(super) fn use_outline_loader(
@@ -62,27 +61,6 @@ pub(super) fn use_outline_loader(
     });
 }
 
-/// Measures the web view's inner size once on mount.
-pub(super) fn use_viewport_measurement(
-    mut viewport_width: Signal<f32>,
-    mut viewport_height: Signal<f32>,
-) {
-    use_effect(move || {
-        spawn(async move {
-            if let Ok(w) = eval("return window.innerWidth").join::<f64>().await
-                && w > 0.0
-            {
-                viewport_width.set(w as f32);
-            }
-            if let Ok(h) = eval("return window.innerHeight").join::<f64>().await
-                && h > 0.0
-            {
-                viewport_height.set(h as f32);
-            }
-        });
-    });
-}
-
 /// The settings as they are on disk right now, for a read-modify-write. If the file turns out to
 /// be damaged at this moment (it was edited while the app runs) the load moves it aside, and the
 /// user is told, as at start (RFC 031 § 3.1).
@@ -113,28 +91,6 @@ fn save_or_notify(
 /// one write, at its end, not one per pixel. A first value; a burst of reports needs no more.
 const WINDOW_SIZE_QUIET_MS: u64 = 1000;
 
-/// What the window-size writer remembers between reports: the clock it counts time on, the pure
-/// settle machine (`domain::settle`), and whether a task is already waiting for it.
-struct WindowSizeWatch {
-    started: Instant,
-    settle: Settle<(u32, u32)>,
-    waiting: bool,
-}
-
-impl WindowSizeWatch {
-    fn new() -> Self {
-        Self {
-            started: Instant::now(),
-            settle: Settle::new(WINDOW_SIZE_QUIET_MS),
-            waiting: false,
-        }
-    }
-
-    fn now_ms(&self) -> u64 {
-        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
-    }
-}
-
 /// The window's own inner size now, in logical pixels, as the window API reports it: the quantity
 /// `main.rs` applies at the next start. Not the web view's size and never the page grid's (RFC 041
 /// § 5.7). `None` while the window has no usable size.
@@ -142,16 +98,6 @@ fn current_window_size() -> Option<(u32, u32)> {
     let win = window();
     let physical = win.inner_size();
     logical_window_size(physical.width, physical.height, win.scale_factor())
-}
-
-/// A timer, in the web view (the app has no other one). `false` when it could not be waited for.
-async fn sleep_ms(ms: u64) -> bool {
-    eval(&format!(
-        "await new Promise(r => setTimeout(r, {ms})); return 0;"
-    ))
-    .join::<u32>()
-    .await
-    .is_ok()
 }
 
 /// Writes a settled window size, when it differs from the stored one: a read-modify-write of the
@@ -169,51 +115,22 @@ fn write_window_size(
     }
 }
 
-/// One report of the window's size: into the settle machine, and a waiting task if none runs. The
-/// task sleeps exactly until the size could be settled, then writes it (once) or waits again.
+/// One report of the window's size: into the settle machine; the settled size is written (once).
 fn report_window_size(
-    watch: &Rc<RefCell<WindowSizeWatch>>,
+    watch: &Rc<RefCell<SettleWatch<(u32, u32)>>>,
     store: &SettingsStore,
     notice: Signal<Option<SettingsNotice>>,
 ) {
     let Some(size) = current_window_size() else {
         return;
     };
-    let start_waiter = {
-        let mut w = watch.borrow_mut();
-        let now = w.now_ms();
-        w.settle.report(now, size);
-        !std::mem::replace(&mut w.waiting, true)
-    };
-    if !start_waiter {
-        return;
-    }
-    let (watch, store) = (Rc::clone(watch), store.clone());
-    spawn(async move {
-        loop {
-            let wait = {
-                let w = watch.borrow();
-                w.settle.wait_ms(w.now_ms())
-            };
-            // Nothing pending, or the timer failed: stop waiting; the next report starts a new wait.
-            let Some(ms) = wait else {
-                watch.borrow_mut().waiting = false;
-                return;
-            };
-            if !sleep_ms(ms).await {
-                watch.borrow_mut().waiting = false;
-                return;
-            }
-            let due = {
-                let mut w = watch.borrow_mut();
-                let now = w.now_ms();
-                w.settle.due(now)
-            };
-            if let Some(size) = due {
-                write_window_size(&store, notice, size);
-            }
-        }
-    });
+    let store = store.clone();
+    settle_watch::report(
+        watch,
+        size,
+        false,
+        Rc::new(move |settled| write_window_size(&store, notice, settled)),
+    );
 }
 
 /// Saves the window's size (RFC 008 window settings, RFC 041 § 5.7): the window's own inner size
@@ -225,7 +142,7 @@ pub(super) fn use_window_size_persistence(
     store: SettingsStore,
     notice: Signal<Option<SettingsNotice>>,
 ) {
-    let watch = use_hook(|| Rc::new(RefCell::new(WindowSizeWatch::new())));
+    let watch = use_hook(|| SettleWatch::<(u32, u32)>::shared(WINDOW_SIZE_QUIET_MS));
     // The first reading: the window as it is when the viewer opens.
     use_effect({
         let (watch, store) = (Rc::clone(&watch), store.clone());

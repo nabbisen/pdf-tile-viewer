@@ -101,3 +101,21 @@ fn the_wait_is_never_negative() {
     assert_eq!(s.wait_ms(100), Some(0));
     assert_eq!(s.wait_ms(10_000), Some(0));
 }
+
+#[test]
+fn an_adopted_value_is_settled_at_once_and_a_change_waits_as_usual() {
+    let mut s = Settle::new(200);
+    s.adopt(0, 1200u32);
+    assert_eq!(
+        s.due(0),
+        None,
+        "adopting hands nothing out: the caller has the value"
+    );
+    assert_eq!(s.wait_ms(0), None);
+    assert_eq!(s.latest(), Some(&1200));
+    s.report(10, 1200);
+    assert_eq!(s.wait_ms(10), None, "the same value is not a change");
+    s.report(20, 1300);
+    assert_eq!(s.due(219), None);
+    assert_eq!(s.due(220), Some(1300));
+}

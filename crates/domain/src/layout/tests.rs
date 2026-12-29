@@ -220,3 +220,53 @@ fn scale_next_ignores_non_finite_input() {
     assert_eq!(ViewerScale::next(1.0, ScaleChange::By(f32::NAN)), None);
     assert_eq!(ViewerScale::next(1.0, ScaleChange::To(f32::NAN)), None);
 }
+
+// ── RFC 041: the one rule, as a function of the width ─────────────────────────────────────────
+
+#[test]
+fn auto_columns_flips_at_the_measured_threshold() {
+    // 612 pt page at scale 1.0, gap 12, padding 16 (the viewer's values): 1 -> 2 columns at a page
+    // area of 2 x (612 + 12) + 2 x 16 - 12 = 1268 px (measured threshold of RFC 041 § 5.5).
+    let cols = |w: f32| auto_columns(612.0, ViewerScale(1.0), w, 12.0, 16.0);
+    assert_eq!(cols(1266.0), 1);
+    assert_eq!(cols(1267.0), 1);
+    assert_eq!(cols(1268.0), 2);
+    assert_eq!(cols(1269.0), 2);
+}
+
+#[test]
+fn auto_columns_never_decreases_when_the_width_grows_and_changes_once_per_threshold() {
+    let mut last = 0;
+    let mut changes = 0;
+    for w in 0..4000 {
+        let c = auto_columns(612.0, ViewerScale(0.6), w as f32, 12.0, 16.0);
+        assert!(c >= last, "the count fell at width {w}: {last} -> {c}");
+        if c != last {
+            changes += 1;
+        }
+        last = c;
+    }
+    // 1 .. 6 columns inside 0..4000 px at 367 px a tile; the first value counts as a change from 0
+    assert_eq!(changes, last, "every column count is reached exactly once");
+}
+
+#[test]
+fn auto_columns_is_the_rule_the_layout_uses() {
+    for width in [300.0, 1000.0, 1268.0, 1800.0, 5000.0] {
+        let layout = compute_layout(
+            &input(a4_pages(40), width, PagesPerRowMode::Auto),
+            LayoutGeneration(0),
+        );
+        let wanted = auto_columns(595.0, ViewerScale(0.5), width, 10.0, 10.0);
+        assert_eq!(
+            layout.rows[0].tile_indices.len(),
+            wanted.min(40),
+            "width {width}"
+        );
+    }
+}
+
+#[test]
+fn auto_columns_is_one_for_a_page_without_width() {
+    assert_eq!(auto_columns(0.0, ViewerScale(1.0), 1200.0, 12.0, 16.0), 1);
+}

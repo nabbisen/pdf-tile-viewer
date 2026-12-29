@@ -212,6 +212,22 @@ pub fn keep_focused_tile_in_view() {
     );
 }
 
+/// After the page area re-flowed the grid (RFC 041 § 5.4): a tile that has focus stays in view (it
+/// wins, RFC 042 § 5.2); otherwise the grid scrolls to `scroll_y`, which keeps the page that was first
+/// in view in view.
+pub fn keep_place_after_reflow(scroll_y: f32) {
+    let _ = eval(&format!(
+        "const a = document.activeElement; \
+         if (a && a.classList && a.classList.contains('page-tile')) {{ \
+           a.scrollIntoView({{ block: 'nearest', inline: 'nearest', behavior: 'instant' }}); \
+         }} else {{ \
+           const g = document.getElementById('viewer-scroll'); \
+           if (g) g.scrollTop = {}; \
+         }}",
+        scroll_y.round() as i64
+    ));
+}
+
 /// Move focus to the next (or previous) control inside the modal `root_id`, wrapping around.
 pub fn trap_tab(root_id: &str, backward: bool) {
     run(&trap_script(root_id, backward));

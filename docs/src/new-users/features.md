@@ -9,10 +9,9 @@ grid. You can see the whole document at once and navigate without reading
 linearly.
 
 - **Scale control**: slider, ± buttons, or Ctrl+scroll wheel — range 0.2×–5.0×.
-- **Auto pages-per-row**: the column count is chosen from your window width and
-  the tile size when the document opens and when you change the scale (it does
-  not re-flow while you resize the window yet), or you can fix it manually with
-  **Fixed** (1–24; it starts at the number of columns shown).
+- **Auto pages-per-row**: Auto fits as many pages per row as the page area is
+  wide, and re-flows when you resize the window or open the outline; Fixed keeps
+  your number (1–24; it starts at the number of columns shown).
 - **Page-number labels**: toggle per-tile page numbers on or off.
 - **Jump to page**: type a page number and hit Go or Enter.
 

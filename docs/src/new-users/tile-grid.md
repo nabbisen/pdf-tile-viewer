@@ -23,9 +23,9 @@ open it with `Enter`, without a mouse.
 
 Under **⋯ More controls**, the **Columns** control is **Auto | Fixed**:
 
-- **Auto** — computes columns from the window width and the tile size when the
-  document opens and when the scale changes. It does not re-flow while you
-  resize the window yet.
+- **Auto** — fits as many pages per row as the page area is wide, and re-flows
+  when you resize the window or open the outline; the page you were looking at
+  stays in view.
 - **Fixed** — switching to Fixed starts at the number of columns shown at that
   moment; use the number field to set any count from 1 to 24. **Auto** goes
   back to the automatic count.

@@ -222,6 +222,9 @@ button.ghost.active { background: color-mix(in srgb, var(--accent) 15%, transpar
 /* ── Tile grid scroll container ───────────────────────────── */
 .tile-grid-scroll {
   flex: 1; min-width: 0; overflow: auto;
+  /* The width of the page area must not depend on whether a vertical scrollbar exists: the columns follow
+     that width (RFC 041 § 5.5; honoured by WebKitGTK, measured; Chromium/WebView2 supports it). */
+  scrollbar-gutter: stable;
   background: color-mix(in srgb, var(--muted) 8%, var(--bg));
 }
 .tile-grid-canvas { /* sized dynamically via inline style */ }

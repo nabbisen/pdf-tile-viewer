@@ -150,6 +150,28 @@ pub fn first_visible_page(layout: &TileLayout, scroll_y: f32) -> Option<PageInde
         .and_then(|row| row.tile_indices.first().copied())
 }
 
+/// Where to scroll after the layout was re-flowed (RFC 041 § 5.4): the page that was the first of the
+/// first visible row of `old` stays in view, in the first visible row of `new`.
+///
+/// If the old view started above that row (the padding above the first row, the gap between rows) the
+/// same distance is kept above the row's new position; if the row was cut off at the top of the view, its
+/// new top is the scroll position. Clamped to `0..=new.content_height_px` (the scroller clamps the end
+/// itself). A layout without rows, or an old row without a page, leaves the offset where it is (clamped).
+pub fn anchor_scroll(old: &TileLayout, new: &TileLayout, old_scroll_y: f32) -> f32 {
+    let clamp = |y: f32| y.clamp(0.0, new.content_height_px.max(0.0));
+    let Some(old_row) = old.rows.get(first_visible_row(&old.rows, old_scroll_y)) else {
+        return clamp(old_scroll_y);
+    };
+    let Some(&page) = old_row.tile_indices.first() else {
+        return clamp(old_scroll_y);
+    };
+    let Some((new_row, _)) = locate(&new.rows, page) else {
+        return clamp(old_scroll_y);
+    };
+    let above = (old_row.y_px - old_scroll_y).max(0.0);
+    clamp(new.rows[new_row].y_px - above)
+}
+
 /// The one tile that is the grid's tab stop (RFC 042 § 5.2): the tile that last had focus while it
 /// is still in the layout, otherwise the first tile of the row at `scroll_row` (the first row in
 /// view, see [`first_visible_row`]; clamped). `None` only for a layout without rows.
@@ -185,3 +207,6 @@ pub fn anchor_page(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod anchor_tests;

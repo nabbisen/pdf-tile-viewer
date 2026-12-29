@@ -38,6 +38,14 @@ impl<T: Clone + PartialEq> Settle<T> {
         }
     }
 
+    /// Takes `value` as settled at once, without a wait: for the first reading, which has nothing to
+    /// settle against. Nothing is pending afterwards; a later report of a different value waits as usual.
+    pub fn adopt(&mut self, now_ms: u64, value: T) {
+        self.latest = Some(value);
+        self.changed_at_ms = now_ms;
+        self.pending = false;
+    }
+
     /// The settled value, once: `Some` when a change is pending and the reports have not changed
     /// for the quiet time at `now_ms`; `None` otherwise (also before the first report).
     pub fn due(&mut self, now_ms: u64) -> Option<T> {

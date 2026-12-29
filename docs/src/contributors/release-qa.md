@@ -84,7 +84,8 @@ must not close or freeze at any step.
 
 ## 4. Pages per row, page numbers, jump
 
-- [ ] **Auto** adapts the number of columns to the window width (resize the window, columns follow) — **known failing until the viewport-tracking RFC**.
+- [ ] **Auto** fits as many pages per row as the page area is wide (RFC 041). With a long document at a small scale (about 0.4): drag the window's edge wider and narrower, maximise and restore: the tiles re-flow **once**, when you stop (about a fifth of a second), not while you drag; the page you were looking at is still in view and there is no flicker or jump. Open and close the **Outline**: the columns change with the room left and the page stays. Tiles with a focus ring stay in view. **Fixed** keeps its number through all of it.
+- [ ] **Windows and Linux (owner):** dragging the window by one pixel across the width at which a column is added does not make the layout flip back and forth, with a long document and with a one-page document, with the system's scrollbars shown as they are on your machine (RFC 041 § 5.5).
 - [ ] The columns control can switch to **Fixed** (starting at the number of columns shown), a number 1–24 sets the column count, and **Auto** restores the automatic count.
 - [ ] The page-number checkbox shows and hides a number under each tile.
 - [ ] Jump: typing `40` and pressing Enter (or **Go**) scrolls page 40 into view.

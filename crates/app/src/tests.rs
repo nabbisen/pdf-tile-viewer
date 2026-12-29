@@ -4,6 +4,7 @@
 mod accessibility_guards;
 mod editable_fields;
 mod engine_baseline_mirror;
+mod grid_area_source;
 mod i18n;
 pub(crate) mod node;
 mod own_scroll_keys;
