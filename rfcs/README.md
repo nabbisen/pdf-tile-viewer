@@ -127,6 +127,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | B3 | [Small truths, batch 3: the zoom view's page buttons and a repeated label](handoffs/release-2.2.0/b3-small-truths-3-zoom-footer.md) |
 | 041 | [RFC 041 task 1: measure the grid area, the rebuild cost and the scrollbar (no code change)](handoffs/release-2.2.0/041-measure-viewport.md) |
 | 041 | [RFC 041 implementation: slice 1 the saved window size, slice 2 Auto follows the page area](handoffs/release-2.2.0/041-implementation.md) |
+| 041 | [RFC 041 follow-up: the column count is capped by the page count](handoffs/release-2.2.0/041-follow-up-key-capped-by-pages.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
