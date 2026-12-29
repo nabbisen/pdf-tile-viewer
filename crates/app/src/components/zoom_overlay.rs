@@ -239,7 +239,9 @@ pub fn ZoomOverlay(
                             " {display_num} / {page_count}"
                         }
                         div { class: "zoom-scale-ctrl",
-                            label { class: "muted control-label",
+                            // Plain text for the eye (it labels no control): the live region after the buttons
+                            // says "Zoom 270%" itself, so the screen reader must not read the word twice.
+                            label { class: "muted control-label", "aria-hidden": "true",
                                 {t(locale(), MessageKey::ZoomScaleLabel)}
                             }
                             button {

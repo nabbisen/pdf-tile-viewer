@@ -177,3 +177,18 @@ fn the_page_buttons_at_the_first_and_last_page_stay_focusable() {
     let css = include_str!("../../assets/main.css");
     assert!(css.contains(".zoom-footer button[aria-disabled=\"true\"]"));
 }
+
+#[test]
+fn the_visible_zoom_word_is_hidden_from_assistive_technology() {
+    // B3 batch 3, V2: the live region's hidden prefix already says "Zoom"; the plain label before it (it labels no
+    // control) must not be read as well.
+    let overlay = source("components/zoom_overlay.rs");
+    let labels = super::source_scan::element_blocks(&overlay, "label");
+    let label = labels
+        .iter()
+        .find(|b| b.text.contains("MessageKey::ZoomScaleLabel"))
+        .expect("the visible label");
+    assert!(label.text.contains("\"aria-hidden\": \"true\""));
+    // the prefix of the live region is the one place where the word is for the reader
+    assert_eq!(overlay.matches("MessageKey::ZoomScaleLabel").count(), 2);
+}
