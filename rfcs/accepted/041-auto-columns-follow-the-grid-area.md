@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.2.0 RFCs
 language: English
 date: 2026-12-29
-status: Proposed — decisions for the owner in § 9 (written by the architect, philosophy check in § 9a)
+status: Accepted 2026-12-29 (owner: "Accepted." — decisions D1–D4 as recommended; philosophy check in § 9a) — 2.2.0 item B2
 baseline: PDF Tile Viewer 2.1.1 plus the unreleased 2.2.0 work
 priority: 2.2.0 Tier B item B2
 depends_on: RFC 006, RFC 007, RFC 008, RFC 042 (focus stays in view), RFC 040
@@ -94,3 +94,6 @@ The settle time (150 ms) and the persistence quiet time (1 s) are first values w
 - [ ] The sweep of § 5.5: one change per crossing, no oscillation, with and without a scrollbar.
 - [ ] The saved window size is the window's; opening the outline writes nothing; a burst of resize reports writes at most once (tests).
 - [ ] The documentation and QA lines say what Auto does now; CHANGELOG *Changed* at release.
+
+## 9b. Answers (owner, 2026-12-29, in chat: "Accepted.")
+D1–D4: **yes, as recommended.** Order of work: the measurement task of § 7.1 first (handoff `rfcs/handoffs/release-2.2.0/041-measure-viewport.md`); the architect reads it and writes the numbers and the scrollbar safeguard into § 5.3 / § 5.5 / § 8; then the implementation handoff.
