@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod change;
+pub mod window_size;
 
 pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
 

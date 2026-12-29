@@ -13,4 +13,5 @@ mod scroll_generation;
 mod search_field;
 pub(crate) mod source_scan;
 mod tile_keys;
+mod window_size_source;
 mod zoom_scale_memory;

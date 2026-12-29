@@ -40,6 +40,7 @@ Record: version, commit, platform, date, tester.
 - [ ] The first **Open PDF…** after the start uses the chooser's own default folder. Open a document from a folder you do not usually use, press **← Back**, then **Open PDF…**: the chooser starts in that document's folder (RFC 028; Linux and Windows).
 - [ ] That folder moves only when a document opened: after choosing `not-a-pdf.pdf` from another folder (it fails), and after cancelling a password prompt for a document from another folder, the next **Open PDF…** still starts in the folder of the document that opened last. A document opened by dropping, from "This session", or after giving its password counts as opened: the next chooser starts in its folder.
 - [ ] Close the application and start it again: the first **Open PDF…** is back at the chooser's default folder (the folder is not saved anywhere).
+- [ ] **The window keeps its size (RFC 041 slice 1; Windows and Linux, owner):** start the app, open a long document, scroll down with `PageDown` a few times, close the app, start it again, open the document and scroll again; do this three times. The window has the **same size** every time (it does not get smaller, and does not grow). Then drag the window's edge to another size, wait two seconds, close and start again: the window opens at the size you left it. Opening and closing the outline panel does not change the size the next start uses.
 
 ## 2. Scale: shortcuts and gestures (viewer focused, 100-page document)
 

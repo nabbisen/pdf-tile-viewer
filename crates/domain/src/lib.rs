@@ -13,5 +13,6 @@ pub mod render;
 pub mod scrolling;
 pub mod search;
 pub mod settings;
+pub mod settle;
 pub mod shortcuts;
 pub mod text;

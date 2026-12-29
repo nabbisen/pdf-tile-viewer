@@ -100,8 +100,8 @@ dashboard is kept in memory only and is cleared when the app closes (see
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `window.width` | `int \| null` | `null` | Saved on document open (measured from viewport); restored at next launch. |
-| `window.height` | `int \| null` | `null` | Saved on document open; restored at next launch. |
+| `window.width` | `int \| null` | `null` | The window's own inner width in logical pixels. Saved while a document is open, once about a second after the window has stopped changing size, and only when it differs from the saved value; restored at next launch. |
+| `window.height` | `int \| null` | `null` | The window's own inner height, saved the same way. Scrolling, the outline panel and other changes of the page area do not change it. |
 
 ---
 

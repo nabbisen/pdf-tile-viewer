@@ -117,12 +117,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         outline_state,
     );
     persistence::use_viewport_measurement(viewport_width, viewport_height);
-    persistence::use_window_size_persistence(
-        settings_store.clone(),
-        settings_notice,
-        viewport_width,
-        viewport_height,
-    );
+    persistence::use_window_size_persistence(settings_store.clone(), settings_notice);
 
     // ── Layout memo ────────────────────────────────────────────────────────
     let session_pages = session.pages.clone();
