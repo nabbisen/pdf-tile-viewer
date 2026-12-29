@@ -32,7 +32,7 @@ Execution order was serial and is recorded in the Developer Handoffs below.
 | 039 | [Viewer Scale Shortcut Crash (Emergency Fix)](done/039-scale-shortcut-crash-hotfix.md) | Implemented (v2.0.1) |
 | 040 | [Tile Retention Window](done/040-tile-retention-window.md) | Implemented (v2.0.2); measured acceptance partly met (§ 9) |
 | 041 | [Auto columns follow the space the page grid has](accepted/041-auto-columns-follow-the-grid-area.md) | Accepted 2026-12-29 — 2.2.0 item B2 |
-| 054 | [Release hygiene: PDFium pin note, source archive from the commit, build provenance, certification gate](proposed/054-release-hygiene.md) | Proposed 2026-12-29 — 2.2.0 item B4; decisions D1–D4 for the owner |
+| 054 | [Release hygiene: PDFium pin note, source archive from the commit, build provenance, certification gate](accepted/054-release-hygiene.md) | Accepted 2026-12-29 — 2.2.0 item B4 (D1–D4 as recommended; corrections in § 9a) |
 | 043 | [System Locale Detection](done/043-system-locale-detection.md) | Implemented (v2.0.2) |
 
 ## Implemented — 2.1.0
@@ -129,6 +129,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 041 | [RFC 041 task 1: measure the grid area, the rebuild cost and the scrollbar (no code change)](handoffs/release-2.2.0/041-measure-viewport.md) |
 | 041 | [RFC 041 implementation: slice 1 the saved window size, slice 2 Auto follows the page area](handoffs/release-2.2.0/041-implementation.md) |
 | 041 | [RFC 041 follow-up: the column count is capped by the page count](handoffs/release-2.2.0/041-follow-up-key-capped-by-pages.md) |
+| 054 | [RFC 054 release hygiene: archive from the commit, PDFium pin check and note, certification gate, provenance code](handoffs/release-2.2.0/054-release-hygiene.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
