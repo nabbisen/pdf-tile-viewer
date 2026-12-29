@@ -25,7 +25,8 @@ name: Release
 #
 # PROVENANCE (RFC 054 § 5). The job `attest` (the only job with `id-token: write` and `attestations: write`; it
 # does nothing but fetch the same five files and attest them with GitHub's own action) runs for a pushed tag, or
-# for a manual run with the input `rehearse_attestation`. The `release` job needs it and verifies, with
+# for a manual run with the input `rehearse_attestation`. It verifies the attestations itself right after making
+# them (so the rehearsal proves the command), and the `release` job needs it and verifies, with
 # `gh attestation verify`, every file it is about to upload. A build-only run does not attest.
 # ci/check-release-permissions.py enforces this structure.
 #
@@ -563,6 +564,18 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: release-files/*
+
+      # RFC 054 § 5 (follow-up): the same check the release job makes, here right after the attestation. It runs in
+      # the manual rehearsal too (the release job does not), so the command is proven before the first real tag, and
+      # a real tag fails here, early. A read-only use of the job's own token; no scope is added for it.
+      - name: Verify the files against their provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in release-files/*; do
+            gh attestation verify "${file}" --repo "${GITHUB_REPOSITORY}" --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml"
+          done
 
   # ── Publish the GitHub Release with all collected artifacts ──────────────
   # Only for a pushed tag: a build-only run never reaches this job.

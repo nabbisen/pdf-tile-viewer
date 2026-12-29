@@ -6,7 +6,8 @@ Every rule is proved by a mutation in ci/check-release-permissions-self-test.sh.
   P2  `attest` has exactly: contents: read, id-token: write, attestations: write (nothing else)
   P3  `attest` needs build, source and msix; it runs for a pushed tag or the rehearsal input, never always(); no environment, no secret
   P4  `attest` has exactly one action beyond checkout and download-artifact: actions/attest, pinned to a 40-hex commit,
-      attesting release-files/*, after the shared asset gate (ci/verify-release-assets.sh)
+      attesting release-files/*, after the shared asset gate (ci/verify-release-assets.sh), and then runs
+      `gh attestation verify` (--repo, --signer-workflow) for the files, after the attest action (so the rehearsal proves it)
   P5  `release` needs `attest`, requires its success, has exactly `contents: write`, still requires a pushed tag,
       and runs `gh attestation verify` (--repo, --signer-workflow) for the files before it creates the Release
   P6  the workflow's top-level permissions are exactly `contents: read`; the manual start's only input is the boolean
@@ -135,9 +136,17 @@ def main():
             attest_at = steps.index(attests[0])
             if gate_at is None or gate_at > attest_at:
                 fail(4, "`attest` must run ci/verify-release-assets.sh before the attest step")
-        for s in steps:
-            if "gh attestation verify" in str(s.get("run", "")):
-                fail(4, "`attest` must not verify (that is the release job's step)")
+            # The follow-up: the same verify command directly after the attest action, so the rehearsal proves it.
+            verify_at = next((i for i, s in enumerate(steps) if "gh attestation verify" in str(s.get("run", ""))), None)
+            if verify_at is None:
+                fail(4, "`attest` has no `gh attestation verify` step after the attest action")
+            else:
+                if verify_at < attest_at:
+                    fail(4, "`attest` must verify after the attest action, not before it")
+                run = str(steps[verify_at].get("run", ""))
+                for needle in ("--repo", "--signer-workflow", "release-files/*"):
+                    if needle not in run:
+                        fail(4, f"the verify step of `attest` lacks `{needle}`")
 
     # P5: the release job.
     release_job = jobs.get("release")
