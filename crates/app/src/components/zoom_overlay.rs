@@ -401,14 +401,15 @@ pub fn ZoomOverlay(
                     div { class: "zoom-footer",
     button {
                             class: "ghost",
-                            disabled: !can_prev,
+                            // Not `disabled` (it drops the focus out of the modal view): see the scale buttons.
+                            "aria-disabled": if can_prev { "false" } else { "true" },
                             "aria-label": t(locale(), MessageKey::ZoomPrevPage),
                             onclick: move |_| { if can_prev { goto(current_idx.0 - 1); } },
                             {t(locale(), MessageKey::ZoomPrevPage)}
                         }
                         button {
                             class: "ghost",
-                            disabled: !can_next,
+                            "aria-disabled": if can_next { "false" } else { "true" },
                             "aria-label": t(locale(), MessageKey::ZoomNextPage),
                             onclick: move |_| { if can_next { goto(current_idx.0 + 1); } },
                             {t(locale(), MessageKey::ZoomNextPage)}

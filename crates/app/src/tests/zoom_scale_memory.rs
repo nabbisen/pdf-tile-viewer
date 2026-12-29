@@ -130,3 +130,50 @@ fn the_scale_is_a_live_region_with_a_hidden_prefix() {
     // exactly one such live region in the overlay: one announcement per change
     assert_eq!(overlay.matches("role: \"status\"").count(), 1);
 }
+
+#[test]
+fn the_page_buttons_at_the_first_and_last_page_stay_focusable() {
+    // B3 batch 3, V1: same mechanism as the scale buttons: a `disabled` button drops the focus out of the modal view.
+    let overlay = source("components/zoom_overlay.rs");
+    let blocks = super::source_scan::element_blocks(&overlay, "button");
+    for (title, test, step) in [
+        (
+            "ZoomPrevPage",
+            "if can_prev { \"false\" } else { \"true\" }",
+            "if can_prev {",
+        ),
+        (
+            "ZoomNextPage",
+            "if can_next { \"false\" } else { \"true\" }",
+            "if can_next {",
+        ),
+    ] {
+        let button = blocks
+            .iter()
+            .find(|b| {
+                b.text
+                    .contains(&format!("\"aria-label\": t(locale(), MessageKey::{title})"))
+            })
+            .unwrap_or_else(|| panic!("{title} button"));
+        assert!(
+            !button
+                .text
+                .lines()
+                .any(|l| !l.trim_start().starts_with("//")
+                    && l.trim_start().starts_with("disabled:")),
+            "{title} sets `disabled:`: use aria-disabled"
+        );
+        assert!(button.text.contains(&format!("\"aria-disabled\": {test}")));
+        // the click at the limit steps nowhere
+        assert!(
+            button
+                .text
+                .contains(&format!("onclick: move |_| {{ {step} goto("))
+        );
+    }
+    // the keys are guarded the same way, as before
+    assert!(overlay.contains("if can_prev { goto(current_idx.0 - 1); }"));
+    assert!(overlay.contains("if can_next { goto(current_idx.0 + 1); }"));
+    let css = include_str!("../../assets/main.css");
+    assert!(css.contains(".zoom-footer button[aria-disabled=\"true\"]"));
+}

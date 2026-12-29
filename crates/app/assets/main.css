@@ -208,6 +208,7 @@ button.ghost {
   vertical-align: middle;
 }
 /* The zoom view's buttons at their limit: still focusable (aria-disabled), drawn as unavailable. */
+.zoom-footer button[aria-disabled="true"],
 button.icon-btn[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .pages-per-row-input { width: 3rem; padding: 0.2rem 0.3rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--fg); }
 .jump-input { width: 3.5rem; padding: 0.2rem 0.3rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--fg); }
