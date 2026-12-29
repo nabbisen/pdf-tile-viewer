@@ -33,6 +33,13 @@ pub(super) struct LayoutKey {
     pub(super) label_height_px: f32,
 }
 
+/// The columns the grid can show: the rule's count, never more than there are pages (at least 1).
+/// A document of three pages shows three columns at any width beyond that, so a width change past the
+/// third column changes nothing that is shown and rebuilds nothing.
+fn shown_columns(rule: usize, page_count: usize) -> u16 {
+    rule.min(page_count).max(1) as u16
+}
+
 /// The layout's inputs as one memo. Auto asks the one rule with the settled width; Fixed is the person's
 /// number and does not read the width. A width change that leaves the column count as it was gives an
 /// **equal** key, and a memo tells its readers only about a change: the layout is not rebuilt.
@@ -42,17 +49,21 @@ fn use_layout_key(
     mode: Signal<PagesPerRowMode>,
     show_page_numbers: Signal<bool>,
     first_page_width_points: f32,
+    page_count: usize,
 ) -> Memo<LayoutKey> {
     use_memo(move || {
         let scale = ViewerScale::clamped(*scale.read());
         let mode = match *mode.read() {
-            PagesPerRowMode::Auto => PagesPerRowMode::Fixed(auto_columns(
-                first_page_width_points,
-                scale,
-                *settled_width.read(),
-                TILE_GAP_PX,
-                TILE_PADDING_PX,
-            ) as u16),
+            PagesPerRowMode::Auto => PagesPerRowMode::Fixed(shown_columns(
+                auto_columns(
+                    first_page_width_points,
+                    scale,
+                    *settled_width.read(),
+                    TILE_GAP_PX,
+                    TILE_PADDING_PX,
+                ),
+                page_count,
+            )),
             fixed @ PagesPerRowMode::Fixed(_) => fixed,
         };
         LayoutKey {
@@ -85,6 +96,7 @@ pub(super) fn use_layout(
         mode,
         show_page_numbers,
         first_page_width_points,
+        pages.len(),
     );
     use_memo(move || {
         #[cfg(test)]

@@ -20,6 +20,7 @@ thread_local! {
     static INPUTS: RefCell<Option<Inputs>> = const { RefCell::new(None) };
     static DOWNSTREAM: Cell<usize> = const { Cell::new(0) };
     static LAST_COLUMNS: Cell<usize> = const { Cell::new(0) };
+    static PAGE_COUNT: Cell<usize> = const { Cell::new(1000) };
 }
 
 fn pages(n: usize) -> Vec<PageDescriptor> {
@@ -38,7 +39,13 @@ fn Harness() -> Element {
     let scale = use_signal(|| 1.0f32);
     let mode = use_signal(|| PagesPerRowMode::Auto);
     let numbers = use_signal(|| false);
-    let layout = use_layout(pages(1000), width, scale, mode, numbers);
+    let layout = use_layout(
+        pages(PAGE_COUNT.with(Cell::get)),
+        width,
+        scale,
+        mode,
+        numbers,
+    );
     // what the viewer does with a layout: the grid, the scheduler, the focus rule
     use_effect(move || {
         let l = layout.read();
@@ -55,6 +62,12 @@ struct Graph {
 
 impl Graph {
     fn new() -> Self {
+        Self::of(1000)
+    }
+
+    /// A harness for a document of `page_count` pages.
+    fn of(page_count: usize) -> Self {
+        PAGE_COUNT.with(|n| n.set(page_count));
         LAYOUT_REBUILDS.with(|n| n.set(0));
         DOWNSTREAM.with(|n| n.set(0));
         let mut dom = VirtualDom::new(Harness);
@@ -272,4 +285,55 @@ fn every_other_change_keeps_the_behaviour_it_has() {
         ),
         None
     );
+}
+
+#[test]
+fn the_columns_are_the_rules_count_but_never_more_than_the_pages() {
+    assert_eq!(shown_columns(4, 1000), 4);
+    assert_eq!(shown_columns(4, 3), 3);
+    assert_eq!(shown_columns(4, 1), 1);
+    assert_eq!(shown_columns(1, 3), 1);
+    assert_eq!(shown_columns(3, 3), 3);
+    assert_eq!(shown_columns(5, 0), 1, "no pages: still one column");
+}
+
+#[test]
+fn a_one_page_document_is_never_rebuilt_by_a_width_change() {
+    let mut g = Graph::of(1);
+    let (rebuilds, downstream) = (g.rebuilds(), g.downstream());
+    for w in 1250..=1290 {
+        g.width(w as f32); // up across the 1 -> 2 threshold (1268), in 1 px steps
+    }
+    for w in (1250..=1290).rev() {
+        g.width(w as f32); // and down
+    }
+    for w in [400.0, 3000.0, 1316.0, 800.0] {
+        g.width(w);
+    }
+    assert_eq!(g.columns(), 1);
+    assert_eq!(g.rebuilds(), rebuilds, "no layout was computed");
+    assert_eq!(g.downstream(), downstream, "nothing downstream was told");
+}
+
+#[test]
+fn a_three_page_document_is_capped_at_three_columns() {
+    // 612 pt pages at scale 0.4: a tile is about 245 px, so the rule gives 1, 2, 3 ... 11 columns over this range
+    let mut g = Graph::of(3);
+    g.scale(0.4);
+    g.width(400.0); // the narrowest end first, so that the sweep starts from what it measures
+    let before = g.rebuilds();
+    let mut seen = Vec::new();
+    for w in (400..=6000).step_by(4) {
+        g.width(w as f32);
+        seen.push(g.columns());
+    }
+    assert_eq!(*seen.iter().max().unwrap(), 3, "never more than the pages");
+    assert!(seen.windows(2).all(|p| p[1] >= p[0]), "monotonic");
+    let changes = seen.windows(2).filter(|p| p[0] != p[1]).count();
+    assert_eq!(
+        g.rebuilds() - before,
+        changes,
+        "one rebuild per change of what is shown (1 -> 2, 2 -> 3), none beyond the third column"
+    );
+    assert!(changes <= 2, "at most two crossings: {changes}");
 }
