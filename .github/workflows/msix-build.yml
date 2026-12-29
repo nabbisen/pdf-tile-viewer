@@ -233,13 +233,22 @@ jobs:
         run: |
           $kitDir = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\App Certification Kit"
           $present = Test-Path (Join-Path $kitDir "appcert.exe")
+          # The Kit's own version (the file version of appcert.exe): the gate blocks on a vanished test only under the
+          # baseline's Kit (RFC 054 follow-up). Anything that is not N.N.N[.N] is passed on as "unknown".
+          $kitVersion = "unknown"
+          if ($present) {
+            $fileVersion = (Get-Item (Join-Path $kitDir "appcert.exe")).VersionInfo.FileVersion
+            if ($fileVersion -match '^[0-9]+(\.[0-9]+){1,3}') { $kitVersion = $Matches[0] }
+          }
           $sdkBin = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
           $sdks = @(Get-ChildItem $sdkBin -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^10\.' } | ForEach-Object { $_.Name })
           "kit_present=$($present.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "kit_version=$kitVersion" >> $env:GITHUB_OUTPUT
           $lines = @(
             "### MSIX tooling probe (informational)",
             "- Runner image version: $env:ImageVersion",
             "- Windows App Certification Kit (appcert.exe): $(if ($present) { 'PRESENT' } else { 'absent' })",
+            "- Windows App Certification Kit version (file version of appcert.exe): $kitVersion",
             "- Windows SDK versions under Windows Kits\10\bin: $($sdks -join ', ')"
           )
           $lines | ForEach-Object { Write-Host $_ }
@@ -330,15 +339,18 @@ jobs:
           retention-days: 14
 
       # RFC 054 H4: blocks only on a REGRESSION against ci/kit-baseline.txt (a test that passed and does not,
-      # or a known weak one that got worse); a test the baseline does not know only warns; a Kit that left no
+      # or a known weak one that got worse; a test that is MISSING counts only under the baseline's own Kit version,
+      # with another or an unknown version it warns: a newer Kit may have renamed it); a test the baseline does not
+      # know only warns; a Kit that left no
       # report says so in its own words ("re-run the job"); no Kit on the runner is a notice. The Kit's own overall
       # result is not used (it is WARNING today with two known results).
       - name: Windows App Certification Kit gate (blocks on a regression only)
         shell: pwsh
         env:
           KIT_PRESENT: ${{ steps.kit.outputs.kit_present }}
+          KIT_VERSION: ${{ steps.kit.outputs.kit_version }}
         run: |
-          python ci/check-kit-report.py "dist/pdf-tile-viewer-msix-kit-report.xml" --baseline ci/kit-baseline.txt --kit-present $env:KIT_PRESENT
+          python ci/check-kit-report.py "dist/pdf-tile-viewer-msix-kit-report.xml" --baseline ci/kit-baseline.txt --kit-present $env:KIT_PRESENT --kit-version $env:KIT_VERSION
           exit $LASTEXITCODE
 
       - name: Unpack the built package (REPORT-ONLY)

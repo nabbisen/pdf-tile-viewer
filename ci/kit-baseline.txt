@@ -2,9 +2,11 @@
 # One line per test: RESULT | test name. RESULT is what the report of the 2.1.x package showed: run 52024753081, Kit 10.0.26100.9457,
 # 24 tests, 22 PASS; overall WARNING.
 # Known and explained: 'Blocked executables' FAIL (process-API strings in our code and in pdfium.dll; the Kit marks the test optional),
-# 'DPIAwarenessValidation' WARNING (RFC 047). A baseline-PASS test that is not PASS, or a known one that gets worse, blocks a release.
+# 'DPIAwarenessValidation' WARNING (RFC 047). A baseline-PASS test that is present and not PASS, or a known one that gets worse, blocks a release (a missing one: see below).
 # A test that is not listed warns; a better result asks for this file to be updated. Change this file only in a commit that says why.
-# Kit version at the time: 10.0.26100.9457
+# Kit version at the time: 10.0.26100.9457 (the machine-readable line below; the gate compares it with the Kit of the runner:
+# a baseline-PASS test that is MISSING blocks only under this same Kit version; a test that is present and worse blocks under any)
+# kit-version: 10.0.26100.9457
 PASS | App manifest
 PASS | App resources
 PASS | Application count
