@@ -249,11 +249,21 @@ Three warnings:
 `cargo deny` covers Rust crates only. Nothing else watches PDFium, so this is checked by hand at every release, patch releases
 included:
 
-- [ ] Note the pinned `PDFIUM_RELEASE_TAG`, its date, and the newest release of `bblanchon/pdfium-binaries`.
+- [ ] Note the pinned `PDFIUM_RELEASE_TAG`, its date, and the newest release of `bblanchon/pdfium-binaries` (the job summary of
+      the last push to `main` has this as one line, "PDFium pin … days old; latest …"; a warning there means the pin is older
+      than 56 days and a newer release exists).
 - [ ] Look up PDFium vulnerabilities published since the pin's date (NVD, GitHub advisory database) and record, for each rated High
       or Critical, whether this app can reach it and whether the pin contains the fix.
 - [ ] A reachable one that the pin does not fix: update before releasing. Releasing without it needs the maintainer's written
       acceptance in the release notes.
+
+## After the first tag that carries provenance (owner; RFC 054)
+
+- [ ] On a machine that is not the build machine, download one release file (for example the Linux archive) from the GitHub
+      Release and run `gh attestation verify <file> --repo nabbisen/pdf-tile-viewer`. It must say that the verification succeeded
+      and name this repository's release workflow and the tag's commit. Do the same for the source archive. If it does not, say so
+      before announcing the release: the files are still the files, but the statement is missing.
+- [ ] Read the *Checking a download* section of `installation.md` once, as a user: nothing in it claims more than the three limits it names.
 
 ## When to run
 

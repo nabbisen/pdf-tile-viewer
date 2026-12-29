@@ -78,6 +78,29 @@ provenance and version information.
 
 The macOS builds are built and tested by the project's continuous integration; nobody on the project has tried them by hand.
 
+## Checking a download
+
+From the first release that has them on, every file of a GitHub Release (the four program archives and the source
+archive) comes with a **build provenance attestation**: a statement made by GitHub, when the release was built, that this file
+was produced by this project's release workflow, from this repository, at this commit. You can check it with the
+[GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify pdf-tile-viewer-v<version>-linux-x64.tar.gz --repo nabbisen/pdf-tile-viewer
+```
+
+If the check succeeds, the file is the one the project's workflow built. If it fails, do not run the file, and tell the project.
+
+What this is **not**:
+
+- It is **not a signature in the operating system's sense.** The macOS and Windows warnings described above stay as they are;
+  the Microsoft Store package is signed by Microsoft.
+- It says **nothing about whether the code is free of defects**: only where the file came from.
+- It helps **only people who check**. Nothing happens, and nothing is shown, if you do not.
+
+The statements are kept in a public log (the repository is public): each entry names this repository, the workflow, the commit and the
+file's checksum, and cannot be deleted. Releases made before this was introduced have no attestation.
+
 ## Licences of the included libraries
 
 Every program archive (Linux, Windows, macOS) and the Microsoft Store package contain `THIRD-PARTY-LICENSES.txt` next to `LICENSE` and

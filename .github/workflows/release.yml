@@ -23,6 +23,12 @@ name: Release
 # workflow artifacts only (retention 7 days). It lets release machinery be tested
 # in this repository, on the commit to be released, before the tag.
 #
+# PROVENANCE (RFC 054 § 5). The job `attest` (the only job with `id-token: write` and `attestations: write`; it
+# does nothing but fetch the same five files and attest them with GitHub's own action) runs for a pushed tag, or
+# for a manual run with the input `rehearse_attestation`. The `release` job needs it and verifies, with
+# `gh attestation verify`, every file it is about to upload. A build-only run does not attest.
+# ci/check-release-permissions.py enforces this structure.
+#
 # THE STORE DRAFT (RFC 052). The same tag run builds the MSIX (job `msix`, the reusable msix-build.yml; a
 # failure is found BEFORE the GitHub Release exists), and, only if the owner switched it on, checks the Store
 # (`store-check`, read-only) before `release` and, after `release`, puts THIS run's package into a Store draft
@@ -43,9 +49,17 @@ on:
       # 2.0.0, 2.0.0-beta.11, 2.1.0-beta.1.
       - "[0-9]+.[0-9]+.[0-9]+"
       - "[0-9]+.[0-9]+.[0-9]+-*"
-  # Build-only run (see above). No inputs: the version is the workspace version
-  # of the chosen ref.
+  # Build-only run (see above). The version is the workspace version of the chosen ref. The one input
+  # `rehearse_attestation` (default false) is for the single rehearsal of the provenance (RFC 054 § 5): it makes
+  # real, permanent, public attestations of this run's files, so it is started only with the owner's go.
   workflow_dispatch:
+    inputs:
+      rehearse_attestation:
+        description: >-
+          Rehearsal of the provenance only (RFC 054): attest this run's five files. PERMANENT PUBLIC LOG ENTRIES.
+          Leave off for an ordinary build-only run.
+        type: boolean
+        default: false
 
 # Least privilege (RFC 036 § 5.3): read-only by default; only the `release` job
 # that creates the GitHub Release gets write access.
@@ -506,6 +520,50 @@ jobs:
           version="$(grep '^version' Cargo.toml | head -1 | sed 's/.*= *"//;s/".*//')"
           bash ci/extract-changelog.sh "${version}"
 
+  # ── Provenance (RFC 054 § 5): a signed statement "these files were produced by this workflow of this
+  # repository at this commit", made by GitHub (Sigstore, a short-lived key) and stored by GitHub. Public
+  # repository: the entries are written to the PUBLIC transparency log and cannot be deleted. The job has no
+  # secret, no environment, and runs nothing but the shared asset gate and the pinned first-party action. It runs
+  # for a pushed tag, or for the manual rehearsal (input `rehearse_attestation`); an ordinary build-only run
+  # skips it. ──
+  attest:
+    name: provenance (attest the five files)
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.rehearse_attestation) }}
+    needs: [verify-tag, build, source, msix]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: artifacts
+
+      - name: Flatten artifact directory
+        run: |
+          mkdir -p release-files
+          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' \) \
+            -exec cp {} release-files/ \;
+          ls -lh release-files
+
+      # The same gate as the release job: exactly the five expected, correctly versioned files are attested.
+      - name: Verify release assets
+        run: |
+          set -euo pipefail
+          version="$(grep '^version' Cargo.toml | head -1 | sed 's/.*= *"//;s/".*//')"
+          bash ci/verify-release-assets.sh release-files "${version}"
+
+      - name: Attest the five files (build provenance)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-files/*
+
   # ── Publish the GitHub Release with all collected artifacts ──────────────
   # Only for a pushed tag: a build-only run never reaches this job.
   # RFC 052 R3: the Release needs the MSIX build and, when the Store is on for this tag, a passing store-check.
@@ -513,8 +571,8 @@ jobs:
   # and a skipped need would skip this job (no always(); every need is named).
   release:
     name: publish release
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.verify-tag.result == 'success' && needs.build.result == 'success' && needs.source.result == 'success' && needs.msix.result == 'success' && (needs.verify-tag.outputs.store != 'true' || needs.store-check.result == 'success') }}
-    needs: [verify-tag, build, source, msix, store-check]
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.verify-tag.result == 'success' && needs.build.result == 'success' && needs.source.result == 'success' && needs.msix.result == 'success' && needs.attest.result == 'success' && (needs.verify-tag.outputs.store != 'true' || needs.store-check.result == 'success') }}
+    needs: [verify-tag, build, source, msix, attest, store-check]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the Release and upload assets: the only write scope in this workflow
@@ -541,6 +599,17 @@ jobs:
           set -euo pipefail
           version="$(grep '^version' Cargo.toml | head -1 | sed 's/.*= *"//;s/".*//')"
           bash ci/verify-release-assets.sh release-files "${version}"
+
+      # RFC 054 § 5: what is about to be uploaded is provably what the `attest` job attested (a read-only use of the
+      # job's own token; the check is made against the public attestation of this repository's release workflow).
+      - name: Verify the files against their provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in release-files/*; do
+            gh attestation verify "${file}" --repo "${GITHUB_REPOSITORY}" --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yml"
+          done
 
       - name: Determine pre-release status
         id: prerelease

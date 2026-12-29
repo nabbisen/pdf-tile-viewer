@@ -90,8 +90,15 @@ def main():
     push = trig.get("push") or {}
     if set(push) != {"tags"} or sorted(as_list(push.get("tags"))) != sorted(["[0-9]+.[0-9]+.[0-9]+", "[0-9]+.[0-9]+.[0-9]+-*"]):
         fail(1, "release.yml's push trigger is not exactly the two semver tag patterns (no branches, no paths)")
-    if trig.get("workflow_dispatch"):
-        fail(1, "release.yml's manual start has inputs; it must be the build-only run with none")
+    # The manual start is the build-only run. Its one input is the rehearsal of the provenance (RFC 054): a boolean,
+    # off by default; nothing else (the Store is never reachable from a manual run: RULES 5, 6, 8).
+    manual = trig.get("workflow_dispatch") or {}
+    inputs = manual.get("inputs") or {}
+    if set(manual) - {"inputs"} or set(inputs) - {"rehearse_attestation"}:
+        fail(1, "release.yml's manual start may have the one input `rehearse_attestation` and nothing else")
+    rehearse = inputs.get("rehearse_attestation")
+    if rehearse is not None and (rehearse.get("type") != "boolean" or rehearse.get("default") is not False):
+        fail(1, "release.yml's input `rehearse_attestation` must be a boolean that is off by default")
 
     # RULE 2: the MSIX workflows: a reusable build, and a manual starter, with no automatic trigger.
     if set(triggers(starter)) != {"workflow_dispatch"}:
@@ -176,7 +183,7 @@ def main():
             fail(6, f"release.yml: the job '{name}' must need verify-tag")
     need_sets = {
         "publish": {"verify-tag", "msix", "store-check", "release"},
-        "release": {"verify-tag", "build", "source", "msix", "store-check"},
+        "release": {"verify-tag", "build", "source", "msix", "attest", "store-check"},
     }
     for name, wanted in need_sets.items():
         have = set(as_list(rjobs.get(name, {}).get("needs")))
@@ -198,7 +205,7 @@ def main():
     rel_if = str(rjobs.get("release", {}).get("if", ""))
     for needle in [
         "!cancelled()", "github.event_name == 'push'", "needs.verify-tag.result == 'success'", "needs.build.result == 'success'",
-        "needs.source.result == 'success'", "needs.msix.result == 'success'", "needs.verify-tag.outputs.store != 'true'", "needs.store-check.result == 'success'",
+        "needs.source.result == 'success'", "needs.msix.result == 'success'", "needs.attest.result == 'success'", "needs.verify-tag.outputs.store != 'true'", "needs.store-check.result == 'success'",
     ]:
         if needle not in rel_if:
             fail(7, f"release.yml: the condition of `release` lacks `{needle}`")
@@ -215,6 +222,8 @@ def main():
         fail(9, "release.yml: the top-level permissions must be exactly `contents: read`")
     for name, job in rjobs.items():
         perms = job.get("permissions")
+        if name == "attest":
+            continue  # the provenance job's permissions (and that no other job has them) are ci/check-release-permissions.py's rules
         if name == "release":
             if perms != {"contents": "write"}:
                 fail(9, "release.yml: `release` must have exactly `contents: write`")
@@ -224,7 +233,7 @@ def main():
         if doc.get("permissions") != {"contents": "read"}:
             fail(9, f"{base}: the top-level permissions must be exactly `contents: read`")
     for path in glob.glob(os.path.join(wf_dir, "*.yml")):
-        if os.path.basename(path) in ("release.yml", "msix-build.yml", "msix-store.yml") and "id-token" in text_of(path):
+        if os.path.basename(path) in ("msix-build.yml", "msix-store.yml") and "id-token" in text_of(path):
             fail(9, f"{os.path.basename(path)} mentions id-token (no OIDC in these workflows)")
 
     # RULE 10: what the Store scripts may ask the CLI to do.

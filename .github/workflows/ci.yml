@@ -517,6 +517,12 @@ jobs:
         run: |
           python3 ci/check-store-workflows.py
           bash ci/check-store-workflows-self-test.sh
+      # Provenance (RFC 054): only the job `attest` may have id-token / attestations, the release job needs it and
+      # verifies before it uploads; every rule proved by a mutation.
+      - name: Release provenance structure (RFC 054) and its mutation self-test
+        run: |
+          python3 ci/check-release-permissions.py
+          bash ci/check-release-permissions-self-test.sh
       - name: Licence allow-lists agree (about.toml, deny.toml)
         run: |
           bash ci/check-licence-lists.sh

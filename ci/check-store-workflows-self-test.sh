@@ -62,9 +62,10 @@ R=.github/workflows/release.yml
 MB=.github/workflows/msix-build.yml
 MS=.github/workflows/msix-store.yml
 
-mutation "a pull_request trigger is added to release.yml" 1 "${R}" $'  workflow_dispatch:\n\n# Least' $'  workflow_dispatch:\n  pull_request:\n\n# Least'
+mutation "a pull_request trigger is added to release.yml" 1 "${R}" $'  # Build-only run (see above).' $'  pull_request:\n  # Build-only run (see above).'
 mutation "a branch push trigger is added to release.yml" 1 "${R}" $'  push:\n    tags:' $'  push:\n    branches: [main]\n    tags:'
-mutation "the manual run gets an input" 1 "${R}" $'  workflow_dispatch:\n\n# Least' $'  workflow_dispatch:\n    inputs:\n      dry:\n        type: boolean\n\n# Least'
+mutation "the manual run gets a second input" 1 "${R}" $'      rehearse_attestation:\n' $'      other:\n        type: boolean\n      rehearse_attestation:\n'
+mutation "the rehearsal input is on by default" 1 "${R}" $'        type: boolean\n        default: false\n' $'        type: boolean\n        default: true\n'
 mutation "msix-store.yml gets the release trigger back" 2 "${MS}" $'on:\n  workflow_dispatch:' $'on:\n  release:\n    types: [published]\n  workflow_dispatch:'
 mutation "msix-build.yml gets a push trigger" 2 "${MB}" $'on:\n  workflow_call:' $'on:\n  push:\n  workflow_call:'
 mutation "the QA package can run without a manual start" 2 "${MB}" "github.event_name == 'workflow_dispatch' && inputs.qa_package" "inputs.qa_package"
@@ -83,8 +84,10 @@ mutation "store-check can run when the Store is off" 6 "${R}" $'    needs: verif
 mutation "publish can run when the Store is off" 6 "${R}" $'    if: ${{ needs.verify-tag.outputs.store == \'true\' }}\n    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 45' $'    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 45'
 mutation "publish stops needing the release" 6 "${R}" 'needs: [verify-tag, msix, store-check, release]' 'needs: [verify-tag, msix, store-check]'
 mutation "publish stops needing the store check" 6 "${R}" 'needs: [verify-tag, msix, store-check, release]' 'needs: [verify-tag, msix, release]'
-mutation "release stops needing the store check" 6 "${R}" 'needs: [verify-tag, build, source, msix, store-check]' 'needs: [verify-tag, build, source, msix]'
-mutation "release stops needing the MSIX job" 6 "${R}" 'needs: [verify-tag, build, source, msix, store-check]' 'needs: [verify-tag, build, source, store-check]'
+mutation "release stops needing the store check" 6 "${R}" 'needs: [verify-tag, build, source, msix, attest, store-check]' 'needs: [verify-tag, build, source, msix, attest]'
+mutation "release stops needing the MSIX job" 6 "${R}" 'needs: [verify-tag, build, source, msix, attest, store-check]' 'needs: [verify-tag, build, source, attest, store-check]'
+mutation "release stops needing the provenance job" 6 "${R}" 'needs: [verify-tag, build, source, msix, attest, store-check]' 'needs: [verify-tag, build, source, msix, store-check]'
+mutation "release no longer checks the provenance result" 7 "${R}" " && needs.attest.result == 'success'" ""
 mutation "an always() on a gate" 7 "${R}" $'    if: ${{ needs.verify-tag.outputs.store == \'true\' }}\n    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 45' $'    if: ${{ always() && needs.verify-tag.outputs.store == \'true\' }}\n    runs-on: windows-latest\n    environment: microsoft-store\n    timeout-minutes: 45'
 mutation "release no longer checks the MSIX result" 7 "${R}" " && needs.msix.result == 'success'" ""
 mutation "release no longer requires a passing store check" 7 "${R}" " || needs.store-check.result == 'success')" " || true)"
