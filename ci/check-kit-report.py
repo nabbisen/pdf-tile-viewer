@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""The Windows App Certification Kit gate (RFC 054 H4): blocks a release only on a REGRESSION.
+
+Usage: check-kit-report.py REPORT.xml [--baseline ci/kit-baseline.txt] [--kit-present true|false]
+
+Rules (exactly what was measured, no more):
+  * a test that is PASS in the baseline and is not PASS now (or is missing from the report)    -> blocking
+  * a known non-passing test (WARNING/FAIL in the baseline) that is WORSE now (WARNING -> FAIL) -> blocking
+  * a test that is not in the baseline (a newer Kit)                                            -> ::warning::, never blocking
+  * a test that is BETTER than its baseline                                                     -> ::notice:: asking for the baseline to be updated
+  * the Kit is present but the report is missing, empty or unreadable                           -> blocking, with its own message:
+        "the Kit did not produce a report: re-run the job" (a runner problem, not a regression)
+  * the Kit is not on the runner (--kit-present false)                                          -> ::notice::, passes
+The overall result of the report is not used: it is WARNING today, with two known results.
+Test names come from the report: they are cut down to a safe alphabet before they reach a workflow command.
+Standard library only. Exit 0 = pass, 1 = blocked."""
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+RANK = {"PASS": 0, "WARNING": 1, "FAIL": 2}
+SAFE = re.compile(r"[^A-Za-z0-9 _.()/'+-]")
+
+
+def safe(text):
+    return SAFE.sub("?", text)[:120]
+
+
+def read_baseline(path):
+    base = {}
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            result, sep, name = (p.strip() for p in line.partition("|"))
+            if not sep or result not in RANK or not name:
+                raise SystemExit(f"check-kit-report: {path}:{n}: not 'PASS|WARNING|FAIL | test name': {line!r}")
+            if name in base:
+                raise SystemExit(f"check-kit-report: {path}:{n}: the test '{name}' is listed twice")
+            base[name] = result
+    if not base:
+        raise SystemExit(f"check-kit-report: {path}: no tests in the baseline")
+    return base
+
+
+def read_report(path):
+    """{test name: result} (the worst, if a name occurs twice), or None when there is no usable report."""
+    try:
+        raw = open(path, "rb").read()
+    except OSError:
+        return None
+    if not raw.strip():
+        return None
+    try:
+        text = raw.decode("utf-8-sig")
+        root = ET.fromstring(text)
+    except (UnicodeDecodeError, ET.ParseError):
+        return None
+    found = {}
+    for test in root.iter("TEST"):
+        name = test.get("NAME")
+        node = test.find("RESULT")
+        result = (node.text or "").strip().upper() if node is not None else ""
+        if not name:
+            continue
+        previous = found.get(name)
+        if previous is None or RANK.get(result, 3) > RANK.get(previous, 3):
+            found[name] = result
+    return found or None
+
+
+def main(argv):
+    args = list(argv)
+    kit_present = True
+    here = os.path.dirname(os.path.abspath(__file__))
+    baseline_path = os.path.join(here, "kit-baseline.txt")
+    if "--baseline" in args:
+        i = args.index("--baseline")
+        baseline_path = args[i + 1]
+        del args[i:i + 2]
+    if "--kit-present" in args:
+        i = args.index("--kit-present")
+        kit_present = args[i + 1] != "false"
+        del args[i:i + 2]
+    if len(args) != 1:
+        print(__doc__, file=sys.stderr)
+        return 2
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    lines = []
+
+    def out(text):
+        print(text)
+        lines.append(text)
+
+    if not kit_present:
+        out("::notice::The Windows App Certification Kit is not on this runner, so its report cannot be checked: run it manually (docs/src/contributors/release-qa.md).")
+        flush(summary_path, lines)
+        return 0
+
+    baseline = read_baseline(baseline_path)
+    report = read_report(args[0])
+    if report is None:
+        out("::error::The Kit did not produce a report: re-run the job. (The report is missing, empty or unreadable. This is a problem of the runner, not a finding about the package.)")
+        flush(summary_path, lines)
+        return 1
+
+    blocked, warned, better = [], [], []
+    for name, was in sorted(baseline.items()):
+        now = report.get(name)
+        if now is None:
+            if was == "PASS":
+                blocked.append(f"'{safe(name)}' was PASS in the baseline and is not in the report (the Kit did not run it, or renamed it)")
+            else:
+                warned.append(f"'{safe(name)}' (known: {was}) is not in the report")
+        elif now not in RANK:
+            if was == "PASS":
+                blocked.append(f"'{safe(name)}' was PASS and is now '{safe(now)}'")
+        elif RANK[now] > RANK[was]:
+            blocked.append(f"'{safe(name)}' was {was} in the baseline and is now {now}")
+        elif RANK[now] < RANK[was]:
+            better.append(f"'{safe(name)}' is {now} now (baseline: {was})")
+    for name in sorted(set(report) - set(baseline)):
+        warned.append(f"'{safe(name)}' is not in the baseline (a newer Kit?): {safe(report[name])}")
+
+    counts = {k: sum(1 for v in report.values() if v == k) for k in RANK}
+    out(f"Kit report: {len(report)} tests, {counts['PASS']} PASS, {counts['WARNING']} WARNING, {counts['FAIL']} FAIL; "
+        f"baseline {len(baseline)} tests. Blocking: {len(blocked)}, warnings: {len(warned)}, better: {len(better)}.")
+    for m in warned:
+        out(f"::warning::Kit test {m}. It does not block; look at it and update ci/kit-baseline.txt in a commit that says why.")
+    for m in better:
+        out(f"::notice::Kit test {m}: please update ci/kit-baseline.txt in a commit that says why.")
+    for m in blocked:
+        out(f"::error::Windows App Certification Kit regression: {m}.")
+    flush(summary_path, lines)
+    return 1 if blocked else 0
+
+
+def flush(summary_path, lines):
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as f:
+            f.write("### Windows App Certification Kit gate (RFC 054)\n\n")
+            for line in lines:
+                f.write(line.replace("::error::", "**BLOCKED:** ").replace("::warning::", "warning: ").replace("::notice::", "note: ") + "\n\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

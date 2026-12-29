@@ -1,0 +1,31 @@
+# Baseline of the Windows App Certification Kit for the Store package (RFC 054 H4; read by ci/check-kit-report.py).
+# One line per test: RESULT | test name. RESULT is what the report of the 2.1.x package showed: run 52024753081, Kit 10.0.26100.9457,
+# 24 tests, 22 PASS; overall WARNING.
+# Known and explained: 'Blocked executables' FAIL (process-API strings in our code and in pdfium.dll; the Kit marks the test optional),
+# 'DPIAwarenessValidation' WARNING (RFC 047). A baseline-PASS test that is not PASS, or a known one that gets worse, blocks a release.
+# A test that is not listed warns; a better result asks for this file to be updated. Change this file only in a commit that says why.
+# Kit version at the time: 10.0.26100.9457
+PASS | App manifest
+PASS | App resources
+PASS | Application count
+PASS | Archive files usage
+PASS | Banned file analyzer
+PASS | Branding
+PASS | Debug configuration
+PASS | Enterprise Features
+PASS | ExclusiveTo attribute
+PASS | File association verbs
+PASS | General metadata correctness
+PASS | Install signed driver and executable files
+PASS | Platform appropriate files
+PASS | Private code signing
+PASS | Properties
+PASS | Registry checks
+PASS | Resource Packages
+PASS | Special use capabilities
+PASS | Type location
+PASS | Type name case-sensitivity
+PASS | Type name correctness
+PASS | User account control run level
+WARNING | DPIAwarenessValidation
+FAIL | Blocked executables

@@ -241,7 +241,8 @@ Three warnings:
   MSIX workflow says the Kit is **absent** (then CI could not run it): on a Windows machine with the Kit, run
   `appcert.exe reset`, then `appcert.exe test -appxpackagepath <the .msix> -reportoutputpath <report.xml>` as
   administrator, and attach the report to the release-candidate notes. If the probe says *PRESENT*, the workflow ran
-  it (report-only) and uploaded `pdf-tile-viewer-msix-kit-report`: read that instead.
+  it and uploaded `pdf-tile-viewer-msix-kit-report`, and its gate (`ci/check-kit-report.py`, baseline
+  `ci/kit-baseline.txt`) blocked or passed the job: read the job summary and that report instead.
 
 ## Before every release: the bundled PDF engine
 

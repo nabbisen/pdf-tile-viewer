@@ -488,6 +488,8 @@ jobs:
         run: bash ci/pdfium-pin.sh age
       - name: Self-test the PDFium pin script
         run: bash ci/pdfium-pin-self-test.sh
+      - name: Self-test the certification-report gate (RFC 054 H4)
+        run: bash ci/check-kit-report-self-test.sh
       - name: Self-test extract-changelog
         run: bash ci/extract-changelog-self-test.sh
       - name: Self-test set-version

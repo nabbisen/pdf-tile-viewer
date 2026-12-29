@@ -192,10 +192,15 @@ Notes:
   root, no `*.pdb`, no debug runtime DLL, no stray executable or `.msix`. After packing, the built package is
   unpacked (`makeappx unpack`) and the same script runs on it, **report-only**. A probe step records in the job
   summary whether the runner has the Windows App Certification Kit; if it does, the Kit's package test runs
-  **report-only** and its report is uploaded (`pdf-tile-viewer-msix-kit-report`, 14 days); if not, a notice says the
-  Kit check is manual (`release-qa.md`). Nothing is installed from the internet. The architect proposes making
-  the Kit check blocking after one release in which it ran without false alarms; the owner decides, and the
-  decision is recorded here.
+  and its report is uploaded (`pdf-tile-viewer-msix-kit-report`, 14 days); if not, a notice says the
+  Kit check is manual (`release-qa.md`). Nothing is installed from the internet. **The report is gated
+  (RFC 054):** `ci/check-kit-report.py` compares it with `ci/kit-baseline.txt` (22 tests PASS, two known:
+  *Blocked executables* FAIL, *DPIAwarenessValidation* WARNING) and **blocks only on a regression** (a test that
+  passed and does not, a known weak test that got worse, a baseline test the report lacks). A test the baseline
+  does not know (a newer Kit) only warns; a better result is a notice asking for the baseline to be updated; a
+  Kit that left no report blocks with "the Kit did not produce a report: re-run the job" (a runner problem). The
+  Kit's overall result is not used. The baseline changes only in a commit that says why. Self-test:
+  `ci/check-kit-report-self-test.sh`.
 - **QA package (RFC 047), manual dispatch only.** The `qa_package` input (default off) of *Microsoft Store (MSIX)*
   adds a separate job that signs a **copy** of the unsigned package with a throw-away self-signed certificate
   (Subject = the manifest's Publisher, 7 days, private key non-exportable and never written anywhere; no secret is

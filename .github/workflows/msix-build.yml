@@ -207,7 +207,7 @@ jobs:
           fi
 
       # RFC 047 § 3.1: the static requirements of the Store package, verifiable without the Windows SDK.
-      # Deterministic, so it BLOCKS (before packing); the Windows App Certification Kit below is report-only.
+      # Deterministic, so it BLOCKS (before packing); the Windows App Certification Kit below runs and its report is gated against a baseline (RFC 054).
       - name: Static MSIX check (blocking)
         shell: bash
         run: bash ci/check-msix-package.sh dist/msix-root dist/msix-version.txt
@@ -298,8 +298,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # ── Report-only checks of the finished package (RFC 047 § 3.1): they never turn the job red. ──
-      - name: Windows App Certification Kit (REPORT-ONLY)
+      # ── Checks of the finished package. The Kit run itself only produces the report; the gate below decides
+      #    from the report (RFC 054 H4: blocks on a regression against ci/kit-baseline.txt, and only on that).
+      #    The other checks after it stay report-only (RFC 047 § 3.1): they never turn the job red. ──
+      - name: Windows App Certification Kit (produces the report; the gate below decides)
         if: ${{ steps.kit.outputs.kit_present == 'true' }}
         continue-on-error: true
         timeout-minutes: 30
@@ -313,7 +315,7 @@ jobs:
           & $appcert test -appxpackagepath $package -reportoutputpath $report
           $code = $LASTEXITCODE
           if ($code -ne 0 -or -not (Test-Path $report)) {
-            Write-Host "::warning::Windows App Certification Kit (report-only): appcert exit code $code, report present: $(Test-Path $report). Read the report artifact; this does not fail the build."
+            Write-Host "::warning::Windows App Certification Kit: appcert exit code $code, report present: $(Test-Path $report). The gate below decides from the report."
           }
           exit 0
 
@@ -326,6 +328,18 @@ jobs:
           path: dist/pdf-tile-viewer-msix-kit-report.xml
           if-no-files-found: warn
           retention-days: 14
+
+      # RFC 054 H4: blocks only on a REGRESSION against ci/kit-baseline.txt (a test that passed and does not,
+      # or a known weak one that got worse); a test the baseline does not know only warns; a Kit that left no
+      # report says so in its own words ("re-run the job"); no Kit on the runner is a notice. The Kit's own overall
+      # result is not used (it is WARNING today with two known results).
+      - name: Windows App Certification Kit gate (blocks on a regression only)
+        shell: pwsh
+        env:
+          KIT_PRESENT: ${{ steps.kit.outputs.kit_present }}
+        run: |
+          python ci/check-kit-report.py "dist/pdf-tile-viewer-msix-kit-report.xml" --baseline ci/kit-baseline.txt --kit-present $env:KIT_PRESENT
+          exit $LASTEXITCODE
 
       - name: Unpack the built package (REPORT-ONLY)
         continue-on-error: true
