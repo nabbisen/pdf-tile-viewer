@@ -31,6 +31,7 @@ Execution order was serial and is recorded in the Developer Handoffs below.
 | 038 | [Corrective Documentation, Governance, and Repository Hygiene](done/038-corrective-documentation-governance-and-repository-hygiene.md) | Implemented (v2.0.2) |
 | 039 | [Viewer Scale Shortcut Crash (Emergency Fix)](done/039-scale-shortcut-crash-hotfix.md) | Implemented (v2.0.1) |
 | 040 | [Tile Retention Window](done/040-tile-retention-window.md) | Implemented (v2.0.2); measured acceptance partly met (§ 9) |
+| 041 | [Auto columns follow the space the page grid has](proposed/041-auto-columns-follow-the-grid-area.md) | Proposed 2026-12-29 — 2.2.0 item B2; decisions for the owner in § 9 |
 | 043 | [System Locale Detection](done/043-system-locale-detection.md) | Implemented (v2.0.2) |
 
 ## Implemented — 2.1.0
