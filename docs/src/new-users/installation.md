@@ -91,6 +91,8 @@ gh attestation verify pdf-tile-viewer-v<version>-linux-x64.tar.gz --repo nabbise
 
 If the check succeeds, the file is the one the project's workflow built. If it fails, do not run the file, and tell the project.
 
+When `gh`'s output is not a terminal (a script, a pipe), it prints nothing at all on success, so the **exit code** is the answer: `0` means success. Read it right after the command (`echo $?` in a Linux or macOS shell; `$LASTEXITCODE` in PowerShell).
+
 What this is **not**:
 
 - It is **not a signature in the operating system's sense.** The macOS and Windows warnings described above stay as they are;

@@ -31,12 +31,80 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   instead of searching or closing the panel; this has not yet been tried with a real input method. Each action (a search, a step, the wrap) is
   announced once, as a new message, so a screen reader can say the same text twice and says nothing extra for a new search.
 
+- **The file picker starts in the folder of the document you opened last.** After a document has opened (from the picker, by drag and
+  drop, or from the list of this session), the next **Open PDF…** starts in that document's folder. If the folder is gone, or the
+  system ignores the suggestion, the picker starts where it always did. The folder is remembered only while the app runs: nothing
+  is written to disk, and no list of files is made. Shown with the file chooser of the Linux test stand; not yet tried with the
+  chooser of Windows or macOS. (RFC 028)
+
+- **The zoom scale you chose is kept.** In the zoom view, the scale stays when you close the view and open another page, and for the next
+  document you open in the same run, also after going back to the start screen. The grid's own scale is separate and unchanged. The scale is not saved: after a restart the zoom view starts from the zoom of the settings again, and **Reset all
+  settings…** also clears the remembered scale. Shown on the Linux test stand; not yet tried on Windows or macOS. (RFC 029)
+
+- **The search can match case, and can match whole words only.** Two checkboxes in the search panel, **Match case** and **Whole
+  word**, are always visible and start off. Switching one on or off does not start a search: `Enter` in the field or the **Search**
+  button does, and `Enter` with the same word *and* the same options steps to the next match, as before. The line that shows the
+  result names the options it was made with ("12 matches found (match case, whole word)"), so a forgotten option does not explain
+  an empty result silently. Words are separated by spaces and punctuation; digits and the underscore belong to the word. **Whole
+  word does nothing for Japanese text** (kanji and katakana have no spaces to separate words; it does work for Latin letters inside
+  Japanese text), and its description in the panel says so. The options are kept while the app runs and are not saved; the number
+  of matches shown equals what the search engine finds with the same options. Shown on the Linux test stand; not yet tried on
+  Windows or macOS, and the Japanese wording of the two checkboxes is a first version. (RFC 053)
+
+- **For maintainers: the Microsoft Store draft and a provenance statement come with the release workflow.** A release tag lets CI
+  prepare an uncommitted Microsoft Store draft; it submits nothing, and it stays off until the owner switches it on. From this release
+  on, every file of a GitHub Release (the four program archives and the source archive) carries a build provenance attestation made by
+  GitHub, which anyone can check with `gh attestation verify`; it says where a file was built, not that it is free of defects (see
+  [Checking a download](docs/src/new-users/installation.md#checking-a-download)). (RFC 052, 054)
+
+- **For maintainers: the release checks catch more.** The report of the Windows App Certification Kit on the Store package can no
+  longer get worse unnoticed: a test that passed before and does not now stops the build (a newer Kit that only renames a test is a
+  warning, not a stop). The PDFium version is checked for agreement in its five places, with its checksums, and its age is reported
+  once it is older than 56 days and a newer build exists (a note, never a stop). The source archive of a release is made from the
+  tagged commit with `git archive`, so it holds exactly the tracked files. (RFC 054)
+
 ### Changed
 
 - **A search now starts where you are.** The view goes to the first match that is not entirely above the top of the view, and
   the status line shows its position; until now a search only marked the pages. `Enter` in the search field steps to the next
   match when the word has not changed since the search (a changed word searches again, as before; the **Search** button always
   searches again).
+
+- **Auto columns follow the room the page grid has.** With **Auto**, the number of pages per row follows the width of the grid
+  itself, not of the window at the moment the document opened: it changes when you resize the window and when you open or close the
+  outline panel (which takes room from the grid). The tiles are re-flowed once, about a fifth of a second after the width stops
+  changing, not while you drag; the page you were looking at stays in view, and a page that has the keyboard focus stays in view.
+  **Fixed** keeps your number. Shown on the Linux test stand; not yet tried on Windows or macOS. (RFC 041)
+
+- **Tiles that are scrolled into view appear sooner.** A tile that had finished drawing while you scrolled was often thrown away and
+  drawn again; a scroll no longer does that, so the view you stop on is complete without those second draws. Measured on the Linux
+  test stand; not yet timed on a real desktop. (RFC 049)
+
+- **Screen readers: several small things said more truthfully.** In **Settings**, the title checkbox is read as its label, its state and
+  its help once, without the word "panel". In the zoom view, the zoom buttons at the ends of the range (50 % and 800 %) and the
+  **Previous** and **Next** page buttons at the first and the last page stay focusable and say that they are at their limit; the
+  focus no longer jumps to **Close** when you press one of them there. The zoom scale is announced as "Zoom 330%" once for each change, and the
+  visible "Zoom" label is no longer read a second time. Checked on the Linux test stand with the Orca screen reader and its
+  accessibility tree; no real screen reader has judged them yet (the stand's Orca does not speak live announcements, and NVDA on
+  Windows has not been tried).
+
+- **The first window title is in the chosen language; the Search button is the size of the buttons beside it; macOS wording.** With
+  the interface language set to Japanese, the window's title bar started in English and changed once the page had loaded; it now
+  starts in the chosen language (read from the code; not yet seen in a title bar). The **Search** button had grown larger than the
+  other buttons of its row by mistake; it now matches them (a little smaller). The README and the installation page now say plainly
+  that the macOS builds are built and tested by the project's continuous integration, and that nobody on the project has tried them by
+  hand.
+
+### Fixed
+
+- **The window no longer gets smaller from one start to the next.** The saved window height was taken from the page area, which is
+  smaller than the window, and it was overwritten when a document was scrolled; so each session that scrolled could start a smaller
+  window than the last (found in 2.0.2, and present in 2.1.0 and 2.1.1; the first value written could also be the 1200 × 800
+  default). What is saved now is the window's own size, written once, about a second after the size has stopped changing, and
+  nothing is written before the size is known. Opening or closing the outline panel changes the grid, not the window, and writes
+  nothing. A window that has already become too small must be made large once by hand. Shown on the Linux test stand; **not yet
+  checked on a real desktop**. <!-- owner: window-size check -->
+
 
 ---
 

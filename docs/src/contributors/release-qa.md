@@ -40,7 +40,7 @@ Record: version, commit, platform, date, tester.
 - [ ] The first **Open PDF…** after the start uses the chooser's own default folder. Open a document from a folder you do not usually use, press **← Back**, then **Open PDF…**: the chooser starts in that document's folder (RFC 028; Linux and Windows).
 - [ ] That folder moves only when a document opened: after choosing `not-a-pdf.pdf` from another folder (it fails), and after cancelling a password prompt for a document from another folder, the next **Open PDF…** still starts in the folder of the document that opened last. A document opened by dropping, from "This session", or after giving its password counts as opened: the next chooser starts in its folder.
 - [ ] Close the application and start it again: the first **Open PDF…** is back at the chooser's default folder (the folder is not saved anywhere).
-- [ ] **The window keeps its size (RFC 041 slice 1; Windows and Linux, owner):** start the app, open a long document, scroll down with `PageDown` a few times, close the app, start it again, open the document and scroll again; do this three times. The window has the **same size** every time (it does not get smaller, and does not grow). Then drag the window's edge to another size, wait two seconds, close and start again: the window opens at the size you left it. Opening and closing the outline panel does not change the size the next start uses.
+- [ ] **The window keeps its size (RFC 041 slice 1; Windows and Linux, owner).** First, **without touching the window**: start the app, open any PDF, wait three seconds, close it; do this three times. After each time, read `window.width` and `window.height` in the settings file (where it is: [Settings](../intermediate/settings.md)): the three pairs of values are **equal**. If they differ, the window grows or shrinks by itself: tell the architect; do not file it as cosmetic. Then start the app, open a long document, scroll down with `PageDown` a few times, close the app, start it again, open the document and scroll again; do this three times. The window has the **same size** every time (it does not get smaller, and does not grow). Then drag the window's edge to another size, wait two seconds, close and start again: the window opens at the size you left it. Opening and closing the outline panel does not change the size the next start uses.
 
 ## 2. Scale: shortcuts and gestures (viewer focused, 100-page document)
 
@@ -139,6 +139,7 @@ must not close or freeze at any step.
 - [ ] `Escape` with nothing else open closes the dialog and returns the focus to the **Settings** button that opened it; with the reset question shown it only goes back one step.
 - [ ] **Show the settings file** opens the folder in the file manager; no message contains a path.
 - [ ] Open document A, change the zoom, press **Back**, open document B: it opens at the last zoom.
+- [ ] **Language help line (owner; Linux and Windows):** with a screen reader, arrow through the three language radios: is the repeated help text disturbing? (Yes on Linux and on Windows = report it.)
 - [ ] Windows with a Japanese system language: switch to English and back (owner).
 
 ## 6. Search
