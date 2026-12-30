@@ -10,8 +10,13 @@ app  (Dioxus Desktop binary)
   screens/viewer.rs            the viewer component: signals, layout, dispatcher of shortcut actions
     viewer/toolbar.rs            back / outline / search / reveal / zen buttons
     viewer/shortcuts.rs          which layer is on top; key -> resolver action
-    viewer/persistence.rs        outline loader, viewport measurement, settings writers
+    viewer/persistence.rs        outline loader, viewport measurement, settings writers (the saved window size is the
+                                 window's own inner size, written once after it stops changing: RFC 041 § 5.7)
     viewer/render.rs             viewport-aware render scheduler, tile freshness, tile retention
+    viewer/columns.rs            how many columns the layout uses: one derived number (RFC 041 §§ 5.1, 5.3)
+    viewer/grid_size.rs          the page area's own size (`onresize`) and its settled value (RFC 041 §§ 5.2-5.3)
+    viewer/settle_watch.rs       a clock and a waiting task around domain::settle (window size, page area size)
+    viewer/search_move.rs        taking the view to a search match: which match, where the grid scrolls (RFC 050 § 5.4)
   components/zoom_overlay.rs   RFC 012 zoom overlay (+ zoom_overlay/: loaders, state, text/link layers,
                                external-link dialog)
   components/modal.rs          shared modal contract: focus, Tab trap, inert background (RFC 033)
@@ -29,6 +34,10 @@ app  (Dioxus Desktop binary)
       document_service  intake validation, open, password outcome (OpenFailure)
       ├── domain  (pure types — no I/O, no Dioxus, no PDFium)
       │     shortcuts (resolver), layout (tile layout, tile retention plan), geometry, ...
+      │     layout::auto_columns (the one rule of Auto pages-per-row, RFC 041), settle ("has it stopped changing?" as
+      │     a pure state machine with the time passed in), settings/window_size (the saved window size: the window's
+      │     own inner size in logical pixels), grid_focus (which page a key focuses, RFC 042), scrolling (where a
+      │     scrolling key takes the grid, RFC 042), search/stepping (stepping through the matches, RFC 050)
       ├── pdf_engine  (PDFium worker, render, search + highlights)
       │     user_space (the only place with rotation / crop arithmetic), navigation (+ destination)
       └── packaging  (app-dir policy, PDFium resolution, BuildInfo)

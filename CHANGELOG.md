@@ -7,7 +7,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [Unreleased]
+## [2.2.0] - unreleased
 
 ### Added
 
@@ -103,7 +103,7 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   default). What is saved now is the window's own size, written once, about a second after the size has stopped changing, and
   nothing is written before the size is known. Opening or closing the outline panel changes the grid, not the window, and writes
   nothing. A window that has already become too small must be made large once by hand. Shown on the Linux test stand; **not yet
-  checked on a real desktop**. <!-- owner: window-size check -->
+  checked on a real desktop**. If your window grows or shrinks by itself from one start to the next, please report it.
 
 
 ---
