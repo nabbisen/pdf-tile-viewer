@@ -2,13 +2,16 @@
 
 Governing: `.git-exclude/plans/release-plan-2.2.0.md` and the review of `220-changelog-and-qa-lines.md`. The version itself is **not** changed by you: it is changed by the *Prepare release* workflow (`ci/set-version.sh`), which the architect starts with the owner's go on that act. You prepare what it expects.
 
-**Start condition.** The architect tells you in the message that hands you this file: **"window-size result: equal"** (the owner's three untouched starts gave equal `window.width` / `window.height`). If the message says anything else, do **not** start; the architect then builds the calibration offset first and this file waits.
+**Start condition.** The architect's message that hands you this file carries exactly one of two phrases:
+- **"window-size result: equal"**: the owner's three untouched starts on a real desktop gave equal `window.width` / `window.height` (variant A below).
+- **"window-size: not checked"**: the owner has not done the check; it is not a gate for the tag (the failure would be a patch-level fix, the calibration offset of RFC 041 § 5.7 is designed and its trigger fixed) (variant B below).
+If the message carries anything else (in particular numbers that differ), do **not** start; the architect builds the calibration first and this file waits.
 
 **Standing rules.** No tag, no release, no workflow run (none: not *Prepare release*, not a dry run), no repository setting, no secret, no code change, no version number changed (`Cargo.toml`, `Cargo.lock`, the MSIX manifest stay as they are), one commit, at most 2 CI iterations, `cargo tree -p app` identical. Scratch under `.git-exclude/tmp/` only and gone afterwards.
 
 ## 1. `CHANGELOG.md`
 1. The heading `## [Unreleased]` becomes **`## [2.2.0] - unreleased`**, exactly the form of commit `903db40` for 2.1.1 (the workflow replaces `unreleased` by the date). No empty `[Unreleased]` section is left above it (as for 2.1.1).
-2. **The *Fixed* entry (the shrinking window):** delete the HTML comment `<!-- owner: window-size check -->`; replace the sentence "Shown on the Linux test stand; **not yet checked on a real desktop**." by the true one: "Shown on the Linux test stand, and checked by the owner on a real Linux desktop: three starts without touching the window gave the same size each time. Not yet checked on Windows or macOS." Nothing else in that entry changes. (If the architect's message names other platforms the owner checked, use exactly those, no more.)
+2. **The *Fixed* entry (the shrinking window):** delete the HTML comment `<!-- owner: window-size check -->` in both variants. **Variant A:** replace the sentence "Shown on the Linux test stand; **not yet checked on a real desktop**." by the true one: "Shown on the Linux test stand, and checked by the owner on a real Linux desktop: three starts without touching the window gave the same size each time. Not yet checked on Windows or macOS." (If the architect's message names the desktop or other platforms the owner checked, use exactly those, no more.) **Variant B:** keep that sentence as it is, and add after it: "If your window grows or shrinks by itself from one start to the next, please report it." Nothing else in that entry changes in either variant.
 3. **Do not touch** any other entry, the Store sentence (the architect re-reads it on the release day) or the provenance sentence.
 
 ## 2. `docs/src/contributors/architecture.md` (the file tree drifted; issue #33 was closed with that remark)
