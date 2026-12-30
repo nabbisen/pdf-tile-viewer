@@ -159,3 +159,24 @@ The owner accepted the four decisions as recommended and asked that each be chec
 **PNG encoding is a separate, measured task, not part of this RFC's mechanism.** Facts from the code: the encode runs on the engine thread right after the render (`pdf_engine/src/render.rs`, `encode_png`, the `png` crate with its default settings), and the app turns the bytes into a base64 data address for the web view. The S5 output shows render against encode time on the owner's real documents at each scale. **No change is proposed before those numbers are read.** What the task may then examine (each lossless, pixel-identical after decoding, by test): the encoder's compression and filter settings; encoding off the engine thread; the size of the answer. The handoff is written after the numbers.
 
 **Acceptance of this RFC after re-scope** (replaces § 10's first three and fifth boxes): the S5 numbers exist and the one-second rule is applied in writing; **if** the search half proceeds: a search shows progress, can be stopped by the control and by `Escape`, a render requested during a search waits at most one unit, the job's result equals the old command's on the test files, no closure/`Arc`/channel in a message type, and the R1–R4 and R6 boxes below hold. The render boxes are struck.
+
+## 12. Result of the S5 run and the rule applied (2026-12-30)
+
+**The run.** RFC 051 spike S5 on a **public set of six PDFs** chosen by the architect before any number existed (the owner asked the architect and the dev team to proceed instead of naming a folder; list and checksums in `.git-exclude/review-request/051-s5-real/corpus.txt`). Linux, restricted child, exit 0, 1 min 50 s, shared machine (load 3.7 → 14.9 on 32 cores). The one-character query `e`, whole document, per document:
+
+| pages | hits | whole search | mean per page | largest page |
+|---|---|---|---|---|
+| 5364 | 1 080 341 | **2594 ms** | 0.48 ms | 2.28 ms |
+| 3120 | 696 098 | **2076 ms** | 0.67 ms | 2.69 ms |
+| 320 (Japanese) | 3 178 | **1698 ms** | 5.31 ms | 5.58 ms |
+| 756 | 198 063 | 469 ms | 0.62 ms | 0.99 ms |
+| 568 (scan) | 133 569 | 289 ms | 0.51 ms | 0.53 ms |
+| 2 | 813 | 4 ms | 1.97 ms | 1.01 ms |
+
+**The rule of § 11, applied:** the longest whole-document search is 2594 ms, at least one second; three of six documents exceed it, and two would still do at half the speed. **The search half proceeds as designed** (job, progress, Stop, `Escape`, yield). Limits, stated and not argued away: the documents are public ones, not the owner's; one query; the probe's child process, not the app's engine thread (the same PDFium work); one character is the worst case for the number of hits; the app's handling of a million highlight rectangles was not measured (a lead: the build task asks what the app does with that many, and reports before it designs a cap). The owner's own folder remains an optional later run; it would reopen this decision only by showing a figure that contradicts the rule.
+
+**R8 (a correction of § 11 made by the numbers, not a change of behaviour): the unit is a time budget, not N pages.** The per-page cost differs by 11× between documents (0.48 ms and 5.31 ms mean). A fixed N is wrong for one of them: N = 50 would hold a render back 24 ms on the first and 265 ms on the third. The search runs **as many pages as fit in a budget of 50 ms (at least one page)**, then looks at the channel. Basis: a render waiting for the unit, plus its own time (mean 6 ms at scale 0.2, 19 ms at 1.0), stays under the 100 ms limit below which a reaction feels immediate (Nielsen 1993, the same source as the one-second rule); one page adds at most 5.6 ms. **Progress** is published as the newest value only and at most ten times a second (the same 100 ms). The build task shows on the stand that no unit exceeds the budget by more than one page.
+
+**PNG encoding (real documents, 212 sampled pages):** encode is 15 % of render+encode at scale 0.2 (whole tile 6.1 ms mean), 56 % at 1.0 (19.2 ms), 68 % at 5.0 (183 ms mean, 706 ms worst, encode 584 ms on a scan). Only the zoom view at a high scale is felt. The measured task, if built, is **encoder settings only** (lossless, pixel-identical after decoding by test; time and answer size on the same six documents), not moving the encode to another thread. Decision of the owner (plan 2.3.0).
+
+**Acceptance (replaces § 11's last paragraph):** the S5 numbers exist and the rule is applied in writing (this section) ✔. The remaining boxes (progress, Stop and `Escape`, a render waits at most one budget, the result equals the old command's, no closure/`Arc`/channel in a message, R1–R4 and R6) belong to the build task.
