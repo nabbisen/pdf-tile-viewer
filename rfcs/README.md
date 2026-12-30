@@ -63,7 +63,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 028 | [File Picker Initial Directory Memory](accepted/028-file-picker-initial-directory-memory.md) | Accepted 2026-12-28 — 2.2.0 item B1 |
 | 029 | [Zoom Overlay Scale Preservation](accepted/029-zoom-overlay-scale-preservation.md) | Accepted 2026-12-28 — 2.2.0 item B1 |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
-| 032 | [Persistent Recent Files, Opt-In, Visible and Erasable](proposed/032-persistent-document-history-privacy.md) | Proposed — rewritten 2026-12-30 for 2.3.0 (H1 + H2); five owner decisions in its § 9 |
+| 032 | [Persistent Recent Files, Opt-In, Visible and Erasable](accepted/032-persistent-document-history-privacy.md) | Accepted 2026-12-30 (D1–D5 as recommended after the philosophy review, § 9a/9b); 2.3.0 item H1 + H2; code waits for the 2.2.0 tag |
 | 049 | [The App Never Looks Stuck: One Engine Request Model](accepted/049-engine-request-model.md) | Accepted 2026-12-19 — 2.2.0 item A3; § 9a refinements; first dev task measures only |
 | 051 | [A Damaged PDF Must Not Take the App Down or Reach Your Files: PDFium in Its Own Restricted Process](accepted/051-pdfium-process-isolation.md) | Accepted 2026-12-21 — 2.2.0 item A4 (design + spike only); § 9a refinements; build decision after the spike |
 | 052 | [The Tag Prepares the Store Submission, After the Checks](accepted/052-store-publication-from-the-release-workflow.md) | Accepted 2026-12-26 — release hygiene; Store jobs off until the owner switches them on |
@@ -132,6 +132,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 054 | [RFC 054 release hygiene: archive from the commit, PDFium pin check and note, certification gate, provenance code](handoffs/release-2.2.0/054-release-hygiene.md) |
 | 054 | [RFC 054 follow-up: verify inside `attest`; the Kit gate knows the Kit's version](handoffs/release-2.2.0/054-follow-up-verify-in-attest-and-kit-version.md) |
 | 054 | [RFC 054 follow-up 2: the gate reads the Kit's version from the report itself](handoffs/release-2.2.0/054-follow-up-2-kit-version-from-the-report.md) |
+| 032 | [RFC 032 persistent recent files, opt-in (2.3.0; starts after the 2.2.0 tag)](handoffs/release-2.3.0/032-persistent-recent-files.md) |
 | 220 | [2.2.0 CHANGELOG and QA lines for what is already built](handoffs/release-2.2.0/220-changelog-and-qa-lines.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |

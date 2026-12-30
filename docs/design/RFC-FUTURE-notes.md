@@ -250,7 +250,7 @@ It needs explicit design before implementation.
 
 ## Future RFC-F13 — Persistent History With Privacy Controls
 
-> Proposed as [RFC 032](../../rfcs/proposed/032-persistent-document-history-privacy.md).
+> Proposed as [RFC 032](../../rfcs/accepted/032-persistent-document-history-privacy.md).
 
 Planning status: deferred new-function candidate for v2.1 or later. It is not
 part of the 2.0.0 final release gate.

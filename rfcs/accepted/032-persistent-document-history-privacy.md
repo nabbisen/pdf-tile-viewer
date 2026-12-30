@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.3.0 committed RFCs
 language: English
 date: 2026-12-30
-status: Proposed
+status: Accepted (owner, 2026-12-30)
 baseline: PDF Tile Viewer 2.2.0 (release candidate line)
 priority: 2.3.0 committed item H1 + H2 (owner-accepted placement: plan D3 of 2.2.0; D1–D5 of `release-plan-2.3.0.md`)
 depends_on: RFC 009 § 6, RFC 016 § 7, RFC 028, RFC 031
@@ -111,21 +111,21 @@ Pure domain: the list type (`SessionHistory`) stays; a small `domain` type for t
 ## 9. Decisions for the owner (each with my recommendation)
 
 **D1. A NEW key `privacy.remember_recent_files` is the switch; the old `privacy.persist_recent_files` stays ignored and is documented as replaced (§ 5.1).** Recommended: yes. *(Changed from my first draft, which reused the old key; § 9b.)*
-Answer:
+Answer: **Accepted as recommended** (owner, 2026-12-30, "Accepted.", after the review recorded in § 9a/9b).
 
 **D2. Write the path only (no name, page count or time); the page count becomes honestly optional in the list (§ 5.2).** Recommended: yes.
-Answer:
+Answer: **Accepted as recommended** (owner, 2026-12-30, "Accepted.", after the review recorded in § 9a/9b).
 
 **D3. A separate file in the per-machine data directory, not the config directory; an unparsable or unreadable file is empty and replaced, never moved aside (§ 5.3, § 5.5).** Recommended: yes. *(Location changed from my first draft; § 9b.)*
-Answer:
+Answer: **Accepted as recommended** (owner, 2026-12-30, "Accepted.", after the review recorded in § 9a/9b).
 
 **D4. Switching off erases the saved file at once and the dashboard list stays for the run, with the notice saying so; "Clear the list" empties both; Reset erases the file; switching on saves the list already shown (§ 5.4, § 5.6).** Recommended: yes. *(Wording and "on saves now" added after the review; § 9b.)*
-Answer:
+Answer: **Accepted as recommended** (owner, 2026-12-30, "Accepted.", after the review recorded in § 9a/9b).
 
 **D5. The app never checks whether listed files still exist; a vanished file gives the existing "The file could not be found." error when clicked and stays in the list until it ages out (§ 5.4).** Recommended: yes. It is not removed automatically because the app cannot tell *gone* from *on a drive that is not connected*; guessing wrong would delete a good entry. A "remove this entry" button is a later, separate wish.
-Answer:
+Answer: **Accepted as recommended** (owner, 2026-12-30, "Accepted.", after the review recorded in § 9a/9b).
 
-## 9a. Philosophy check by the architect (completed 2026-12-30, at the owner's request)
+## 9a. Philosophy check by the architect (completed 2026-12-30, at the owner's request; the owner accepted the corrected decisions)
 
 Each decision against the standard — *clean, safe and secure, robust and sophisticated; users must not be confused or misled* — with what it found:
 
