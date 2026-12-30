@@ -10,7 +10,7 @@ app  (Dioxus Desktop binary)
   screens/viewer.rs            the viewer component: signals, layout, dispatcher of shortcut actions
     viewer/toolbar.rs            back / outline / search / reveal / zen buttons
     viewer/shortcuts.rs          which layer is on top; key -> resolver action
-    viewer/persistence.rs        outline loader, viewport measurement, settings writers (the saved window size is the
+    viewer/persistence.rs        outline loader, settings writers (the saved window size is the
                                  window's own inner size, written once after it stops changing: RFC 041 § 5.7)
     viewer/render.rs             viewport-aware render scheduler, tile freshness, tile retention
     viewer/columns.rs            how many columns the layout uses: one derived number (RFC 041 §§ 5.1, 5.3)
