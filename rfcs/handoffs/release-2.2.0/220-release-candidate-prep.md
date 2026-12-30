@@ -2,7 +2,9 @@
 
 Governing: `.git-exclude/plans/release-plan-2.2.0.md` and the review of `220-changelog-and-qa-lines.md`. The version itself is **not** changed by you: it is changed by the *Prepare release* workflow (`ci/set-version.sh`), which the architect starts with the owner's go on that act. You prepare what it expects.
 
-**Start condition.** The architect's message that hands you this file carries exactly one of two phrases:
+**Start word, set by the architect in this file (2026-12-30): "window-size: not checked" = variant B.** The owner relays this file without a message of their own, so the word is written here and not in a relay message (the first relay was correctly refused for lack of it: `.git-exclude/review-request/220-release-prep/README.md`). The owner handed the file over without having done the check, after the architect had said that this means variant B. **Start now, variant B.** If the owner later reports numbers, the architect changes this line and says so in the file; a line other than the one above, or numbers that differ, means do not start.
+
+**Start condition (the two phrases, for the record).** The architect's word is exactly one of two phrases:
 - **"window-size result: equal"**: the owner's three untouched starts on a real desktop gave equal `window.width` / `window.height` (variant A below).
 - **"window-size: not checked"**: the owner has not done the check; it is not a gate for the tag (the failure would be a patch-level fix, the calibration offset of RFC 041 § 5.7 is designed and its trigger fixed) (variant B below).
 If the message carries anything else (in particular numbers that differ), do **not** start; the architect builds the calibration first and this file waits.
