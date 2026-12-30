@@ -63,7 +63,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 028 | [File Picker Initial Directory Memory](accepted/028-file-picker-initial-directory-memory.md) | Accepted 2026-12-28 — 2.2.0 item B1 |
 | 029 | [Zoom Overlay Scale Preservation](accepted/029-zoom-overlay-scale-preservation.md) | Accepted 2026-12-28 — 2.2.0 item B1 |
 | 030 | [Smooth Zoom-Scale Transition](proposed/030-smooth-zoom-scale-transition.md) | Proposed — post-2.0 candidate |
-| 032 | [Persistent Document History With Privacy Controls](proposed/032-persistent-document-history-privacy.md) | Proposed — moved to 2.3.0 (owner, 2026-12-12; needs RFC 031 and 044) |
+| 032 | [Persistent Recent Files, Opt-In, Visible and Erasable](proposed/032-persistent-document-history-privacy.md) | Proposed — rewritten 2026-12-30 for 2.3.0 (H1 + H2); five owner decisions in its § 9 |
 | 049 | [The App Never Looks Stuck: One Engine Request Model](accepted/049-engine-request-model.md) | Accepted 2026-12-19 — 2.2.0 item A3; § 9a refinements; first dev task measures only |
 | 051 | [A Damaged PDF Must Not Take the App Down or Reach Your Files: PDFium in Its Own Restricted Process](accepted/051-pdfium-process-isolation.md) | Accepted 2026-12-21 — 2.2.0 item A4 (design + spike only); § 9a refinements; build decision after the spike |
 | 052 | [The Tag Prepares the Store Submission, After the Checks](accepted/052-store-publication-from-the-release-workflow.md) | Accepted 2026-12-26 — release hygiene; Store jobs off until the owner switches them on |
