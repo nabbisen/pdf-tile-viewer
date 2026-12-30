@@ -1,0 +1,35 @@
+# 2.2.0 — the CHANGELOG, and the QA and download-check lines for what is already built (words only, no code)
+
+Governing: `.git-exclude/plans/release-plan-2.2.0.md` (theme: "Every page and every match can be reached, and the app never looks stuck.") and the accepted RFCs named below. Standing rules: no tag, no release, no setting, no secret, no workflow run, **no version number is changed** (`Cargo.toml`, `CHANGELOG` headings stay `[Unreleased]`), one commit, at most 2 CI iterations, `cargo tree -p app` identical. Only `CHANGELOG.md` and `docs/` change.
+
+**Why now.** Every dev task of 2.2.0 that does not wait for the owner's documents is built and reviewed. The words that go with them are still missing: `[Unreleased]` holds only the three keyboard items of RFC 042 and 050. Writing them while the facts are fresh, from the RFCs and the reviews, costs less than at the release. Items that wait for something (the S5 numbers; the owner's Windows session) are **not** written yet and must not be guessed.
+
+## 1. CHANGELOG `[Unreleased]`
+
+Style as the existing entries: bold first sentence in plain words (what a user sees or can now do), then the details and the limits; one thing per bullet; no internal names in the first sentence (RFC numbers may stand in brackets at the end, as in 2.1.0); nothing that was not shown. Where a thing was **only tried on the Linux stand and not on Windows** (or not with a real input method, or not with a real screen reader), say so in the entry in the same plain way the existing "not yet tried with a real input method" sentence does. Sections *Added / Changed / Fixed / Security* as in Keep a Changelog; do not touch the existing three *Added* bullets and the one *Changed* bullet except to keep their order.
+
+Entries to write (read the named RFC, and for the facts the review next to it — `.git-exclude/reviewed/…` — only for numbers; the RFC text wins if they differ):
+
+- **Fixed — the window no longer shrinks from start to start.** RFC 041 § 5.7 / § 5.10. Say what was wrong (the saved window height was taken from the page area, and grew smaller each time a document was scrolled: found in 2.0.2, 2.1.0 and 2.1.1), what is saved now (the window's own size, written once after a second of quiet, nothing written before it is known), and that a window already too small must be made large once by hand. Say that it is shown on the stand and **not yet on a real desktop** only if the owner's check (below) has not been done when you write; leave a visible `<!-- owner: window-size check -->` comment in the file for the readiness pass.
+- **Changed — Auto columns follow the page area.** RFC 041. The count follows the room that is left (opening or closing the outline changes it; the width settles for a fifth of a second before the tiles re-flow; the page you were on stays in view; Fixed is unchanged).
+- **Changed — tiles scrolled into view appear sooner.** RFC 049 § 11 / the render conformance fix (`984965d`): a scroll no longer discards and redraws tiles. Words only about what is true; no number unless the review has one for the user's case.
+- **Added — the file picker starts where you last opened a file; the zoom scale is kept** when you go to another page and back, and for the next document opened in the same run (RFC 028, 029; **Reset all settings** clears the scale; it is never written to the settings file).
+- **Added — search options "match case" and "whole word"** (RFC 053), with what they do not do (whole word does nothing for kanji and katakana; digits and the underscore count as word characters: `.git-exclude/reviewed/063-b3-batch1-review-2026-12-28.md`), and that the panel total equals the engine's.
+- **Changed — for screen readers** (one bullet, items as the reviews of `b3-small-truths-1/2/3` list them: the checkbox group, the zoom limits that stay focusable but say they are at the limit, the zoom scale announced, the page buttons disabled at the ends, the visible "Zoom" label not read twice). Say that no real screen reader has judged them yet, if that is still so.
+- **Changed — the first window title is in the chosen language; the Search button looks like the other primary buttons; macOS wording** (B3 batch 1: T1, T2, T4 — read the review for what exactly changed; leave out what a user cannot see).
+- **Added (maintainers) — release hygiene** (RFC 052, 054): the Microsoft Store draft is prepared by the tag (CI prepares an uncommitted draft and submits nothing; it stays off until the owner turns it on, so say only what is true on the day you write); every release file carries a build provenance attestation (**only after the first tag has proven the last step: write "from this release on", not "since …"**); the Windows certification Kit report can no longer get worse unnoticed; the PDFium pin is checked for agreement in five places and its age reported; the source archive is made from the commit by `git archive`. Short, in one bullet or two.
+
+Do **not** write: anything about RFC 049's search job, Stop or progress (waits for the S5 numbers); RFC 051 (spike only, nothing in the program); RFC 027 (waits for an owner session); anything the owner's Windows session decides.
+
+## 2. `docs/`
+
+- `docs/src/new-users/installation.md`, "Checking a download": after "If the check succeeds…" add one plain sentence: when `gh`'s output is not a terminal (a script, a pipe) it prints nothing at all on success, so the **exit code** (0 = success) is the answer (`echo $?` right after; PowerShell: `$LASTEXITCODE`). Check the PowerShell name against the Microsoft docs before writing it. Nothing else in that section changes.
+- `docs/src/contributors/release-qa.md`: add the **window-size check** (RFC 041 § 5.7, on a real Linux desktop): start the app, open a PDF, wait three seconds, close it; do this three times **without touching the window**; the `window.width` / `window.height` values in the settings file are **equal** after each start. State where the settings file is by pointing at the page of the docs that already says (do not repeat a path that can drift). State what a difference means in one sentence ("the window grows or shrinks by itself: tell the architect; do not file it as cosmetic"). If a QA line for it exists already, improve it instead of adding one.
+- Same file, **language help line** for Settings (from the decision of `b3-batch2-review-2026-12-29.md`): "arrow through the language radios with a screen reader: is the repeated help text disturbing? (yes on Linux and on Windows = report)". Skip it if it is already there.
+- Nothing else in `docs/`.
+
+## 3. Checks
+
+`mdbook build docs` if the machine has it (do not install it: say if not); links in the touched files resolve (`ci/` link check if one exists); the CHANGELOG has no line the code or an RFC contradicts — for each entry give the file or RFC section it rests on, in the report.
+
+**Report:** `.git-exclude/review-request/220-changelog-and-qa/README.md`: the commit, CI run, a table "entry → source (RFC section / commit / review)", what you left out on purpose and why, and every place where you were unsure what a user would actually see (list them; do not guess).
