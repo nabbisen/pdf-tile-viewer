@@ -134,6 +134,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 054 | [RFC 054 follow-up 2: the gate reads the Kit's version from the report itself](handoffs/release-2.2.0/054-follow-up-2-kit-version-from-the-report.md) |
 | 032 | [RFC 032 persistent recent files, opt-in (2.3.0; starts after the 2.2.0 tag)](handoffs/release-2.3.0/032-persistent-recent-files.md) |
 | 220 | [2.2.0 CHANGELOG and QA lines for what is already built](handoffs/release-2.2.0/220-changelog-and-qa-lines.md) |
+| 220 | [2.2.0 release-candidate text: heading, resolved sentence, architecture tree (starts on the architect's word "window-size result: equal")](handoffs/release-2.2.0/220-release-candidate-prep.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
 | 044 | [2.1.0 Slice S2 — Settings Screen](handoffs/release-2.1.0-s2-settings-screen/implementation-handoff.md) · [follow-up: `0` key](handoffs/release-2.1.0-s2-settings-screen/follow-up-reset-key.md) · [follow-up: radio group = one Tab stop](handoffs/release-2.1.0-s2-settings-screen/follow-up-radio-tab-stop.md) |
 | 046 | [2.1.0 Slice S3a — Third-Party Licences File](handoffs/release-2.1.0-s3a-third-party-licences/implementation-handoff.md) |
