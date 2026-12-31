@@ -272,16 +272,28 @@ fn stop_and_escape_never_move_the_focus() {
 }
 
 #[test]
-fn closing_the_panel_and_zen_drop_a_running_search_and_it_is_the_viewers_one_path() {
+fn closing_the_panel_drops_a_running_search_and_zen_stops_it_with_the_viewers_one_path() {
     let viewer = source_of("viewer.rs");
     let close = function_text_in(&viewer, "let close_search").expect("close_search");
     assert!(
         close.contains("forget_search("),
         "Close must stop a running search"
     );
+    // Zen: the panel is not rendered (its reader is gone), so the viewer stops the job and writes the
+    // stopped state itself; never the silent drop, never `request_stop` (nobody would read its end).
     assert!(
-        viewer.contains("if *zen_mode.read() {\n            forget_search("),
-        "entering Zen (the panel disappears) must drop a running search"
+        viewer.contains("if *zen_mode.read() {\n            stop_search_for_zen("),
+        "entering Zen must stop a running search and write the stopped state"
+    );
+    assert!(
+        viewer.contains("if !in_zen && *show_search.read() {\n                SearchPanel {"),
+        "the panel is not rendered in Zen: that is why the viewer writes the stopped state"
+    );
+    let zen_effect = function_text_in(&viewer, "let zen_engine").expect("the Zen effect");
+    assert!(!zen_effect.contains("forget_search(") && !zen_effect.contains("request_stop("));
+    assert!(
+        !zen_effect.contains("announce"),
+        "no announcement without a panel"
     );
 }
 

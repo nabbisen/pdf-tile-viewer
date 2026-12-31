@@ -23,7 +23,7 @@ mod run;
 use options::{
     SearchOptions, SearchOptionsMemory, SearchOptionsRow, no_matches_text, same_query, summary_note,
 };
-pub use run::{forget_search, request_stop, running_job};
+pub use run::{forget_search, request_stop, running_job, stop_search_for_zen};
 
 #[component]
 pub fn SearchPanel(

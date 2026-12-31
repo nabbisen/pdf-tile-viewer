@@ -23,7 +23,7 @@ stopped at page 340 of 1000"); press **Search** to run it again from the start.
 
 - **`Escape` stops a running search first.** The panel stays open and the cursor stays in the field; a second `Escape` closes
   the panel.
-- **Closing the panel, Clear and zen mode end a running search too**, and so does leaving the document with **Back**. Nothing of it
+- **Zen mode stops a running search** (the panel is hidden in zen mode, so there would be no way to stop or see it); when you leave zen mode the panel says "Search stopped". **Closing the panel and Clear end a running search too**, and so does leaving the document with **Back**. Nothing of it
   appears afterwards.
 - **While a search runs, `Enter`, `F3`, Next match and Previous match do nothing**; the status line is the progress.
 - **The window stays usable.** The search works in short slices (about 50 ms each); between them the tiles you scroll to are

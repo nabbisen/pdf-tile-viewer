@@ -586,3 +586,64 @@ fn a_progress_line_never_claims_more_than_the_total() {
         "Searching\u{2026} 999 of 1000 pages"
     );
 }
+
+// ── RFC 049 follow-up: Zen stops a running search with a message ────────────────────────────────────────
+
+#[test]
+fn zen_mid_search_yields_the_stopped_state_with_no_numbers_and_names_the_job() {
+    let (job, next) = run::zen_stop(&searching()).expect("a running search is stopped by Zen");
+    assert_eq!(job, domain::search::SearchJobId(1), "the job to cancel");
+    assert!(
+        matches!(
+            next,
+            SearchState::Stopped {
+                pages_done: 0,
+                pages_total: 0
+            }
+        ),
+        "Stopped, not Idle and not Searching"
+    );
+    assert!(
+        running_job(&next).is_none(),
+        "nothing is waiting for a job any more"
+    );
+    assert_eq!(
+        status_text(Locale::En, &next, false).as_deref(),
+        Some("Search stopped"),
+        "the line the panel shows when it returns: no page numbers (the viewer does not know them)"
+    );
+    assert_eq!(
+        status_text(Locale::Ja, &next, false).as_deref(),
+        Some("検索を停止しました")
+    );
+}
+
+#[test]
+fn zen_leaves_everything_that_is_not_a_running_search_alone() {
+    for state in [
+        SearchState::Idle,
+        state(&[(0, 2)], None, None),
+        no_matches(),
+        stopped(340, 1000),
+        SearchState::QueryTooShort,
+        SearchState::Failed(MessageKey::EngineUnavailableTitle),
+    ] {
+        assert!(
+            run::zen_stop(&state).is_none(),
+            "Zen must not touch {state:?}"
+        );
+    }
+}
+
+#[test]
+fn the_zen_stop_is_not_an_announcement_of_its_own_and_a_return_does_not_repeat_it() {
+    // The viewer writes the state without the panel's counter (the panel is not on screen). When the panel is
+    // mounted again its status paragraph is keyed by the unchanged counter and mounts with its text: a
+    // live region that appears with content is not announced; nothing bumps the counter on a return.
+    let (_, next) = run::zen_stop(&searching()).unwrap();
+    assert!(
+        announces(&next),
+        "the panel's own Stop announces; the Zen path simply never calls it"
+    );
+    assert_eq!(after_write(7, &SearchState::Idle), 7);
+}

@@ -35,3 +35,30 @@ pub fn forget_search(engine: &EngineHandle, mut state: Signal<SearchState>) {
         state.set(SearchState::Idle);
     }
 }
+
+/// What entering Zen does to a **running** search (RFC 049 follow-up): the job to cancel and the state to
+/// write, or `None` when no search runs (results, a stopped or failed search, idle are untouched by Zen).
+/// The panel is not rendered in Zen, so its reader cannot write the stopped state; the viewer does, and
+/// without page numbers (they live in the panel's own progress signal, which the viewer must not see).
+pub fn zen_stop(state: &SearchState) -> Option<(domain::search::SearchJobId, SearchState)> {
+    running_job(state).map(|job| {
+        (
+            job,
+            SearchState::Stopped {
+                pages_done: 0,
+                pages_total: 0,
+            },
+        )
+    })
+}
+
+/// Applies [`zen_stop`]: the engine cancels the job and the state becomes `Stopped` ("Search stopped"),
+/// never `Searching`, never `Idle`. Nothing is announced here (no counter is touched): the panel is not
+/// on screen, and when it returns it shows the line without saying it again.
+pub fn stop_search_for_zen(engine: &EngineHandle, mut state: Signal<SearchState>) {
+    let step = zen_stop(&state.peek());
+    if let Some((job, stopped)) = step {
+        engine.cancel_search(job);
+        state.set(stopped);
+    }
+}

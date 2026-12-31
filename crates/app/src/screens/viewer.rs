@@ -36,7 +36,7 @@ use domain::shortcuts::{Dismissal, ScrollStep, ShortcutAction};
 use crate::components::modal;
 use crate::components::outline_panel::{OutlinePanel, OutlinePanelState};
 use crate::components::search_panel::{
-    SearchPanel, announce, forget_search, request_stop, running_job,
+    SearchPanel, announce, forget_search, request_stop, running_job, stop_search_for_zen,
 };
 use crate::components::settings_dialog::SettingsResetEpoch;
 use crate::components::tile_grid::TileGrid;
@@ -230,11 +230,13 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         show_search.set(false);
         modal::focus_by_id("viewer-search-button");
     });
-    // Zen hides the panel, and with it the way to stop or see the search: the search is dropped.
+    // Zen hides the panel (it is not rendered, so its reader is gone) and with it the way to stop or see
+    // the search: a running search is stopped and the viewer writes the stopped state itself ("Search
+    // stopped", no page numbers); the panel shows that line when it returns. Results are untouched.
     let zen_engine = search_engine.clone();
     use_effect(move || {
         if *zen_mode.read() {
-            forget_search(&zen_engine, search_state);
+            stop_search_for_zen(&zen_engine, search_state);
         }
     });
     let mut close_outline = move || {
