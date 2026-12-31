@@ -1,0 +1,47 @@
+# RFC 049 — the search as a job: progress, Stop, `Escape`, yield (2.3.0 item E1)
+
+Governing: `rfcs/accepted/049-engine-request-model.md` — **read § 5.3, § 5.4, § 9a (R1–R7), § 11 and § 12 first; § 12 (the S5 numbers, the rule applied, R8) is binding**. The render half of the RFC is withdrawn (§ 11): do not build classes, groups, epochs or an upgrade of queued renders. Plan: `.git-exclude/plans/release-plan-2.3.0.md`.
+
+**Start condition (written here, not in a message): start now.** 2.2.0 is released (tag on `305e5b6`). One actor at a time: nothing else is open for the dev team. This is the first 2.3.0 task; RFC 032's handoff (`032-persistent-recent-files.md`) follows after this one is reviewed.
+
+**Standing rules.** No tag, no release, no workflow run by hand, no repository setting, no secret, no new dependency (`cargo tree -p app` identical, also `--target all`), no version number changed. Scratch under `.git-exclude/tmp/`; the public six-PDF set `.git-exclude/tmp/s5-docs` (list in `.git-exclude/review-request/051-s5-real/corpus.txt`) stays where it is and is the stand's long-document corpus **together with the synthetic test PDFs of the earlier stand runs**. Never open the owner's documents. At most 2 CI iterations per slice; every guard and self-test green; the stand rules of earlier handoffs hold (one instance, abort on anomaly, no frame loops).
+**Add a `## [Unreleased]` section to `CHANGELOG.md` when slice 3 writes its first entry** (none exists since 2.2.0; the heading for the next release is made later by *Prepare release*, in the form `## [x.y.z] - unreleased`).
+
+## What the numbers decided (RFC 049 § 12, read, do not re-argue)
+- The longest whole-document search on the six public documents was 2594 ms (5364 pages): the one-second rule is met, **the search half proceeds**.
+- **The unit is a time budget, not N pages (R8):** run as many pages as fit in **50 ms (at least one page)**, then look at the channel. Per-page cost differs 11× between documents (0.48 ms and 5.31 ms mean; largest page 5.6 ms). **Progress** is the newest value only and at most **10 per second**.
+- Unmeasured and a lead (slice 3 measures, **no cap is built**): what the app does with about a million highlight rectangles (the first public document: 1 080 341 hits for the query `e`).
+
+## Slice 1 — the engine (no UI)
+1. **The job.** A search becomes a job on the engine thread: (document id, generation, query + options, next page, matches so far). The loop runs **every other request first** (render, outline, links, text layer, open, close) and runs **one search unit only when none waits**; between two units it looks at its channel (`try_recv`). A render requested during a search therefore waits at most one unit. Two levels of service only; no starvation rule is invented (RFC § 5.2/R6: while the person scrolls without a pause the search may not advance, and the progress must then not move or claim more).
+2. **The messages are plain data** (ids, enums, numbers, strings; **no closure, `Arc` or channel inside a message type; a test shows it** by a compile-time or scanner check of the new types): `StartSearch { job, request }`, `CancelSearch { job }`; events back: `Progress { job, pages_done, pages_total, matches_so_far }` (newest only; at most 10 per second), `Finished { job, result }`, `Cancelled { job, pages_done, pages_total }`. How events reach the app (a queue owned by the engine handle, polled or awaited) is **your design: describe it in the report with the reason**; it must be possible to move the engine out of process later without changing the message types (RFC 051), and a slow reader of progress must never make anything queue up.
+3. **Cancel.** A new search for the same document cancels the previous job; closing the document drops it; a `CancelSearch` is seen **within one unit**. A job whose document generation changed ends as the old command did (`DocumentNotOpen`), never as a panic.
+4. **The result equals the old command's** (`search_document_with_highlights`: page order, counts, highlight sets, the options): a test on the repository's test PDFs for several queries and the four option combinations, comparing the new job's result with the old command's, **bit for bit on the types**. Keep the old command until the app no longer uses it (slice 2) and then remove it **only if** nothing else calls it (say so in the report).
+5. **Budget test.** A test (or a harness example of `pdf_engine`, compiled by CI, not shipped) shows on the stand corpus that **no unit exceeds the 50 ms budget by more than one page's time** and that a render requested mid-search is answered after at most one unit; report the numbers (largest unit, the render wait) for the six public documents with the query `e`.
+
+## Slice 2 — the app
+Exactly the behaviour the owner accepted (§ 5.4, § 9a R1–R4, R6; read them again; they are not changed by § 11/12):
+1. **Progress** in the existing status line while a search runs: "Searching… 340 of 1000 pages" (en; ja by you, in the style of the existing strings), written **quietly** (RFC 050 § 5.3: no announcement while it runs); the end of the search is announced **once** as today. At most 10 updates a second reach the DOM.
+2. **Stop** is **its own button beside Search, always present**, `aria-disabled` (not `disabled`: a disabled element drops the focus, RFC 050 Part 0) while no search runs; label "Stop" / ja "停止". While a search runs Search stays `aria-disabled` as today and Stop is enabled. No layout jump when a search starts.
+3. **`Escape`** (`domain::shortcuts` resolver): in the search layer **a running search is stopped first; the panel closes only when none runs**; dialog and zoom layers above keep their priority; one thing per press (RFC 033 § 5.4); in the search field the key helper's `is_composing` rule is unchanged (an `Escape` that belongs to an input method does nothing here). Resolver tests for every layer pair.
+4. **Closing the panel (its Close button or `Escape` with none running) stops a running search**; closing the document or opening another drops the job. No hidden work: nothing appears later while `F3` is live.
+5. **After Stop (R4):** no results, no highlights, no current match; the query text stays in the field; one status message "Search stopped at page 340 of 1000" (en; ja by you), **announced once** (the RFC 050 § 5.3 bump rule); **focus stays where it was** (Stop and `Escape` never move it); searching again is one press. A stopped job is **never shown as an error**.
+6. **Honest progress:** never more than was done; the progress line of a finished search is replaced by the result line as today; the F3 / Enter stepping of RFC 050 works exactly as before on a finished search and does nothing during a running one (say what it does in the report; if the current code already ignores it, say so).
+7. Tests: the app tests of the existing search panel stay green; new tests for the resolver order, Stop's `aria-disabled` states, the messages and the announcement count (the existing accessibility guards in `app::tests` extended, not bypassed).
+
+## Slice 3 — evidence and words
+**Stand run** (Broadway, the corpus above; the pre-registered facts, report each with its number or "not shown"):
+- a search on the 5364-page public document (query `e`) shows progress that rises and ends with the result of slice 1's equality; the whole search time **within 10 % of the old command's** (the job must not make the search itself slower; if it is, report the numbers and stop);
+- **scroll during the search** (a held `PageDown` for 3 s): tiles are drawn as before (compare with the same scroll without a search: the time to the first visible tile after the last key press, three repetitions each); the progress does not move while the scroll is continuous and resumes within 1 s after it stops;
+- **Stop** by the button and by `Escape`: the time from the press to the status message (target: under 100 ms after the current unit; report the number); after Stop no highlight and no match; the second `Escape` closes the panel; focus unmoved (accessibility tree);
+- closing the panel and closing the document mid-search stop the job (the engine's job table is empty afterwards: a debug count, as `DebugSessionCount` does);
+- **the lead:** the same search on the 1.08-million-hit document: the app's memory before/after and whether the grid stays usable (scroll and render a page with highlights); **report only, build no cap**; the architect decides.
+**Words:** CHANGELOG `[Unreleased]` *Added*: "A running search shows its progress and can be stopped" (what the user sees, `Escape` order, "not yet tried on Windows or macOS"); `release-qa.md` lines (Linux and Windows owner: search a long document, press Stop and `Escape`, the second `Escape` closes; scroll while it runs; the screen reader says the stop once); `docs/` where search is described.
+
+## Stop and ask (write the question in the report, do not decide)
+- The job makes the search more than 10 % slower, or a unit exceeds the budget by more than one page.
+- A message type cannot be plain data without changing a public type of RFC 010/011/050.
+- Anything the RFC says that the code makes impossible, or an `Escape` conflict the resolver tests show.
+- The million-hit case freezes or exhausts memory (report the numbers and stop; do not add a cap).
+
+**Report** per slice: `.git-exclude/review-request/049-search-job/README.md`: commits, CI runs, the design of the event delivery with the reason, the numbers asked for above, what was not shown.
