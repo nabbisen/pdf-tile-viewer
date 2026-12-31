@@ -87,7 +87,7 @@ leaves the document. The layers, from the top:
 |------------|---------------|
 | External-link dialog or password prompt | Closes it (the zoom overlay or the dashboard stays) |
 | Zoom overlay | Closes it |
-| Search panel | Closes it and focuses the search button |
+| Search panel | Closes it and focuses the search button; while a search is running, the first press stops the search (the panel stays open) and the next press closes the panel |
 | Outline panel | Closes it and focuses the outline button |
 | Zen mode | Leaves zen mode |
 
@@ -104,7 +104,7 @@ start screen; since 2.1.0 it no longer does.)
 
 Inside a text field (search, jump to page, columns, password), keys are for typing.
 `Enter` runs the field's action (search, go to page, open the document; in the search field, with an unchanged word, it goes to the next match) and
-`Escape` leaves the field: it closes the search panel, cancels the password
+`Escape` leaves the field: it stops a running search (and, when none runs, closes the search panel), cancels the password
 prompt, or returns the focus to the viewer for the other fields. `Tab` moves to the
 next control. The search panel is opened with the 🔍 button in the viewer toolbar and
 places the cursor in its field.

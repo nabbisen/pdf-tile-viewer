@@ -15,6 +15,22 @@ not behind you (see below):
 - A summary shows total match count and the matched pages in compact range
   notation (e.g. `1, 4–6, 10`).
 
+## Long documents: progress and Stop
+
+A search in a long document takes seconds. While it runs, the line under the field shows how far it is ("Searching… 340 of 1000
+pages") and the **Stop** button next to **Search** ends it. A stopped search shows no matches and says where it stopped ("Search
+stopped at page 340 of 1000"); press **Search** to run it again from the start.
+
+- **`Escape` stops a running search first.** The panel stays open and the cursor stays in the field; a second `Escape` closes
+  the panel.
+- **Closing the panel, Clear and zen mode end a running search too**, and so does leaving the document with **Back**. Nothing of it
+  appears afterwards.
+- **While a search runs, `Enter`, `F3`, Next match and Previous match do nothing**; the status line is the progress.
+- **The window stays usable.** The search works in short slices (about 50 ms each); between them the tiles you scroll to are
+  drawn, so you can keep reading while it runs.
+- A screen reader does not read the progress (it would say a new number every moment). It says when the search stopped, and the
+  result of a search that ended.
+
 ## Moving from match to match
 
 After a search, the status line under the field says which match you are at: "Match 3 of 12 — page 5". The

@@ -7,6 +7,21 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **A running search shows its progress and can be stopped.** While a search runs, the line under the search field says
+  "Searching… 340 of 1000 pages" (written so that a screen reader is not told of every step, only of the end; not yet heard with a real screen reader), and a **Stop** button beside **Search**
+  ends it: the line then says "Search stopped at page 340 of 1000", and no matches or highlights are shown. `Escape` in the
+  search field stops a running search **first**; a second `Escape` closes the panel as before. Closing the
+  panel, **Clear** and zen mode also end a running search, and **Next match**, **Previous match**, `Enter` and `F3` do nothing while
+  one runs. The search now works in slices of about 50 ms, between which the tiles you scroll to are drawn, so a long search no longer
+  holds the window up. Shown on the Linux test stand with a 5,364-page public document (the progress rises and the result is the same
+  as before; **Stop** and `Escape` end it within a second; closing the panel leaves the application idle); how drawing tiles
+  while a search runs feels in the real window was not timed there. Not yet tried on Windows or macOS, and the Japanese wording
+  ("検索中…", "停止") is a first version. (RFC 049)
+
 ## [2.2.0] - 2026-12-31
 
 ### Added

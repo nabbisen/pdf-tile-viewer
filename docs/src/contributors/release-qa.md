@@ -149,7 +149,19 @@ must not close or freeze at any step.
 - [ ] Matching tiles are marked and the text is highlighted in the page image.
 - [ ] A term without matches shows "No matches found."
 - [ ] **Clear** removes markers and highlights without reloading the document.
-- [ ] `Escape` inside the search box closes the panel.
+- [ ] `Escape` inside the search box closes the panel (while a search is running it stops the search first; see "A running search" below).
+
+### A running search: progress and Stop (RFC 049; Linux and Windows, owner)
+
+Use a document of 1,000 pages or more (a long public manual is fine) and a word that occurs often (`th`, `in`).
+
+- [ ] While the search runs, the line under the field says "Searching… N of M pages" and N rises; when it ends, the line shows the match count and the position as before. The window stays usable (the 🔍 panel, the other buttons, scrolling with the keys and the mouse): scroll while it runs, tiles still appear.
+- [ ] The **Stop** button sits right of **Search**, is dimmed when no search runs and has a name for a screen reader ("Stop"). Press it while the search runs: the line says "Search stopped at page N of M", there are no matches, markers or highlights, the focus stays on **Stop**, and **Search** starts a new search with one press.
+- [ ] `Escape` in the search field while the search runs stops it (the panel stays open, the cursor stays in the field); a second `Escape` closes the panel and focuses the 🔍 button.
+- [ ] While a search runs, **Close** (×), **Clear**, zen mode and **← Back** each end it without a message; after reopening the panel it is idle, nothing appears later, and the application's CPU use goes down to idle (task manager) within a second or two.
+- [ ] While a search runs, `Enter`, `F3`, **Next match** and **Previous match** do nothing and say nothing (the status line is the progress); after the search they step as before.
+- [ ] **Screen reader (owner):** the progress is not read (no "340 of 1000" every moment); pressing **Stop** or `Escape` says "Search stopped at page N of M" exactly once; a finished search says its end line once, as before.
+- [ ] A one-page or ten-page document: the search ends so fast that "Searching…" may flash or not show at all, and the end line is the usual one.
 
 ### Next / previous match (RFC 050)
 
