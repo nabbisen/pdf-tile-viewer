@@ -20,6 +20,11 @@ futures-channel             = { workspace = true }
 name = "sandbox_probe"
 test = true
 
+# 2.3.0 E2: the PNG-settings harness has unit tests (losslessness on a synthetic set, the adoption rule); `test = true` runs them.
+[[example]]
+name = "png_settings"
+test = true
+
 [dev-dependencies]
 futures-executor            = "0.3"
 
