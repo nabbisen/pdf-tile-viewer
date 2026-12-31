@@ -26,6 +26,8 @@ fn source_of(name: &str) -> String {
         .find(|(path, _)| path.ends_with(name))
         .unwrap_or_else(|| panic!("{name} not found"))
         .1
+        // A Windows checkout may have CRLF line ends; the guards below match text with `\n` in it.
+        .replace("\r\n", "\n")
 }
 
 #[test]
