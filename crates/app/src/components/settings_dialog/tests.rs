@@ -121,6 +121,7 @@ fn no_key_opens_settings_and_no_base_shortcut_fires_with_the_dialog_open() {
                     ShortcutContext {
                         top_layer: layer,
                         zen,
+                        search_running: false,
                     },
                     key,
                 ) {

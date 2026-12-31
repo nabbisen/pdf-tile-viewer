@@ -6,6 +6,7 @@ fn the_top_layer_is_zoom_then_search_then_outline_then_base() {
         zoom_open,
         search_open,
         outline_open,
+        search_running: false,
     };
     assert_eq!(top_layer(flags(true, true, true)), Layer::Zoom);
     assert_eq!(top_layer(flags(false, true, true)), Layer::Search);

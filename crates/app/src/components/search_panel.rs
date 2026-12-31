@@ -9,7 +9,8 @@
 
 use dioxus::prelude::*;
 
-use domain::search::{Direction, SearchRequest, match_position};
+use domain::search::{Direction, SearchEvent, SearchRequest, match_position};
+use domain::shortcuts::{Dismissal, search_escape};
 use pdf_engine::worker::EngineHandle;
 
 use crate::i18n::failure;
@@ -18,9 +19,11 @@ use crate::keys::{install_search_field_guard, search_field_keys};
 use crate::state::{SearchMove, SearchState};
 
 pub mod options;
+mod run;
 use options::{
     SearchOptions, SearchOptionsMemory, SearchOptionsRow, no_matches_text, same_query, summary_note,
 };
+pub use run::{forget_search, request_stop, running_job};
 
 #[component]
 pub fn SearchPanel(
@@ -47,12 +50,16 @@ pub fn SearchPanel(
     });
     // Next / previous pressed with nothing to step through: the status line says so (RFC 050 § 5.2).
     let mut step_hint = use_signal(|| false);
-    let is_running = use_memo(move || matches!(*search_state.read(), SearchState::Searching));
+    let is_running = use_memo(move || running_job(&search_state.read()).is_some());
+    // How far the running search is (pages done, pages in all). Only the panel shows it: a change
+    // here re-renders the panel, not the viewer (RFC 049 § 5.4: written quietly, ten times a second at most).
+    let mut progress: Signal<Option<(usize, usize)>> = use_signal(|| None);
 
     // A search always starts anew (the Search button, and `Enter` for a changed query). While one
     // runs, a second submit is ignored: it is not queued and not repeated (RFC 050 § 5.6).
+    let start_engine = engine.clone();
     let do_search = Callback::new(move |_: ()| {
-        if matches!(*search_state.peek(), SearchState::Searching) {
+        if running_job(&search_state.peek()).is_some() {
             return;
         }
         step_hint.set(false);
@@ -68,53 +75,107 @@ pub fn SearchPanel(
             generation,
             query,
         };
-        let engine = engine.clone();
+        // The job starts now and the state names it at once, so that a second press finds a running
+        // search and Stop, `Escape` and Close find the job to stop (RFC 049 § 9a R1-R3).
+        let mut job = start_engine.start_search(request);
+        let mine = job.id;
         let ss = search_state;
+        progress.set(None);
+        announce_state(ss, status_seq, SearchState::Searching { job: mine });
         spawn(async move {
-            announce_state(ss, status_seq, SearchState::Searching);
-            match engine.search_document_with_highlights(request).await {
-                Ok(Ok((results, highlights))) => {
-                    if results.pages.is_empty() {
+            loop {
+                let event = job.events.next().await;
+                // Something else took over (Clear, Close, Zen, a new document): this job is not shown.
+                if running_job(&ss.peek()) != Some(mine) {
+                    return;
+                }
+                match event {
+                    Some(SearchEvent::Progress(p)) => {
+                        progress.set(Some((p.pages_done, p.pages_total)));
+                    }
+                    Some(SearchEvent::Finished { result, .. }) => {
+                        match result {
+                            Ok(done) => {
+                                let (results, highlights) = (done.results, done.highlights);
+                                if results.pages.is_empty() {
+                                    announce_state(
+                                        ss,
+                                        status_seq,
+                                        SearchState::NoResults {
+                                            query: results.query,
+                                        },
+                                    );
+                                } else {
+                                    announce_state(
+                                        ss,
+                                        status_seq,
+                                        SearchState::Results {
+                                            results,
+                                            highlights,
+                                            current: None,
+                                            wrapped: None,
+                                        },
+                                    );
+                                    // The first match that is not entirely above the view (RFC 050 § 5.4).
+                                    on_move.call(SearchMove::FromView);
+                                }
+                            }
+                            Err(e) => announce_state(
+                                ss,
+                                status_seq,
+                                SearchState::Failed(failure::search_failed(&e)),
+                            ),
+                        }
+                        return;
+                    }
+                    // Stopped (RFC 049 § 9a R4): no results, one message, never an error.
+                    Some(SearchEvent::Cancelled {
+                        pages_done,
+                        pages_total,
+                        ..
+                    }) => {
                         announce_state(
                             ss,
                             status_seq,
-                            SearchState::NoResults {
-                                query: results.query,
+                            SearchState::Stopped {
+                                pages_done,
+                                pages_total,
                             },
                         );
-                    } else {
+                        return;
+                    }
+                    None => {
                         announce_state(
                             ss,
                             status_seq,
-                            SearchState::Results {
-                                results,
-                                highlights,
-                                current: None,
-                                wrapped: None,
-                            },
+                            SearchState::Failed(MessageKey::EngineUnavailableTitle),
                         );
-                        // The first match that is not entirely above the view (RFC 050 § 5.4).
-                        on_move.call(SearchMove::FromView);
+                        return;
                     }
                 }
-                Ok(Err(e)) => announce_state(
-                    ss,
-                    status_seq,
-                    SearchState::Failed(failure::search_failed(&e)),
-                ),
-                Err(_) => announce_state(
-                    ss,
-                    status_seq,
-                    SearchState::Failed(MessageKey::EngineUnavailableTitle),
-                ),
             }
         });
+    });
+
+    // Stop: the job is cancelled; its end (`Cancelled`) writes the stopped state and the message.
+    let stop_engine = engine.clone();
+    let on_stop = Callback::new(move |_: ()| request_stop(&stop_engine, search_state));
+    // `Escape` in the field or in the options row: one rule for every place that has focus
+    // (RFC 049 § 9a R2): a running search is stopped first, the panel closes only when none runs.
+    let on_escape = Callback::new(move |_: ()| {
+        match search_escape(running_job(&search_state.peek()).is_some()) {
+            Dismissal::StopSearch => on_stop.call(()),
+            _ => on_close.call(()),
+        }
     });
 
     let has_results = matches!(*search_state.read(), SearchState::Results { .. });
     let on_step = Callback::new(move |direction: Direction| {
         if matches!(*search_state.peek(), SearchState::Results { .. }) {
             on_move.call(SearchMove::Step(direction));
+        } else if running_job(&search_state.peek()).is_some() {
+            // Nothing to step through yet, and the status line is busy telling the progress: a press
+            // does nothing and says nothing (RFC 049 slice 2).
         } else {
             step_hint.set(true);
             announce(status_seq);
@@ -124,7 +185,7 @@ pub fn SearchPanel(
     // anything else is a new search (RFC 050 § 5.2). The key helper has already dropped an `Enter`
     // that belongs to an input method.
     let on_submit = Callback::new(move |backward: bool| {
-        if matches!(*search_state.peek(), SearchState::Searching) {
+        if running_job(&search_state.peek()).is_some() {
             return;
         }
         // The query is the text and both options (RFC 053 § 4.2).
@@ -145,7 +206,10 @@ pub fn SearchPanel(
         }
     });
 
+    let clear_engine = engine.clone();
     let mut do_clear = move || {
+        // Clear while a search runs stops it: no work is left whose result would appear later.
+        forget_search(&clear_engine, search_state);
         announce_state(search_state, status_seq, SearchState::Idle);
         input_text.set(String::new());
         step_hint.set(false);
@@ -154,7 +218,12 @@ pub fn SearchPanel(
     // The status text (results, the position of the current match, no results, searching, short-query
     // hint) and the failure text are separate live regions that exist before their text changes
     // (RFC 037 § 5.6.3).
-    let summary = status_text(locale(), &search_state.read(), *step_hint.read());
+    let summary = match (&*search_state.read(), *progress.read()) {
+        (SearchState::Searching { .. }, Some((done, total))) => {
+            Some(progress_text(locale(), done, total))
+        }
+        (state, _) => status_text(locale(), state, *step_hint.read()),
+    };
     let failure_text = match &*search_state.read() {
         SearchState::Failed(key) => Some(t(locale(), *key)),
         _ => None,
@@ -192,7 +261,7 @@ pub fn SearchPanel(
                             let _ = evt.set_focus(true).await;
                         });
                     },
-                    onkeydown: search_field_keys(on_close, on_submit),
+                    onkeydown: search_field_keys(on_escape, on_submit),
                 }
                 button {
                     class: "primary search-btn",
@@ -202,6 +271,14 @@ pub fn SearchPanel(
                         move |_| ds.call(())
                     },
                     {t(locale(), MessageKey::SearchButton)}
+                }
+                // Its own button, always there (no layout jump when a search starts), `aria-disabled` and
+                // never `disabled` while none runs: a disabled element drops the focus (RFC 049 § 9a R1).
+                button {
+                    class: "ghost search-stop-btn",
+                    "aria-disabled": if *is_running.read() { "false" } else { "true" },
+                    onclick: move |_| on_stop.call(()),
+                    {t(locale(), MessageKey::SearchStop)}
                 }
                 button {
                     class: "ghost",
@@ -228,7 +305,7 @@ pub fn SearchPanel(
                 }
             }
 
-            SearchOptionsRow { on_escape: on_close, on_submit }
+            SearchOptionsRow { on_escape, on_submit }
 
             StatusLine {
                 text: summary,
@@ -274,7 +351,7 @@ pub fn after_move(seq: u64) -> u64 {
 pub fn announces(state: &SearchState) -> bool {
     !matches!(
         state,
-        SearchState::Idle | SearchState::Searching | SearchState::Results { .. }
+        SearchState::Idle | SearchState::Searching { .. } | SearchState::Results { .. }
     )
 }
 
@@ -329,7 +406,11 @@ pub fn status_text(locale: Locale, state: &SearchState, step_hint: bool) -> Opti
         SearchState::Idle | SearchState::Failed(_) => {
             step_hint.then(|| t(locale, MessageKey::SearchNothingToStep).to_string())
         }
-        SearchState::Searching => Some(t(locale, MessageKey::Searching).to_string()),
+        SearchState::Searching { .. } => Some(t(locale, MessageKey::Searching).to_string()),
+        SearchState::Stopped {
+            pages_done,
+            pages_total,
+        } => Some(stopped_text(locale, *pages_done, *pages_total)),
         SearchState::Results {
             results,
             current,
@@ -360,6 +441,25 @@ pub fn status_text(locale: Locale, state: &SearchState, step_hint: bool) -> Opti
         SearchState::NoResults { query } => Some(no_matches_text(locale, SearchOptions::of(query))),
         SearchState::QueryTooShort => Some(t(locale, MessageKey::SearchQueryTooShort).to_string()),
     }
+}
+
+/// The progress of a running search: "Searching… 340 of 1000 pages" (RFC 049 § 5.4).
+pub fn progress_text(locale: Locale, done: usize, total: usize) -> String {
+    fill(
+        t(locale, MessageKey::SearchingProgress),
+        &[("done", done), ("total", total)],
+    )
+}
+
+/// "Search stopped at page 340 of 1000" (RFC 049 § 9a R4); "Search stopped" when it had not done a page.
+pub fn stopped_text(locale: Locale, done: usize, total: usize) -> String {
+    if done == 0 {
+        return t(locale, MessageKey::SearchStoppedAtStart).to_string();
+    }
+    fill(
+        t(locale, MessageKey::SearchStopped),
+        &[("done", done), ("total", total)],
+    )
 }
 
 /// The status line after a move (RFC 050 § 5.3): "Match 3 of 12 — page 5", and at an end of the

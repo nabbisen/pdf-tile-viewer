@@ -185,3 +185,126 @@ fn the_scanner_flags_a_disabled_attribute() {
     let good = "rsx! { button { \"aria-disabled\": \"true\" } }\n        // disabled: false is a comment\n";
     assert!(disabled_attribute_lines(good).is_empty());
 }
+
+// ── RFC 049: Stop, `Escape`, and where focus is ─────────────────────────────────────────────────────────
+
+#[test]
+fn stop_is_its_own_always_present_button_beside_search_and_uses_aria_disabled() {
+    let panel = source_of("search_panel.rs");
+    let buttons = element_blocks(&panel, "button");
+    let at = |needle: &str| {
+        buttons
+            .iter()
+            .position(|block| block.text.contains(needle))
+            .unwrap_or_else(|| panic!("no button with {needle}"))
+    };
+    let (search, stop) = (at("search-btn"), at("search-stop-btn"));
+    assert_eq!(stop, search + 1, "Stop sits right after Search");
+    let stop_block = &buttons[stop];
+    assert!(stop_block.text.contains("\"aria-disabled\":"));
+    assert!(stop_block.text.contains("MessageKey::SearchStop"));
+    assert!(
+        !stop_block.text.contains("if *is_running.read() {")
+            || stop_block.text.contains("aria-disabled"),
+        "the Stop button is never left out of the page"
+    );
+    // not the Search button turned into Stop: Search keeps its own label
+    assert!(buttons[search].text.contains("MessageKey::SearchButton"));
+    assert!(!buttons[search].text.contains("SearchStop"));
+}
+
+#[test]
+fn escape_in_the_panel_follows_the_one_rule_of_the_resolver() {
+    let panel = source_of("search_panel.rs");
+    assert!(
+        panel.contains("search_escape("),
+        "the panel's Escape must use domain::shortcuts::search_escape"
+    );
+    assert!(
+        panel.contains("search_field_keys(on_escape, on_submit)"),
+        "the field's Escape is the panel's rule, not a plain close"
+    );
+    assert!(
+        panel.contains("SearchOptionsRow { on_escape, on_submit }"),
+        "the options row's Escape is the panel's rule, not a plain close"
+    );
+    assert!(
+        !panel.contains("search_field_keys(on_close"),
+        "the field must not close the panel while a search runs"
+    );
+}
+
+#[test]
+fn stop_and_escape_never_move_the_focus() {
+    // Stop, a stopping `Escape` and the state they write do not call anything that moves focus (RFC 049
+    // § 9a R4). Closing the panel (Close, or an `Escape` with none running) does return focus to the
+    // button that opened it (RFC 033 § 5.5): that is the viewer's `close_search`, a different path.
+    let panel = source_of("search_panel.rs");
+    let from = panel.find("let on_stop").expect("on_stop");
+    let to = panel[from..]
+        .find("let has_results")
+        .map_or(panel.len(), |i| from + i);
+    let stop_code: String = panel[from..to]
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    for needle in ["focus", "set_focus"] {
+        assert!(
+            !stop_code.contains(needle),
+            "the stop path mentions `{needle}`"
+        );
+    }
+    let run = source_of("run.rs");
+    assert!(
+        !run.contains("focus"),
+        "run.rs (stop / forget) must not touch focus"
+    );
+    let viewer = source_of("viewer.rs");
+    let line = viewer
+        .lines()
+        .find(|l| l.contains("Dismissal::StopSearch"))
+        .expect("the viewer handles StopSearch");
+    assert!(line.contains("request_stop("));
+    assert!(!line.contains("focus"));
+}
+
+#[test]
+fn closing_the_panel_and_zen_drop_a_running_search_and_it_is_the_viewers_one_path() {
+    let viewer = source_of("viewer.rs");
+    let close = function_text_in(&viewer, "let close_search").expect("close_search");
+    assert!(
+        close.contains("forget_search("),
+        "Close must stop a running search"
+    );
+    assert!(
+        viewer.contains("if *zen_mode.read() {\n            forget_search("),
+        "entering Zen (the panel disappears) must drop a running search"
+    );
+}
+
+/// From the line that starts with `marker` to the first line that is only `});` or `};`.
+fn function_text_in<'a>(source: &'a str, marker: &str) -> Option<&'a str> {
+    let start = source.find(marker)?;
+    let rest = &source[start..];
+    let end = rest
+        .find("\n    });")
+        .or_else(|| rest.find("\n    };"))
+        .map_or(rest.len(), |i| i + 8);
+    Some(&rest[..end])
+}
+
+#[test]
+fn next_and_previous_do_nothing_and_say_nothing_while_a_search_runs() {
+    // The step hint ("nothing to step through") is written and announced only when no search runs: during
+    // one the status line is the progress, and a press must not bump its paragraph.
+    let panel = source_of("search_panel.rs");
+    let hint = panel.find("step_hint.set(true);").expect("the hint");
+    let guard = panel[..hint]
+        .rfind("running_job(")
+        .expect("a running check before the hint");
+    assert!(
+        hint - guard < 400,
+        "the running check must be the branch just before the hint"
+    );
+}

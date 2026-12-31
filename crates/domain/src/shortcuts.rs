@@ -22,6 +22,9 @@ pub struct ShortcutContext {
     /// Top-most layer whose open flag is set (the caller does not need to know what is visible).
     pub top_layer: Layer,
     pub zen: bool,
+    /// A search is running (RFC 049 § 9a R2): in the search layer `Escape` then stops it, and the panel
+    /// stays; the panel closes only when none runs.
+    pub search_running: bool,
 }
 
 impl ShortcutContext {
@@ -64,7 +67,10 @@ pub enum KeyDescriptor {
 pub enum Dismissal {
     Dialog,
     Zoom,
+    /// Close the search panel (no search is running).
     Search,
+    /// Stop the running search; the panel stays open (RFC 049 § 9a R2). The next `Escape` closes it.
+    StopSearch,
     Outline,
     Zen,
     /// Nothing is open: `Escape` does nothing. It never leaves the document (RFC 033 § 12); the
@@ -148,7 +154,8 @@ pub fn resolve(ctx: ShortcutContext, key: &KeyDescriptor) -> Option<ShortcutActi
             ArrowRight => Some(Scroll(ScrollStep::LineRight)),
             ArrowLeft => Some(Scroll(ScrollStep::LineLeft)),
             Escape => Some(Dismiss(match layer {
-                Layer::Search => Dismissal::Search,
+                Layer::Search => search_escape(ctx.search_running),
+                // (the effective layer is Search only outside Zen, where the panel is shown)
                 Layer::Outline => Dismissal::Outline,
                 _ if ctx.zen => Dismissal::Zen,
                 _ => Dismissal::NothingToDismiss,
@@ -158,12 +165,24 @@ pub fn resolve(ctx: ShortcutContext, key: &KeyDescriptor) -> Option<ShortcutActi
     }
 }
 
+/// What `Escape` does in the search layer (RFC 049 § 9a R2): **a running search is stopped first; the panel
+/// closes only when none runs.** The one rule, used by the resolver (focus anywhere in the viewer) and by
+/// the search panel's own fields, so the two can never disagree.
+pub fn search_escape(search_running: bool) -> Dismissal {
+    if search_running {
+        Dismissal::StopSearch
+    } else {
+        Dismissal::Search
+    }
+}
+
 /// Whether `key` scrolls the page grid in the base layers (RFC 042 § 5.1). A panel that has its own
 /// use for these keys (the outline) stops exactly these from reaching the viewer.
 pub fn is_scroll_key(key: &KeyDescriptor) -> bool {
     let ctx = ShortcutContext {
         top_layer: Layer::Base,
         zen: false,
+        search_running: false,
     };
     matches!(resolve(ctx, key), Some(ShortcutAction::Scroll(_)))
 }

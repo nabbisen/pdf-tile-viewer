@@ -14,6 +14,8 @@ pub(super) struct LayerFlags {
     pub zoom_open: bool,
     pub search_open: bool,
     pub outline_open: bool,
+    /// A search runs (RFC 049 § 9a R2): `Escape` in the search layer then stops it.
+    pub search_running: bool,
 }
 
 /// The top-most open layer: zoom, then search, then outline, else the grid.
@@ -39,6 +41,7 @@ pub(super) fn action_for_key(
         ShortcutContext {
             top_layer: top_layer(flags),
             zen,
+            search_running: flags.search_running,
         },
         &key_descriptor(event),
     )

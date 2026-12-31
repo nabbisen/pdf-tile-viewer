@@ -35,7 +35,9 @@ use domain::shortcuts::{Dismissal, ScrollStep, ShortcutAction};
 
 use crate::components::modal;
 use crate::components::outline_panel::{OutlinePanel, OutlinePanelState};
-use crate::components::search_panel::{SearchPanel, announce};
+use crate::components::search_panel::{
+    SearchPanel, announce, forget_search, request_stop, running_job,
+};
 use crate::components::settings_dialog::SettingsResetEpoch;
 use crate::components::tile_grid::TileGrid;
 use crate::components::viewer_controls::ViewerControls;
@@ -219,10 +221,22 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
     });
 
     // Closing the transient panels returns focus to the button that opened them (RFC 033 § 5.5).
-    let mut close_search = move || {
+    // Closing the panel stops a running search (RFC 049 § 9a R3): the panel is where its progress and its
+    // Stop live, and no work may be left whose result would appear later while `F3` is live.
+    let search_engine = rs_for_search.engine.clone();
+    let close_engine = search_engine.clone();
+    let close_search = Callback::new(move |_: ()| {
+        forget_search(&close_engine, search_state);
         show_search.set(false);
         modal::focus_by_id("viewer-search-button");
-    };
+    });
+    // Zen hides the panel, and with it the way to stop or see the search: the search is dropped.
+    let zen_engine = search_engine.clone();
+    use_effect(move || {
+        if *zen_mode.read() {
+            forget_search(&zen_engine, search_state);
+        }
+    });
     let mut close_outline = move || {
         show_outline.set(false);
         modal::focus_by_id("viewer-outline-button");
@@ -259,6 +273,7 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
             request,
         ));
     });
+    let stop_engine = search_engine.clone();
     let mut dispatch = move |action: ShortcutAction| match action {
         ShortcutAction::ToggleZen => zen_mode.toggle(),
         ShortcutAction::ScaleUp => change_scale(ScaleChange::By(0.2)),
@@ -267,7 +282,9 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
         // settings (those follow the viewer) and not one that belongs to the document.
         ShortcutAction::ResetScale => change_scale(ScaleChange::To(DEFAULT_SCALE)),
         ShortcutAction::Dismiss(Dismissal::Dialog | Dismissal::Zoom) => zoom_page.set(None),
-        ShortcutAction::Dismiss(Dismissal::Search) => close_search(),
+        ShortcutAction::Dismiss(Dismissal::Search) => close_search.call(()),
+        // A running search is stopped first; the panel stays (the next `Escape` closes it).
+        ShortcutAction::Dismiss(Dismissal::StopSearch) => request_stop(&stop_engine, search_state),
         ShortcutAction::Dismiss(Dismissal::Outline) => close_outline(),
         ShortcutAction::Dismiss(Dismissal::Zen) => zen_mode.set(false),
         // Escape never leaves the document (RFC 033 § 12): Back is the way to the dashboard.
@@ -369,9 +386,10 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
                 let outline_open = *show_outline.peek();
                 let zen = *zen_mode.peek();
                 let has_results = matches!(*search_state.peek(), SearchState::Results { .. });
+                let search_running = running_job(&search_state.peek()).is_some();
                 if let Some(action) = shortcuts::action_for_key(
                     &evt.data(),
-                    LayerFlags { zoom_open, search_open, outline_open },
+                    LayerFlags { zoom_open, search_open, outline_open, search_running },
                     zen,
                 ) {
                     // `F3` without results is nobody's: left alone, not consumed (RFC 050 § 5.7).
@@ -408,13 +426,13 @@ pub fn Viewer(view: OpenDocumentView, mut phase: Signal<Phase>) -> Element {
 
             if !in_zen && *show_search.read() {
                 SearchPanel {
-                    engine: rs_for_search.engine.clone(),
+                    engine: search_engine.clone(),
                     session_id: view.session.id,
                     generation: view.session.generation,
                     search_state,
                     status_seq,
                     on_move: request_move,
-                    on_close: Callback::new(move |_| close_search()),
+                    on_close: close_search,
                 }
             }
 

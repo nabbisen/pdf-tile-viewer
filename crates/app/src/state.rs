@@ -95,14 +95,27 @@ pub struct PasswordPromptState {
 
 // ── Search state (RFC 010/011) ────────────────────────────────────────────────
 
-use domain::search::{Direction, MatchRef, SearchHighlightSet, SearchQuery, SearchResultSet};
+use domain::search::{
+    Direction, MatchRef, SearchHighlightSet, SearchJobId, SearchQuery, SearchResultSet,
+};
 
 /// Top-level search lifecycle (RFC 010 §8).
 #[derive(Clone, Debug, Default)]
 pub enum SearchState {
     #[default]
     Idle,
-    Searching,
+    /// A search job runs (RFC 049). The job's id is here so that whoever closes the panel, presses
+    /// `Escape` or leaves Zen can stop it; the progress is **not** here (it changes ten times a second and
+    /// only the panel shows it).
+    Searching {
+        job: SearchJobId,
+    },
+    /// A search was stopped (RFC 049 § 9a R4): no results, no highlights, no current match; the query text
+    /// stays in the field. The status line tells how far it had got. Never shown as an error.
+    Stopped {
+        pages_done: usize,
+        pages_total: usize,
+    },
     Results {
         results: SearchResultSet,
         highlights: SearchHighlightSet,

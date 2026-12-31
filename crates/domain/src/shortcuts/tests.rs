@@ -12,7 +12,11 @@ const ALL_LAYERS: [Layer; 5] = [
 ];
 
 fn ctx(top_layer: Layer, zen: bool) -> ShortcutContext {
-    ShortcutContext { top_layer, zen }
+    ShortcutContext {
+        top_layer,
+        zen,
+        search_running: false,
+    }
 }
 
 fn r(top_layer: Layer, zen: bool, key: KeyDescriptor) -> Option<ShortcutAction> {
@@ -627,6 +631,104 @@ fn every_documented_shortcut_resolves_to_its_documented_action() {
                 "[{}] {}: {layer:?} zen={zen} {key:?}",
                 row.section,
                 row.label
+            );
+        }
+    }
+}
+
+// ── RFC 049 § 9a R2: a running search is stopped first; the panel closes only when none runs ──────────────
+
+fn running(top_layer: Layer, zen: bool, key: KeyDescriptor) -> Option<ShortcutAction> {
+    resolve(
+        ShortcutContext {
+            top_layer,
+            zen,
+            search_running: true,
+        },
+        &key,
+    )
+}
+
+#[test]
+fn escape_in_the_search_layer_stops_a_running_search_and_closes_the_panel_only_when_none_runs() {
+    assert_eq!(
+        running(Layer::Search, false, Escape),
+        Some(A::Dismiss(D::StopSearch)),
+        "running: stop, the panel stays"
+    );
+    assert_eq!(
+        r(Layer::Search, false, Escape),
+        Some(A::Dismiss(D::Search)),
+        "none running: close the panel"
+    );
+    // the two presses in order: stop, then close
+    assert_eq!(search_escape(true), D::StopSearch);
+    assert_eq!(search_escape(false), D::Search);
+}
+
+#[test]
+fn every_layer_pair_with_a_running_search_keeps_the_priority_of_the_layers_above() {
+    // The search layer is below the zoom view and the dialogs: they keep `Escape`, running or not.
+    assert_eq!(
+        running(Layer::Zoom, false, Escape),
+        Some(A::Dismiss(D::Zoom))
+    );
+    assert_eq!(
+        running(Layer::Dialog, false, Escape),
+        Some(A::Dismiss(D::Dialog))
+    );
+    assert_eq!(
+        running(Layer::Zoom, true, Escape),
+        Some(A::Dismiss(D::Zoom))
+    );
+    assert_eq!(
+        running(Layer::Dialog, true, Escape),
+        Some(A::Dismiss(D::Dialog))
+    );
+    // The layers below the search layer (outline, base) never see a search stop: the panel is the only
+    // place where a search runs and where it is stopped.
+    assert_eq!(
+        running(Layer::Outline, false, Escape),
+        Some(A::Dismiss(D::Outline))
+    );
+    assert_eq!(
+        running(Layer::Base, false, Escape),
+        Some(A::Dismiss(D::NothingToDismiss))
+    );
+    // Zen hides the panel (and the job is dropped with it): `Escape` leaves Zen, it does not stop.
+    assert_eq!(
+        running(Layer::Search, true, Escape),
+        Some(A::Dismiss(D::Zen))
+    );
+    assert_eq!(running(Layer::Base, true, Escape), Some(A::Dismiss(D::Zen)));
+}
+
+#[test]
+fn a_running_search_changes_nothing_but_escape_in_the_search_layer() {
+    for layer in ALL_LAYERS {
+        for zen in [false, true] {
+            for key in keys() {
+                let expected = match (layer, zen, key) {
+                    (Layer::Search, false, Escape) => Some(A::Dismiss(D::StopSearch)),
+                    _ => r(layer, zen, key),
+                };
+                assert_eq!(
+                    running(layer, zen, key),
+                    expected,
+                    "{layer:?} zen={zen} {key:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn one_press_is_one_dismissal_also_while_a_search_runs() {
+    for layer in ALL_LAYERS {
+        for zen in [false, true] {
+            assert!(
+                matches!(running(layer, zen, Escape), Some(A::Dismiss(_))),
+                "{layer:?} zen={zen}"
             );
         }
     }

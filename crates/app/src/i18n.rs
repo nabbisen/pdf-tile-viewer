@@ -150,6 +150,13 @@ pub enum MessageKey {
     SearchSummaryMatches, // summary text; distinct from badge text for context-specific copy.
     SearchNoMatches,
     Searching,
+    /// "Searching… {done} of {total} pages" (quiet progress, RFC 049).
+    SearchingProgress,
+    SearchStop,
+    /// "Search stopped at page {done} of {total}" (RFC 049 § 9a R4).
+    SearchStopped,
+    /// "Search stopped": the search was stopped before the first page was done.
+    SearchStoppedAtStart,
     SearchPagesPrefix,
     SearchMatchBadgeSuffix,
     CloseSearch,
@@ -295,6 +302,10 @@ impl MessageKey {
         MessageKey::SearchSummaryMatches,
         MessageKey::SearchNoMatches,
         MessageKey::Searching,
+        MessageKey::SearchingProgress,
+        MessageKey::SearchStop,
+        MessageKey::SearchStopped,
+        MessageKey::SearchStoppedAtStart,
         MessageKey::SearchPagesPrefix,
         MessageKey::SearchMatchBadgeSuffix,
         MessageKey::CloseSearch,
@@ -417,7 +428,7 @@ pub fn open_error_key(error: &app_services::document_service::OpenError) -> Mess
     }
 }
 
-/// A catalog template with its placeholders (`{number}`, `{total}`, `{page}`) filled in. A placeholder
+/// A catalog template with its placeholders (`{number}`, `{total}`, `{page}`, `{done}`) filled in. A placeholder
 /// the template does not contain is skipped; the order of the words is the translator's (Japanese puts
 /// the total first).
 pub fn fill(template: &str, values: &[(&str, usize)]) -> String {

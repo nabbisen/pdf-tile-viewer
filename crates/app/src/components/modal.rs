@@ -277,6 +277,8 @@ pub fn modal_key(
         ShortcutContext {
             top_layer: layer,
             zen: false,
+            // The modal layers (dialog, zoom) are above the search panel and never see its stop.
+            search_running: false,
         },
         &key,
     )

@@ -41,6 +41,12 @@ fn state(
     }
 }
 
+fn searching() -> SearchState {
+    SearchState::Searching {
+        job: domain::search::SearchJobId(1),
+    }
+}
+
 fn at(page: usize, index: usize) -> Option<MatchRef> {
     Some(MatchRef {
         page: PageIndex(page),
@@ -136,7 +142,7 @@ fn the_other_states_keep_their_status_texts() {
     let q = SearchQuery::plain("word");
     assert_eq!(status_text(Locale::En, &SearchState::Idle, false), None);
     assert_eq!(
-        status_text(Locale::En, &SearchState::Searching, false).as_deref(),
+        status_text(Locale::En, &searching(), false).as_deref(),
         Some("Searching\u{2026}")
     );
     assert_eq!(
@@ -148,7 +154,7 @@ fn the_other_states_keep_their_status_texts() {
         Some("Enter at least 2 characters.")
     );
     assert_eq!(
-        status_text(Locale::Ja, &SearchState::Searching, false).as_deref(),
+        status_text(Locale::Ja, &searching(), false).as_deref(),
         Some("検索中…")
     );
 }
@@ -321,6 +327,8 @@ enum Write {
     State(SearchState),
     /// The viewer took the view to a match and wrote the position (always announced).
     Move(SearchState),
+    /// The progress of a running search, written quietly in place: `(done, total)` (RFC 049).
+    Progress(usize, usize),
 }
 
 /// Replays `writes` from a status line that shows `start_text` with counter 5; the new nodes it created.
@@ -349,6 +357,14 @@ fn new_nodes(start_text: &str, step_hint: bool, writes: Vec<Write>) -> usize {
                 seq = after_move(seq);
                 state
             }
+            Write::Progress(done, total) => {
+                let edits = line.render(seq, &progress_text(Locale::En, done, total));
+                created += edits
+                    .iter()
+                    .filter(|e| matches!(e, Mutation::LoadTemplate { .. }))
+                    .count();
+                continue;
+            }
         };
         let text = status_text(Locale::En, &state, false).unwrap_or_default();
         let edits = line.render(seq, &text);
@@ -372,7 +388,7 @@ fn which_state_writes_announce() {
         !announces(&SearchState::Idle),
         "Clear only empties the line"
     );
-    assert!(!announces(&SearchState::Searching), "Searching is quiet");
+    assert!(!announces(&searching()), "Searching is quiet");
     assert!(
         !announces(&state(&[(6, 11)], None, None)),
         "a search with results: the move after it announces"
@@ -388,7 +404,7 @@ fn which_state_writes_announce() {
 fn a_new_search_with_results_makes_exactly_one_new_paragraph() {
     for start in ["", "Match 3 of 12 \u{2014} page 5"] {
         let sequence = vec![
-            Write::State(SearchState::Searching),
+            Write::State(searching()),
             Write::State(state(&[(6, 11)], None, None)),
             Write::Move(state(&[(6, 11)], at(6, 0), None)),
         ];
@@ -402,10 +418,7 @@ fn a_search_without_results_a_short_query_and_a_failure_make_one_paragraph_each(
         new_nodes(
             "",
             false,
-            vec![
-                Write::State(SearchState::Searching),
-                Write::State(no_matches())
-            ]
+            vec![Write::State(searching()), Write::State(no_matches())]
         ),
         1
     );
@@ -418,7 +431,7 @@ fn a_search_without_results_a_short_query_and_a_failure_make_one_paragraph_each(
             "",
             false,
             vec![
-                Write::State(SearchState::Searching),
+                Write::State(searching()),
                 Write::State(SearchState::Failed(MessageKey::EngineUnavailableTitle)),
             ]
         ),
@@ -478,5 +491,98 @@ fn the_paragraph_exists_before_its_first_text() {
     assert!(
         replaces_text(&edits) && !creates_a_node(&edits),
         "the first text goes into the existing paragraph: {edits:?}"
+    );
+}
+
+// ── RFC 049: progress, Stop, the stopped message ─────────────────────────────────────────────────────────
+
+fn stopped(done: usize, total: usize) -> SearchState {
+    SearchState::Stopped {
+        pages_done: done,
+        pages_total: total,
+    }
+}
+
+#[test]
+fn the_progress_and_the_stopped_texts_are_the_words_of_the_rfc() {
+    assert_eq!(
+        progress_text(Locale::En, 340, 1000),
+        "Searching\u{2026} 340 of 1000 pages"
+    );
+    assert_eq!(
+        progress_text(Locale::Ja, 340, 1000),
+        "検索中… 1000 ページ中 340 ページ"
+    );
+    assert_eq!(
+        stopped_text(Locale::En, 340, 1000),
+        "Search stopped at page 340 of 1000"
+    );
+    assert_eq!(
+        stopped_text(Locale::Ja, 340, 1000),
+        "検索を停止しました（1000 ページ中 340 ページ目まで）"
+    );
+    // stopped before one page was done: no "page 0 of 1000"
+    assert_eq!(stopped_text(Locale::En, 0, 1000), "Search stopped");
+    assert_eq!(stopped_text(Locale::Ja, 0, 1000), "検索を停止しました");
+    assert_eq!(t(Locale::En, MessageKey::SearchStop), "Stop");
+    assert_eq!(t(Locale::Ja, MessageKey::SearchStop), "停止");
+}
+
+#[test]
+fn a_stopped_search_has_a_status_text_and_no_results() {
+    let state = stopped(340, 1000);
+    assert_eq!(
+        status_text(Locale::En, &state, false).as_deref(),
+        Some("Search stopped at page 340 of 1000")
+    );
+    assert!(!matches!(state, SearchState::Results { .. }), "no results");
+    assert!(
+        running_job(&state).is_none(),
+        "a stopped search is not running"
+    );
+    assert!(running_job(&searching()).is_some());
+    assert!(running_job(&SearchState::Idle).is_none());
+}
+
+#[test]
+fn only_the_stopped_message_is_an_announcement_of_the_running_search() {
+    assert!(!announces(&searching()), "starting is quiet");
+    assert!(announces(&stopped(5, 10)), "the stop is announced");
+}
+
+#[test]
+fn progress_is_written_quietly_and_the_end_is_announced_once() {
+    // A search that runs through twenty progress updates and ends with its results: one paragraph, from
+    // the move to the first match (as before), none from the progress.
+    let mut writes = vec![Write::State(searching())];
+    writes.extend((1..=20).map(|n| Write::Progress(n * 50, 1000)));
+    writes.push(Write::State(state(&[(6, 11)], None, None)));
+    writes.push(Write::Move(state(&[(6, 11)], at(6, 0), None)));
+    assert_eq!(new_nodes("", false, writes), 1);
+}
+
+#[test]
+fn a_stopped_search_makes_exactly_one_new_paragraph_whatever_the_progress_did() {
+    for ticks in [0usize, 1, 7, 30] {
+        for start in ["", "12 matches found / 2p"] {
+            let mut writes = vec![Write::State(searching())];
+            writes.extend((1..=ticks).map(|n| Write::Progress(n * 10, 1000)));
+            writes.push(Write::State(stopped(ticks * 10, 1000)));
+            assert_eq!(
+                new_nodes(start, false, writes),
+                1,
+                "{ticks} ticks from '{start}'"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_progress_line_never_claims_more_than_the_total() {
+    // The engine's numbers are honest (tested there); the text only prints them. A line for the last
+    // unit of a job that is not finished reads below 100 %.
+    assert_eq!(
+        progress_text(Locale::En, 999, 1000),
+        "Searching\u{2026} 999 of 1000 pages"
     );
 }
