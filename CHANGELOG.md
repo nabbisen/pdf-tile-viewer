@@ -36,6 +36,14 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   while a search runs feels in the real window was not timed there. Not yet tried on Windows or macOS, and the Japanese wording
   ("検索中…", "停止") is a first version. (RFC 049)
 
+### Changed
+
+- **Page images are prepared faster.** At the largest zoom a page image is prepared in about half the time (engine time, measured on six public
+  documents at three zoom levels; the image files are about 4 % larger, which is the price of not making them much larger still, because the
+  pages on screen are kept in memory as these files). The pictures themselves are exactly the same, pixel for pixel (checked on every image
+  measured and on the repository's test pages). Not yet timed in the real window, and not yet tried on Windows or macOS; this says nothing about
+  how scrolling feels. (RFC 049)
+
 ## [2.2.0] - 2026-12-31
 
 ### Added

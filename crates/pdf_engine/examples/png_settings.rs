@@ -9,7 +9,8 @@
 //! rendered at the three scales 0.2, 1.0 and 5.0 **by the engine's own render path** (same target width rule, same 8192 cap),
 //! the raw RGBA is kept for one page at a time, and every candidate setting of the `png` 0.18 encoder encodes exactly those pixels.
 //!
-//! * **(a)** the current setting: what `pdf_engine::render::encode_png` does (no `set_*` call: the crate's defaults).
+//! * **(a)** the setting before 2.3.0: what `encode_png` did (no `set_*` call: the crate's defaults). Since 2.3.0 the program
+//!   uses "b: L2 + Adaptive" (`pdf_engine::render::encode_png`; a unit test below keeps the two identical).
 //! * **(b)** every compression the crate offers (`NoCompression`, `FdeflateUltraFast`, `Level(1..=9)` through
 //!   `set_deflate_compression`, and the four `Compression` presets through `set_compression`), with the default filter.
 //! * **(c)** every filter (`NoFilter`, `Sub`, `Up`, `Avg`, `Paeth`, `Adaptive`, `MinEntropy`) with the current compression.
@@ -345,6 +346,9 @@ struct Args {
     skip_grid: bool,
     d_time: Vec<String>,
     d_size: Vec<String>,
+    /// `--only A,B`: no stage 1; the final series has (a) and these candidates only (names as printed, e.g.
+    /// `b: L2 + Adaptive`).
+    only: Vec<String>,
 }
 
 fn parse_args() -> Args {
@@ -352,6 +356,7 @@ fn parse_args() -> Args {
     let mut reps = 3;
     let mut limit = None;
     let (mut skip_grid, mut d_time, mut d_size) = (false, Vec::new(), Vec::new());
+    let mut only: Vec<String> = Vec::new();
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -369,6 +374,14 @@ fn parse_args() -> Args {
             "--file" => files.push(PathBuf::from(it.next().expect("--file PATH"))),
             "--reps" => reps = it.next().and_then(|v| v.parse().ok()).expect("--reps N"),
             "--limit-pages" => limit = it.next().and_then(|v| v.parse().ok()),
+            "--only" => {
+                only = it
+                    .next()
+                    .expect("--only A,B")
+                    .split(',')
+                    .map(str::to_string)
+                    .collect()
+            }
             "--skip-grid" => skip_grid = true,
             "--d-time" => {
                 d_time = it
@@ -394,7 +407,7 @@ fn parse_args() -> Args {
     }
     if files.is_empty() {
         eprintln!(
-            "usage: png_settings --dir DIR | --file PATH ... [--reps N] [--limit-pages N] [--skip-grid --d-time A,B,C --d-size A,B,C]"
+            "usage: png_settings --dir DIR | --file PATH ... [--reps N] [--limit-pages N] [--skip-grid --d-time A,B,C --d-size A,B,C | --only NAME,NAME]"
         );
         std::process::exit(2);
     }
@@ -405,6 +418,7 @@ fn parse_args() -> Args {
         skip_grid,
         d_time,
         d_size,
+        only,
     }
 }
 
@@ -525,7 +539,9 @@ fn main() {
 
     // Stage 1: the grid, one repetition, selects (d).
     let grid = grid_candidates();
-    let (best_time, best_size): (Vec<usize>, Vec<usize>) = if args.skip_grid {
+    let (best_time, best_size): (Vec<usize>, Vec<usize>) = if args.skip_grid
+        || !args.only.is_empty()
+    {
         let find = |names: &[String]| -> Vec<usize> {
             names
                 .iter()
@@ -536,7 +552,7 @@ fn main() {
                 })
                 .collect()
         };
-        println!("STAGE 1 skipped (--skip-grid): (d) taken from the command line");
+        println!("STAGE 1 skipped (--skip-grid / --only): (d) taken from the command line");
         (find(&args.d_time), find(&args.d_size))
     } else {
         println!(
@@ -608,6 +624,22 @@ fn main() {
                 }
             );
             finals.push(c);
+        }
+    }
+    if !args.only.is_empty() {
+        let all: Vec<Candidate> = base_candidates()
+            .into_iter()
+            .chain(grid_candidates())
+            .collect();
+        finals = vec![finals[0].clone()];
+        for n in &args.only {
+            let c = all
+                .iter()
+                .find(|c| &c.name == n)
+                .unwrap_or_else(|| panic!("no candidate named {n}"));
+            if !finals.iter().any(|f| f.name == c.name) {
+                finals.push(c.clone());
+            }
         }
     }
     println!(
@@ -817,8 +849,8 @@ mod tests {
     }
 
     #[test]
-    fn the_current_setting_is_what_the_program_does() {
-        // `render.rs::encode_png` makes no set_* call; the candidate (a) makes none either, and the preset it maps to
+    fn candidate_a_is_the_setting_before_2_3_0() {
+        // The setting before 2.3.0 made no set_* call; candidate (a) makes none either, and the preset it maps to
         // (Balanced = level 6 + adaptive) gives the same bytes.
         let (_, rgba, w, h) = images().remove(0);
         let current = encode(Setting::Current, &rgba, w, h);
@@ -834,6 +866,26 @@ mod tests {
             h,
         );
         assert_eq!(current, level6);
+    }
+
+    /// The program's `encode_png` and the harness candidate "b: L2 + Adaptive" make the same bytes, so the measured
+    /// numbers are the program's (2.3.0 E2 part 2).
+    #[test]
+    fn the_program_uses_the_measured_candidate_b_l2_adaptive() {
+        let candidate = base_candidates()
+            .into_iter()
+            .find(|c| c.name == "b: L2 + Adaptive")
+            .expect("the candidate exists");
+        let explicit = Setting::Deflate(DeflateCompression::Level(2), Some(Filter::Adaptive));
+        for (name, rgba, w, h) in images() {
+            let program = pdf_engine::render::encode_png(&rgba, w, h).expect("encode");
+            assert_eq!(program, encode(candidate.setting, &rgba, w, h), "{name}");
+            assert_eq!(
+                program,
+                encode(explicit, &rgba, w, h),
+                "{name} (explicit filter)"
+            );
+        }
     }
 
     #[test]
