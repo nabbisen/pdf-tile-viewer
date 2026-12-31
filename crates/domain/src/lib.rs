@@ -9,6 +9,7 @@ pub mod geometry;
 pub mod grid_focus;
 pub mod layout;
 pub mod navigation;
+pub mod recent_files;
 pub mod render;
 pub mod scrolling;
 pub mod search;

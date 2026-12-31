@@ -84,12 +84,20 @@ pub struct WindowSettings {
 }
 
 /// Privacy is safe by default (RFC 016 §7): no full paths in the title,
-/// no persisted recent files.
+/// no remembered recent files.
+///
+/// The old key `privacy.persist_recent_files` is **not a field any more** (RFC 032 § 5.1, § 9b.1):
+/// nothing ever read it, and it is replaced by `remember_recent_files`, so that a `true` written by
+/// hand long ago cannot switch the saving on when the program that saves is installed. A file that
+/// still has the old key keeps it: `SettingsStore::save` merges into the file and never drops keys
+/// it does not know (test `an_old_persist_recent_files_key_survives_a_save_and_switches_nothing_on`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct PrivacySettings {
     pub show_full_path_in_title: bool,
-    pub persist_recent_files: bool,
+    /// Keep the list of recently opened files, and the picker's folder, between runs (RFC 032).
+    /// Off by default; only an act of the user in Settings turns it on.
+    pub remember_recent_files: bool,
     pub include_full_paths_in_diagnostics: bool,
 }
 

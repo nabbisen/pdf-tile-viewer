@@ -14,7 +14,7 @@ fn busy() -> AppSettingsV1 {
     s.window.height = Some(720);
     s.window.maximized = true;
     s.privacy.show_full_path_in_title = true;
-    s.privacy.persist_recent_files = true;
+    s.privacy.remember_recent_files = true;
     s.privacy.include_full_paths_in_diagnostics = true;
     s.advanced.render_cache_budget_mb = Some(64);
     s.advanced.diagnostics_enabled = true;

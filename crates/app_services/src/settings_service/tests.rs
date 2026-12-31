@@ -519,3 +519,50 @@ fn floats_are_written_as_people_write_them() {
     assert!(text.contains("\"zoom_overlay_scale\": 2.7"), "{text}");
     assert_eq!(store.load().settings.viewer.default_scale, 1.2);
 }
+
+#[test]
+fn an_old_persist_recent_files_key_survives_a_save_and_switches_nothing_on() {
+    // RFC 032 § 5.1, § 9b.1: a `true` written by hand under the old name must not start the saving
+    // of paths, and the merge on save must not drop it (it is not a field of the program any more).
+    let path = temp_settings_path("old-persist-key");
+    std::fs::write(
+        &path,
+        r#"{"schema_version":1,"privacy":{"persist_recent_files":true,"show_full_path_in_title":true}}"#,
+    )
+    .unwrap();
+    let store = SettingsStore::at_path(path.clone());
+    let load = store.load();
+    assert_eq!(load.outcome, SettingsLoadOutcome::Loaded);
+    assert!(
+        !load.settings.privacy.remember_recent_files,
+        "the new switch is off"
+    );
+    assert!(
+        load.settings.privacy.show_full_path_in_title,
+        "the neighbours are read as before"
+    );
+    store.save(&load.settings).unwrap();
+    let after = read_json(&path);
+    assert_eq!(
+        after["privacy"]["persist_recent_files"],
+        json!(true),
+        "kept in the file"
+    );
+    assert_eq!(after["privacy"]["remember_recent_files"], json!(false));
+    assert!(!store.load().settings.privacy.remember_recent_files);
+}
+
+#[test]
+fn the_new_switch_is_off_in_a_file_that_does_not_have_it_and_round_trips() {
+    let path = temp_settings_path("remember-key");
+    let store = SettingsStore::at_path(path.clone());
+    assert!(!store.load().settings.privacy.remember_recent_files);
+    let mut settings = AppSettingsV1::default();
+    settings.privacy.remember_recent_files = true;
+    store.save(&settings).unwrap();
+    assert!(store.load().settings.privacy.remember_recent_files);
+    assert_eq!(
+        read_json(&path)["privacy"]["remember_recent_files"],
+        json!(true)
+    );
+}

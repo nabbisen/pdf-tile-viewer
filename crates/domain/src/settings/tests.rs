@@ -11,7 +11,7 @@ fn defaults_match_rfc_008_and_rfc_016_privacy_defaults() {
     assert_eq!(s.viewer.zoom_overlay_scale, 2.7);
     // RFC 016 §7: safe-by-default privacy.
     assert!(!s.privacy.show_full_path_in_title);
-    assert!(!s.privacy.persist_recent_files);
+    assert!(!s.privacy.remember_recent_files);
     // RFC 017 §7: locale follows system by default.
     assert!(s.ui.locale.is_none());
 }

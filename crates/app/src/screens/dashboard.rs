@@ -69,14 +69,13 @@ pub fn Dashboard(
                                     t(locale(), MessageKey::ReopenDocument),
                                     entry.display_name
                                 );
-                                let page_count_label = format!(
-                                    " — {}{}",
-                                    entry.page_count,
-                                    t(locale(), MessageKey::PageCountSuffix)
-                                );
+                                // A restored entry has no count: no suffix (RFC 032 § 5.2).
+                                let page_count_label = entry.page_count.map(|count| {
+                                    format!(" — {}{}", count, t(locale(), MessageKey::PageCountSuffix))
+                                });
                                 rsx! {
                                     li {
-                                        key: "{entry.document_id.0}",
+                                        key: "{entry.key()}",
                                         button {
                                             class: "ghost history-btn",
                                             "aria-label": "{reopen_label}",
@@ -90,7 +89,9 @@ pub fn Dashboard(
                                                 }
                                             },
                                             span { class: "history-name", "{entry.display_name}" }
-                                            span { class: "muted history-pages", "{page_count_label}" }
+                                            if let Some(label) = page_count_label {
+                                                span { class: "muted history-pages", "{label}" }
+                                            }
                                         }
                                     }
                                 }

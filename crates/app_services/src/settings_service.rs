@@ -276,7 +276,7 @@ fn prune_backups(dir: &Path, keep: &Path) {
 }
 
 /// Create `file` exclusively, owner-only on Unix.
-fn create_new_private(file: &Path) -> std::io::Result<std::fs::File> {
+pub(crate) fn create_new_private(file: &Path) -> std::io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -289,7 +289,7 @@ fn create_new_private(file: &Path) -> std::io::Result<std::fs::File> {
 
 /// Temp file in the same folder, `sync_all`, `rename` over `path`. The temp file never survives a
 /// failure.
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     let stem = path
         .file_name()
