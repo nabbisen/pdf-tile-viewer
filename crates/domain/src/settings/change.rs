@@ -30,6 +30,9 @@ pub enum SettingsChange {
     /// `None` follows the system language (`ui.locale` = `null`).
     SetLocale(Option<SettingsLocale>),
     SetFullPathInTitle(bool),
+    /// `privacy.remember_recent_files` (RFC 032): the checkbox. Writing and erasing the saved list
+    /// are the app's business; this is the one value.
+    SetRememberRecentFiles(bool),
     /// Everything the program knows goes back to its default, except the window's size. Unknown
     /// keys are not part of [`AppSettingsV1`]; they stay in the file through the merge on save.
     ResetAll,
@@ -46,6 +49,11 @@ pub fn apply(settings: AppSettingsV1, change: SettingsChange) -> AppSettingsV1 {
         SettingsChange::SetFullPathInTitle(show) => {
             let mut next = settings;
             next.privacy.show_full_path_in_title = show;
+            next
+        }
+        SettingsChange::SetRememberRecentFiles(remember) => {
+            let mut next = settings;
+            next.privacy.remember_recent_files = remember;
             next
         }
         SettingsChange::ResetAll => AppSettingsV1 {

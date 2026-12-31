@@ -250,6 +250,16 @@ pub enum MessageKey {
     SettingsResetConfirm,
     SettingsResetCancel,
     SettingsStatusResetDone,
+    // RFC 032: remembering the list of recent files
+    RecentFilesHeading,
+    SettingsRecentLegend,
+    SettingsRememberLabel,
+    SettingsRememberHelp,
+    SettingsClearListButton,
+    SettingsStatusSavedListErased,
+    SettingsStatusListCleared,
+    SettingsStatusEraseFailed,
+    SettingsStatusListNotSaved,
 }
 
 impl MessageKey {
@@ -394,6 +404,15 @@ impl MessageKey {
         MessageKey::SettingsResetConfirm,
         MessageKey::SettingsResetCancel,
         MessageKey::SettingsStatusResetDone,
+        MessageKey::RecentFilesHeading,
+        MessageKey::SettingsRecentLegend,
+        MessageKey::SettingsRememberLabel,
+        MessageKey::SettingsRememberHelp,
+        MessageKey::SettingsClearListButton,
+        MessageKey::SettingsStatusSavedListErased,
+        MessageKey::SettingsStatusListCleared,
+        MessageKey::SettingsStatusEraseFailed,
+        MessageKey::SettingsStatusListNotSaved,
     ];
 }
 

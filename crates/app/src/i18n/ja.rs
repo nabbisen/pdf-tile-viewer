@@ -172,10 +172,27 @@ pub fn message(key: MessageKey) -> Option<&'static str> {
         MessageKey::SettingsStoredLocally => "設定は、このコンピューターにだけ保存されます。",
         MessageKey::SettingsResetButton => "すべての設定をリセット…",
         MessageKey::SettingsResetQuestion => {
-            "ズームや列数の選択を含め、すべての設定をリセットしますか？"
+            "ズームや列数の選択を含め、すべての設定をリセットしますか？保存した最近のファイルの一覧も消去されます。"
         }
         MessageKey::SettingsResetConfirm => "リセット",
         MessageKey::SettingsResetCancel => "キャンセル",
         MessageKey::SettingsStatusResetDone => "すべての設定をリセットしました。",
+        MessageKey::RecentFilesHeading => "最近開いたファイル",
+        MessageKey::SettingsRecentLegend => "最近開いたファイル",
+        MessageKey::SettingsRememberLabel => "最近開いたファイルを次回以降も記憶する",
+        MessageKey::SettingsRememberHelp => {
+            "オフ：アプリを閉じると一覧は破棄されます。オン：開いたファイルのパスと、最後に開いたファイルのフォルダーを、このコンピューターに保存します。オフにすると、保存したものは消去されます。"
+        }
+        MessageKey::SettingsClearListButton => "一覧を消去",
+        MessageKey::SettingsStatusSavedListErased => {
+            "保存した一覧を消去しました。ダッシュボードの一覧は、アプリを閉じるまで残ります。"
+        }
+        MessageKey::SettingsStatusListCleared => "一覧を消去しました。",
+        MessageKey::SettingsStatusEraseFailed => {
+            "保存した一覧を消去できませんでした。ファイルの場所："
+        }
+        MessageKey::SettingsStatusListNotSaved => {
+            "一覧をこのコンピューターに保存できませんでした。アプリを閉じるまでは保持されます。"
+        }
     })
 }

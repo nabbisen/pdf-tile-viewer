@@ -7,6 +7,7 @@ use dioxus::prelude::*;
 
 use app_services::document_service::{self, OpenDocumentOutcome};
 use app_services::history_service::SessionHistory;
+use app_services::history_store::HistoryStore;
 use app_services::navigation_service::NavigationService;
 use app_services::render_service::RenderService;
 use app_services::session_service::SessionService;
@@ -22,6 +23,7 @@ use crate::components::settings_notice_region::SettingsNoticeRegion;
 use crate::components::zoom_overlay::ZoomScaleMemory;
 use crate::i18n::{self, Locale, MessageKey, t};
 use crate::page_meta;
+use crate::recent_files_state::{self, RecentFilesHandles};
 use crate::screens::dashboard::Dashboard;
 use crate::screens::viewer::Viewer;
 use crate::settings_notice::{SettingsNotice, startup_notice};
@@ -41,12 +43,34 @@ pub fn App() -> Element {
         use_signal(|| startup_notice(initial.outcome, initial.locale_unrecognised));
     let locale = use_memo(move || Locale::resolve(settings.read().ui.locale.as_deref()));
     let phase = use_signal(Phase::default);
-    let history = use_signal(SessionHistory::default);
+    // The saved list of recent files (RFC 032): read once, here, and only with the switch on; with
+    // it off the store is not touched at all. The list seeds the session list and the folder seeds
+    // the picker's memory below.
+    let history_store = use_hook(HistoryStore::at_default_location);
+    let saved_at_start = use_hook(|| {
+        recent_files_state::startup(
+            &history_store,
+            initial.settings.privacy.remember_recent_files,
+        )
+    });
+    let history = use_signal(|| {
+        let mut list = SessionHistory::default();
+        list.restore(saved_at_start.file_paths());
+        list
+    });
     let last_error: Signal<Option<MessageKey>> = use_signal(|| None);
     let password_prompt: Signal<Option<PasswordPromptState>> = use_signal(|| None);
     // The folder of the document opened last in this run (RFC 028): process memory only, never
     // written, never logged, and not shown. The next `Open PDF…` starts there.
-    let last_folder: Signal<Option<PathBuf>> = use_signal(|| None);
+    // With the switch on it is also saved beside the list (RFC 032 § 5.7, amending RFC 028 § 4).
+    let last_folder: Signal<Option<PathBuf>> = use_signal(|| saved_at_start.picker_folder_path());
+    let recent = RecentFilesHandles {
+        history,
+        last_folder,
+        settings,
+        store: history_store.clone(),
+    };
+    use_context_provider(|| recent.clone());
 
     use_context_provider(|| settings);
     use_context_provider(|| locale);
@@ -150,10 +174,9 @@ pub fn App() -> Element {
         Phase::Dashboard => {
             let open_picker = open_action(
                 phase,
-                history,
+                recent.clone(),
                 last_error,
                 password_prompt,
-                last_folder,
                 session_service.clone(),
                 None,
             );
@@ -166,18 +189,16 @@ pub fn App() -> Element {
                     on_open: open_picker,
                     on_open_path: {
                         let phase2 = phase;
-                        let history2 = history;
+                        let recent2 = recent.clone();
                         let last_error2 = last_error;
                         let password_prompt2 = password_prompt;
-                        let last_folder2 = last_folder;
                         let session_service2 = session_service.clone();
                         Callback::new(move |path: PathBuf| {
                             open_action(
                                 phase2,
-                                history2,
+                                recent2.clone(),
                                 last_error2,
                                 password_prompt2,
-                                last_folder2,
                                 session_service2.clone(),
                                 Some(path),
                             ).call(());
@@ -243,7 +264,7 @@ pub fn App() -> Element {
                     },
                     on_submit: {
                         let mut phase = phase;
-                        let mut history = history;
+                        let recent = recent.clone();
                         let mut last_error = last_error;
                         let mut password_prompt = password_prompt;
                         let session_service = session_service.clone();
@@ -258,6 +279,7 @@ pub fn App() -> Element {
                                 submitting: true,
                             }));
                             let session_service = session_service.clone();
+                            let recent = recent.clone();
                             spawn(async move {
                                 let Some(engine) = state::engine() else {
                                     last_error.set(Some(MessageKey::EngineUnavailableTitle));
@@ -286,11 +308,13 @@ pub fn App() -> Element {
                                 }
                                 match result {
                                     Ok(OpenDocumentOutcome::Opened(session)) => {
-                                        remember_opened_folder(last_folder, &path);
+                                        remember_opened_folder(recent.last_folder, &path);
                                         if let Some(service) = &session_service {
                                             service.opened(&session);
                                         }
+                                        let mut history = recent.history;
                                         history.write().record_opened(&session);
+                                        recent.write_after_open();
                                         phase.set(Phase::Viewer(OpenDocumentView { session }));
                                         last_error.set(None);
                                         password_prompt.set(None);
@@ -319,22 +343,22 @@ pub fn App() -> Element {
 /// Build an open-document action.  If `path` is given, skip the picker.
 fn open_action(
     mut phase: Signal<Phase>,
-    mut history: Signal<SessionHistory>,
+    recent: RecentFilesHandles,
     mut last_error: Signal<Option<MessageKey>>,
     mut password_prompt: Signal<Option<PasswordPromptState>>,
-    last_folder: Signal<Option<PathBuf>>,
     session_service: Option<SessionService>,
     path: Option<PathBuf>,
 ) -> Callback<()> {
     Callback::new(move |_| {
         let path_opt = path.clone();
+        let recent = recent.clone();
         let session_service = session_service.clone();
         spawn(async move {
             let resolved = match path_opt {
                 Some(p) => Some(p),
                 // The folder is a hint, passed as it is: no check that it exists (RFC 028 § 7.3).
                 None => {
-                    let start_in = last_folder.peek().clone();
+                    let start_in = recent.last_folder.peek().clone();
                     app_services::platform::pick_pdf_file(start_in).await
                 }
             };
@@ -353,11 +377,13 @@ fn open_action(
 
             match document_service::open_document(&engine, &resolved_path).await {
                 Ok(OpenDocumentOutcome::Opened(session)) => {
-                    remember_opened_folder(last_folder, &resolved_path);
+                    remember_opened_folder(recent.last_folder, &resolved_path);
                     if let Some(service) = &session_service {
                         service.opened(&session);
                     }
+                    let mut history = recent.history;
                     history.write().record_opened(&session);
+                    recent.write_after_open();
                     phase.set(Phase::Viewer(OpenDocumentView { session }));
                 }
                 Ok(OpenDocumentOutcome::PasswordRequired(ctx)) => {

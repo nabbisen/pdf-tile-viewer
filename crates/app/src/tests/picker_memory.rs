@@ -1,5 +1,10 @@
 //! Guards for the picker's memory of the last folder (RFC 028 § 7): every successful open updates
 //! it in one rule, nothing writes or logs it, and the picker gets it as a hint.
+//!
+//! RFC 032 § 5.7 amends "nothing writes it": with the switch *Remember recently opened files* on,
+//! the folder is saved beside the list, and only so (`recent_files_state::snapshot`, through the
+//! switch gate; `recent_files_guards`). The guards below still hold: no log, no format, no sink,
+//! and nothing below the app crate (outside `history_store`) knows the words.
 
 use std::fs;
 use std::path::Path;

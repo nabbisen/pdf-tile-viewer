@@ -175,10 +175,27 @@ pub fn message(key: MessageKey) -> &'static str {
         MessageKey::SettingsStoredLocally => "Settings are stored on this computer only.",
         MessageKey::SettingsResetButton => "Reset all settings…",
         MessageKey::SettingsResetQuestion => {
-            "Reset all settings, including zoom and column choices?"
+            "Reset all settings, including zoom and column choices? A saved list of recent files is erased too."
         }
         MessageKey::SettingsResetConfirm => "Reset",
         MessageKey::SettingsResetCancel => "Cancel",
         MessageKey::SettingsStatusResetDone => "All settings were reset.",
+        MessageKey::RecentFilesHeading => "Recent files",
+        MessageKey::SettingsRecentLegend => "Recent files",
+        MessageKey::SettingsRememberLabel => "Remember recently opened files between runs",
+        MessageKey::SettingsRememberHelp => {
+            "Off: the list is forgotten when the app closes. On: the paths of the files you open, and the folder of the last one, are saved on this computer. Turning it off erases them."
+        }
+        MessageKey::SettingsClearListButton => "Clear the list",
+        MessageKey::SettingsStatusSavedListErased => {
+            "Saved list erased. The list on the dashboard stays until you close the app."
+        }
+        MessageKey::SettingsStatusListCleared => "The list was cleared.",
+        MessageKey::SettingsStatusEraseFailed => {
+            "The saved list could not be erased. The file is here:"
+        }
+        MessageKey::SettingsStatusListNotSaved => {
+            "The list could not be saved on this computer. It is kept until you close the app."
+        }
     }
 }

@@ -339,7 +339,11 @@ fn the_languages_are_three_native_radios_in_one_named_group() {
 fn every_control_has_a_label_or_a_text_name() {
     // each input has an id with a `label for` pointing at it
     let inputs = element_blocks(DIALOG, "input");
-    assert_eq!(inputs.len(), 4, "three radios and one checkbox");
+    assert_eq!(
+        inputs.len(),
+        5,
+        "three radios and two checkboxes (RFC 032 adds one)"
+    );
     for input in &inputs {
         let id = input
             .text
@@ -357,8 +361,8 @@ fn every_control_has_a_label_or_a_text_name() {
     let buttons = element_blocks(DIALOG, "button");
     assert_eq!(
         buttons.len(),
-        6,
-        "settings, close, show file, reset, cancel, confirm"
+        7,
+        "settings, close, clear the list, show file, reset, cancel, confirm"
     );
     for button in &buttons {
         assert!(button.text.contains("{t(locale()"), "{}", button.text);
@@ -523,4 +527,132 @@ fn the_zero_key_targets_the_one_default_scale_and_nothing_else() {
     assert_eq!(VIEWER.matches("default_scale").count(), 2);
     assert!(!VIEWER.contains("let mut default_scale"));
     assert!(!VIEWER.contains("let default_scale = settings.read()"));
+}
+
+// ── recent files (RFC 032) ───────────────────────────────────────────────────
+
+use crate::i18n::{Locale, t};
+
+#[test]
+fn the_remember_checkbox_has_its_help_as_a_description_and_the_clear_button_keeps_focus_when_unavailable()
+ {
+    let checkbox = element_blocks(DIALOG, "input")
+        .into_iter()
+        .find(|b| b.text.contains("settings-remember-checkbox"))
+        .expect("the remember check box");
+    assert!(
+        checkbox
+            .text
+            .contains("\"aria-describedby\": \"settings-remember-help\"")
+    );
+    assert_eq!(DIALOG.matches("id: \"settings-remember-help\"").count(), 1);
+    let button = element_blocks(DIALOG, "button")
+        .into_iter()
+        .find(|b| b.text.contains("settings-clear-list-button"))
+        .expect("the Clear button");
+    // `aria-disabled`, never `disabled`: the focus must stay on the button after it empties the list
+    assert!(button.text.contains("\"aria-disabled\""));
+    assert!(!button.text.contains("disabled:"));
+    assert!(button.text.contains("SettingsClearListButton"));
+}
+
+#[test]
+fn the_help_says_paths_folder_this_computer_and_erases_in_both_languages() {
+    // RFC 032 § 5.1: the sentence must say all four; the label alone would not tell that the folder is kept.
+    let en = t(Locale::En, MessageKey::SettingsRememberHelp);
+    for word in ["paths", "folder", "this computer", "erases"] {
+        assert!(en.contains(word), "{word} missing in: {en}");
+    }
+    let ja = t(Locale::Ja, MessageKey::SettingsRememberHelp);
+    for word in ["パス", "フォルダー", "このコンピューター", "消去"] {
+        assert!(ja.contains(word), "{word} missing in: {ja}");
+    }
+    assert_ne!(en, ja);
+}
+
+#[test]
+fn the_texts_of_the_recent_files_controls_exist_in_both_languages() {
+    for key in [
+        MessageKey::RecentFilesHeading,
+        MessageKey::SettingsRecentLegend,
+        MessageKey::SettingsRememberLabel,
+        MessageKey::SettingsRememberHelp,
+        MessageKey::SettingsClearListButton,
+        MessageKey::SettingsStatusSavedListErased,
+        MessageKey::SettingsStatusListCleared,
+        MessageKey::SettingsStatusEraseFailed,
+        MessageKey::SettingsStatusListNotSaved,
+        MessageKey::SettingsResetQuestion,
+    ] {
+        assert!(
+            crate::i18n::ja::message(key).is_some(),
+            "{key:?} has no Japanese text"
+        );
+        assert_ne!(t(Locale::Ja, key), t(Locale::En, key), "{key:?}");
+    }
+    assert_eq!(
+        t(Locale::En, MessageKey::SettingsRememberLabel),
+        "Remember recently opened files between runs"
+    );
+    assert_eq!(
+        t(Locale::En, MessageKey::SettingsClearListButton),
+        "Clear the list"
+    );
+    assert_eq!(
+        t(Locale::En, MessageKey::SettingsStatusSavedListErased),
+        "Saved list erased. The list on the dashboard stays until you close the app."
+    );
+}
+
+#[test]
+fn the_reset_question_names_the_saved_list_in_both_languages() {
+    assert!(
+        t(Locale::En, MessageKey::SettingsResetQuestion).contains("saved list of recent files")
+    );
+    assert!(t(Locale::Ja, MessageKey::SettingsResetQuestion).contains("最近のファイル"));
+    // the RFC 031 wording is kept as the start of the sentence
+    assert!(
+        t(Locale::En, MessageKey::SettingsResetQuestion)
+            .starts_with("Reset all settings, including zoom and column choices?")
+    );
+}
+
+#[test]
+fn the_new_statuses_are_errors_only_where_something_failed_and_no_status_text_has_a_path() {
+    use DialogStatus as S;
+    assert!(S::EraseFailed.is_error() && S::ListNotSaved.is_error());
+    assert!(!S::SavedListErased.is_error() && !S::ListCleared.is_error());
+    for status in [
+        S::SavedListErased,
+        S::ListCleared,
+        S::EraseFailed,
+        S::ListNotSaved,
+    ] {
+        for locale in [Locale::En, Locale::Ja] {
+            let text = t(locale, status.message_key());
+            assert!(
+                !text.contains('/') && !text.contains('\\'),
+                "{status:?}: {text}"
+            );
+        }
+    }
+    // the file's location is added in one place, only for the failed erase, from the data file's own store
+    assert_eq!(DIALOG.matches("erase_failed_location").count(), 2);
+    assert!(DIALOG.contains("if current == DialogStatus::EraseFailed"));
+}
+
+#[test]
+fn the_dialog_goes_through_the_one_gate_for_every_change_of_the_saved_list() {
+    // The dialog never builds a file itself: it calls `recent_files_state`, which writes only through `save_if_on`.
+    assert!(!DIALOG.contains(".save("));
+    assert!(!DIALOG.contains("domain::recent_files"));
+    for call in ["switched_on(", "switched_off(", "clear(", "reset("] {
+        assert_eq!(
+            DIALOG
+                .matches(&format!("recent_files_state::{call}"))
+                .count(),
+            1,
+            "{call}"
+        );
+    }
 }

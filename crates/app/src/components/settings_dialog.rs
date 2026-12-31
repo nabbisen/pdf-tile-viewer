@@ -1,5 +1,6 @@
 //! The Settings dialog (RFC 044): the interface language, whether the window title shows the full
-//! path, "Show the settings file", and a two-step "Reset all settings…".
+//! path, whether the list of recent files is kept between runs with "Clear the list" (RFC 032),
+//! "Show the settings file", and a two-step "Reset all settings…".
 //!
 //! A modal layer built only on the shared contract of [`modal`]: focus moves to the selected
 //! language radio, `Tab` stays inside, the background is inert, `Escape` closes exactly this layer
@@ -21,6 +22,7 @@ use crate::components::modal;
 use crate::i18n::failure;
 use crate::i18n::{Locale, MessageKey, t};
 use crate::keys::editable_field_keys;
+use crate::recent_files_state::{self, RecentFilesHandles, SwitchedOn};
 use crate::settings_apply::apply_change;
 use crate::settings_notice::SettingsNotice;
 
@@ -84,6 +86,14 @@ pub enum DialogStatus {
     /// The settings folder could not be shown (the key comes from the platform failure mapping).
     ShowFileFailed(MessageKey),
     ResetDone,
+    /// Switch off (RFC 032 § 5.6): the saved list is gone, the list on the dashboard stays.
+    SavedListErased,
+    /// *Clear the list*: the dashboard list and the saved file are gone.
+    ListCleared,
+    /// A delete failed (permissions, a lock): the file's location is shown under the text.
+    EraseFailed,
+    /// The list could not be written when the switch was turned on.
+    ListNotSaved,
 }
 
 impl DialogStatus {
@@ -93,14 +103,23 @@ impl DialogStatus {
             DialogStatus::SaveFailed => MessageKey::SettingsNoticeSaveFailed,
             DialogStatus::ShowFileFailed(key) => key,
             DialogStatus::ResetDone => MessageKey::SettingsStatusResetDone,
+            DialogStatus::SavedListErased => MessageKey::SettingsStatusSavedListErased,
+            DialogStatus::ListCleared => MessageKey::SettingsStatusListCleared,
+            DialogStatus::EraseFailed => MessageKey::SettingsStatusEraseFailed,
+            DialogStatus::ListNotSaved => MessageKey::SettingsStatusListNotSaved,
         }
     }
 
     /// Failures are drawn as errors; a completed reset is not.
     pub fn is_error(self) -> bool {
         match self {
-            DialogStatus::SaveFailed | DialogStatus::ShowFileFailed(_) => true,
-            DialogStatus::ResetDone => false,
+            DialogStatus::SaveFailed
+            | DialogStatus::ShowFileFailed(_)
+            | DialogStatus::EraseFailed
+            | DialogStatus::ListNotSaved => true,
+            DialogStatus::ResetDone | DialogStatus::SavedListErased | DialogStatus::ListCleared => {
+                false
+            }
         }
     }
 }
@@ -163,11 +182,16 @@ pub fn SettingsDialog() -> Element {
     let mut notice: Signal<Option<SettingsNotice>> = use_context();
     let SettingsDialogOpen(mut open) = use_context();
     let SettingsResetEpoch(mut epoch) = use_context();
+    let recent: RecentFilesHandles = use_context();
     let mut step = use_signal(|| ResetStep::Idle);
     let mut status: Signal<Option<DialogStatus>> = use_signal(|| None);
 
     let selected = selected_language(settings.read().ui.locale.as_deref());
     let show_full_path = settings.read().privacy.show_full_path_in_title;
+    let remember = settings.read().privacy.remember_recent_files;
+    // Whether *Clear the list* does something now (a list is shown or a saved file exists).
+    let clear_available =
+        recent_files_state::clear_available(&recent.history.read(), &recent.store);
 
     // The shared modal contract: first focus = the selected radio, Tab trap, inert background,
     // focus back to the opener (or, if it is gone, the first fallback that exists).
@@ -193,6 +217,7 @@ pub fn SettingsDialog() -> Element {
 
     // "Reset": defaults for everything the program knows (the window's size stays), saved; an
     // open viewer is told through the epoch counter and takes the defaults.
+    let recent_reset = recent.clone();
     let reset_now = Callback::new({
         let store = store.clone();
         move |_: ()| {
@@ -201,7 +226,12 @@ pub fn SettingsDialog() -> Element {
             if done.damaged {
                 notice.set(Some(SettingsNotice::DamagedFile));
             }
-            status.set(Some(if done.save_failed {
+            // The saved list of recent files goes with the settings (RFC 032 § 5.6); the list on the
+            // dashboard stays for this run, as when the switch is turned off.
+            let erased = recent_files_state::reset(&recent_reset.store);
+            status.set(Some(if erased.is_err() {
+                DialogStatus::EraseFailed
+            } else if done.save_failed {
                 DialogStatus::SaveFailed
             } else {
                 DialogStatus::ResetDone
@@ -213,6 +243,56 @@ pub fn SettingsDialog() -> Element {
             modal::focus_by_id("settings-reset-button");
         }
     });
+    // The checkbox (RFC 032): on saves the list shown and the picker's folder now; off erases the
+    // saved file and leaves the dashboard list for this run. The value is applied and saved first, like
+    // every other setting; a failed settings save is still reported, and a failed erase wins (it is
+    // about the user's paths).
+    let on_remember = Callback::new({
+        let recent = recent.clone();
+        move |on: bool| {
+            apply.call(SettingsChange::SetRememberRecentFiles(on));
+            let settings_save_failed = *status.peek() == Some(DialogStatus::SaveFailed);
+            if on {
+                let outcome = recent_files_state::switched_on(
+                    &recent.store,
+                    &recent.history.peek(),
+                    recent.last_folder.peek().as_deref(),
+                );
+                if outcome == SwitchedOn::NotSaved {
+                    status.set(Some(DialogStatus::ListNotSaved));
+                }
+            } else if recent_files_state::switched_off(&recent.store).is_err() {
+                status.set(Some(DialogStatus::EraseFailed));
+            } else if !settings_save_failed {
+                status.set(Some(DialogStatus::SavedListErased));
+            }
+        }
+    });
+    // *Clear the list*: the dashboard list, the picker's folder and the saved file. With the
+    // switch on or off. Not a `disabled` button: the focus stays where it is (aria-disabled).
+    let clear_list = Callback::new({
+        let recent = recent.clone();
+        move |_: ()| {
+            if !recent_files_state::clear_available(&recent.history.peek(), &recent.store) {
+                return;
+            }
+            let mut history = recent.history;
+            let mut folder = recent.last_folder;
+            let result =
+                recent_files_state::clear(&recent.store, &mut history.write(), &mut folder.write());
+            status.set(Some(if result.is_ok() {
+                DialogStatus::ListCleared
+            } else {
+                DialogStatus::EraseFailed
+            }));
+        }
+    });
+    let erase_failed_location = recent
+        .store
+        .path()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default();
+
     let cancel_reset = Callback::new(move |_: ()| {
         step.set(ResetStep::Idle);
         modal::focus_by_id("settings-reset-button");
@@ -331,6 +411,40 @@ pub fn SettingsDialog() -> Element {
                     }
                 }
 
+                // Recent files (RFC 032): a block like the one above (one checkbox is not a group).
+                div { class: "settings-block",
+                    div { class: "settings-block-title",
+                        span { {t(locale(), MessageKey::SettingsRecentLegend)} }
+                    }
+                    div { class: "settings-block-body",
+                        div { class: "settings-option",
+                            input {
+                                id: "settings-remember-checkbox",
+                                r#type: "checkbox",
+                                "aria-describedby": "settings-remember-help",
+                                checked: remember,
+                                onchange: move |e| on_remember.call(e.checked()),
+                                onkeydown: editable_field_keys(escape, None),
+                            }
+                            label { r#for: "settings-remember-checkbox",
+                                {t(locale(), MessageKey::SettingsRememberLabel)}
+                            }
+                        }
+                        p { id: "settings-remember-help", class: "muted settings-help",
+                            {t(locale(), MessageKey::SettingsRememberHelp)}
+                        }
+                        div { class: "settings-actions",
+                            button {
+                                id: "settings-clear-list-button",
+                                class: "ghost",
+                                "aria-disabled": if clear_available { "false" } else { "true" },
+                                onclick: move |_| clear_list.call(()),
+                                {t(locale(), MessageKey::SettingsClearListButton)}
+                            }
+                        }
+                    }
+                }
+
                 p { class: "muted settings-help", {t(locale(), MessageKey::SettingsStoredLocally)} }
 
                 // A live region that exists before its text changes (RFC 037 § 5.6.3).
@@ -339,6 +453,11 @@ pub fn SettingsDialog() -> Element {
                         p {
                             class: if current.is_error() { "toast-error" } else { "settings-done" },
                             {t(locale(), current.message_key())}
+                        }
+                        // Where the file is, when it could not be erased (RFC 032 § 5.6): the data
+                        // file's own location, never a document's path.
+                        if current == DialogStatus::EraseFailed {
+                            p { class: "muted settings-help", "{erase_failed_location}" }
                         }
                     }
                 }

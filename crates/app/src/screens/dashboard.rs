@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 
 use app_services::history_service::SessionHistory;
+use domain::settings::AppSettingsV1;
 
 use crate::components::drop_zone::DropZone;
 use crate::components::settings_dialog::SettingsButton;
@@ -21,7 +22,15 @@ pub fn Dashboard(
     password_prompt_open: bool,
 ) -> Element {
     let locale: Memo<Locale> = use_context();
+    let settings: Signal<AppSettingsV1> = use_context();
     let history_read = history.read();
+    // "This session" is untrue once the list outlives the session: with the switch on it is
+    // "Recent files" (RFC 032 § 5.8).
+    let heading = if settings.read().privacy.remember_recent_files {
+        MessageKey::RecentFilesHeading
+    } else {
+        MessageKey::RecentSessionsHeading
+    };
 
     rsx! {
         main { class: "dashboard centered",
@@ -57,7 +66,7 @@ pub fn Dashboard(
             }
 
             section { class: "history",
-                h3 { {t(locale(), MessageKey::RecentSessionsHeading)} }
+                h3 { {t(locale(), heading)} }
                 if history_read.entries().is_empty() {
                     p { class: "muted", {t(locale(), MessageKey::RecentSessionsEmpty)} }
                 } else {

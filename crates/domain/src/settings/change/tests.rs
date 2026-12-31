@@ -21,12 +21,14 @@ fn busy() -> AppSettingsV1 {
     s
 }
 
-const ALL_CHANGES: [SettingsChange; 6] = [
+const ALL_CHANGES: [SettingsChange; 8] = [
     SettingsChange::SetLocale(None),
     SettingsChange::SetLocale(Some(SettingsLocale::English)),
     SettingsChange::SetLocale(Some(SettingsLocale::Japanese)),
     SettingsChange::SetFullPathInTitle(true),
     SettingsChange::SetFullPathInTitle(false),
+    SettingsChange::SetRememberRecentFiles(true),
+    SettingsChange::SetRememberRecentFiles(false),
     SettingsChange::ResetAll,
 ];
 
@@ -59,6 +61,25 @@ fn the_title_checkbox_writes_only_its_key() {
     );
     assert!(s.privacy.show_full_path_in_title);
     let s = apply(s, SettingsChange::SetFullPathInTitle(false));
+    assert_eq!(s, AppSettingsV1::default());
+}
+
+#[test]
+fn the_remember_checkbox_writes_only_its_key_and_reset_turns_it_off() {
+    let s = apply(
+        AppSettingsV1::default(),
+        SettingsChange::SetRememberRecentFiles(true),
+    );
+    assert!(s.privacy.remember_recent_files);
+    let mut expected = AppSettingsV1::default();
+    expected.privacy.remember_recent_files = true;
+    assert_eq!(s, expected, "no other value changed");
+    let s = apply(s, SettingsChange::ResetAll);
+    assert!(
+        !s.privacy.remember_recent_files,
+        "Reset is back to off (RFC 032 § 5.6)"
+    );
+    let s = apply(s, SettingsChange::SetRememberRecentFiles(false));
     assert_eq!(s, AppSettingsV1::default());
 }
 

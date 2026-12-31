@@ -14,6 +14,7 @@ mod components;
 mod i18n;
 mod keys;
 mod page_meta;
+mod recent_files_state;
 mod screens;
 mod settings_apply;
 mod settings_notice;
