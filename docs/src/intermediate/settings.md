@@ -5,9 +5,9 @@ startup. A missing file means defaults. A file the app cannot read is kept and t
 app starts with defaults (see [A damaged settings file](#a-damaged-settings-file)).
 Out-of-range values are clamped silently.
 
-The two settings most people want to change, the interface language and whether the window title
-shows the full file path, have a [Settings screen](#settings-screen); everything else is changed
-in the viewer's toolbar or in this file.
+The settings most people want to change, the interface language, whether the window title
+shows the full file path and whether the list of recent files is kept between runs, have a
+[Settings screen](#settings-screen); everything else is changed in the viewer's toolbar or in this file.
 
 **Location:** `<config_dir>/pdf-tile-viewer/settings.json`
 - Linux: `~/.config/pdf-tile-viewer/settings.json`
@@ -28,8 +28,10 @@ open) to open it. It is not offered in zen mode, and there is no keyboard shortc
 |---------|--------------|-----|
 | **Language**: *System default*, *English*, *日本語* | Changes the language of the whole interface the moment you choose. An open document stays open, with its scroll position and zoom. The language names are always written in their own language, so you can find yours even when you cannot read the current one. *System default* says which language it gives right now. | `ui.locale` |
 | **Show the full file path in the window title** | Off (the default): only the file name is shown, so folder names do not appear in screenshots or window lists. | `privacy.show_full_path_in_title` |
+| **Remember recently opened files between runs** | Off (the default): the list on the start screen is forgotten when the app closes, and nothing about it is written to disk. On: the paths of the files you open, and the folder of the last one, are saved on this computer (see [The saved list of recent files](#the-saved-list-of-recent-files)), and the list on the start screen, headed **Recent files**, is there again at the next start. Turning it on saves the list you are looking at at once. Turning it off erases the saved list; the list on the start screen stays until you close the app, and the dialog says so. | `privacy.remember_recent_files` |
+| **Clear the list** | Empties the list on the start screen **and** erases the saved list, with the setting on or off. It is available while the list is not empty or a saved list exists. | — |
 | **Show the settings file** | Opens the folder of the settings file in your file manager. | — |
-| **Reset all settings…** | Asks once, then puts every setting back to its default, including the zoom and column choices of the viewer (an open document takes them at once). The window's size is kept. Keys the app does not know stay in the file. | all |
+| **Reset all settings…** | Asks once, then puts every setting back to its default, including the zoom and column choices of the viewer (an open document takes them at once) and erases the saved list of recent files. The window's size is kept. Keys the app does not know stay in the file. | all |
 
 A change is applied and saved immediately; there is no Save button. If it cannot be saved the
 dialog says so and the change stays in effect until you close the app. `Escape` closes the dialog
@@ -80,11 +82,34 @@ session, start with the last choice. The `0` key always returns to the default s
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `privacy.show_full_path_in_title` | `bool` | `false` | When `true`, the window title shows the full file path instead of just the filename (also a checkbox on the [Settings screen](#settings-screen)). |
+| `privacy.remember_recent_files` | `bool` | `false` | When `true`, the list of recently opened files and the folder of the last one are kept between runs (also a checkbox on the [Settings screen](#settings-screen)). It takes an act of yours in Settings: nothing else switches it on. The older key `privacy.persist_recent_files` does not (see [Keys that are ignored](#keys-that-are-ignored)). |
 
 PDF passwords are not settings. They are never written to `settings.json` and
-must be entered again when needed. The list of recently opened files on the
-dashboard is kept in memory only and is cleared when the app closes (see
-`privacy.persist_recent_files` under [Keys that are ignored](#keys-that-are-ignored)).
+must be entered again when needed. With `privacy.remember_recent_files` off, the list of recently
+opened files on the dashboard is kept in memory only and is cleared when the app closes.
+
+### The saved list of recent files
+
+Only with `privacy.remember_recent_files` on, the app writes one more file, **`recent_files.json`**,
+in the application's *data* folder (not the settings folder, so that it is not copied with your
+configuration files or, on Windows, to other computers with a roaming profile):
+
+- Linux: `~/.local/share/pdf-tile-viewer/recent_files.json`
+- macOS: `~/Library/Application Support/pdf-tile-viewer/recent_files.json` (macOS has one folder for both, so this is the same folder as the settings file)
+- Windows: `%LOCALAPPDATA%\pdf-tile-viewer\recent_files.json`
+
+It holds the **paths** of up to 20 files, the most recent first, and the folder the file chooser
+starts in (RFC 028). Nothing else: no file name apart from the path, no page count, no time, no page
+position, no search word, no password. A path that is not valid UTF-8 (possible on Linux) is not
+saved. The file is readable by you only where the system allows it (mode `0600` on Linux and macOS).
+It is read once, at start, and only when the setting is on; the files in it are **not** looked at
+at start, so a file that has since gone shows no error until you click it ("The file could not be found.")
+and stays in the list until it ages out. Entries restored at start show no page count until you open them.
+A file that cannot be read as this list (damaged, from another version, too large) is treated as an empty list
+and replaced the next time the list is saved; it is never copied aside.
+
+The setting being turned off, **Clear the list** and **Reset all settings…** each erase this file; if it cannot be
+erased, the dialog says so and names where the file is.
 
 ---
 
@@ -114,7 +139,7 @@ are kept (and preserved when the app saves) so that a later version can use them
 
 | Key | Reserved for |
 |-----|--------------|
-| `privacy.persist_recent_files` | Saving the history of opened files between runs (planned, with its own privacy controls). Until then the history is **never** saved, whatever this key says. |
+| `privacy.persist_recent_files` | Replaced in 2.3.0 by `privacy.remember_recent_files`; it was never active, and still is not. The history is saved only when `privacy.remember_recent_files` is on, whatever this key says; the key stays in your file if it is there. |
 | `privacy.include_full_paths_in_diagnostics` | Diagnostics. There are none yet. |
 | `viewer.zoom_overlay_alpha` | A transparency control for the zoom overlay. There is none. |
 | `advanced.diagnostics_enabled` | Diagnostics. There is no diagnostics panel. |

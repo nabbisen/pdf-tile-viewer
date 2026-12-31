@@ -53,10 +53,13 @@ linearly.
 
 - **File picker**: click "Open PDF…" on the dashboard. The picker starts in
   the folder of the document you opened last; this is kept only until you close
-  the app.
+  the app, unless you turn on *Remember recently opened files between runs* in Settings
+  (see [Settings](../intermediate/settings.md#the-saved-list-of-recent-files)).
 - **Drag and drop**: drop a single PDF file onto the dashboard window.
 - **History**: documents opened during the current session are listed for
-  quick re-opening. History is session-only by default (privacy safe).
+  quick re-opening. History is session-only by default (privacy safe); with
+  *Remember recently opened files between runs* on in Settings the list is kept
+  between runs and headed **Recent files**.
 - **Reveal in file manager**: open the PDF's containing folder from the 📂
   button in the viewer toolbar.
 
@@ -74,7 +77,8 @@ See the full [Keyboard Shortcuts](../intermediate/shortcuts.md) reference.
 
 No telemetry. No cloud upload. Files never leave your machine. Settings and
 session history are stored locally; history does not persist across app
-restarts by default.
+restarts unless you turn on *Remember recently opened files between runs* in Settings
+([what is saved](../intermediate/settings.md#the-saved-list-of-recent-files)).
 
 ## Multilingual
 

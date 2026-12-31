@@ -39,7 +39,7 @@ Record: version, commit, platform, date, tester.
 - [ ] After **← Back**, the dashboard lists the document under "This session"; clicking it reopens it.
 - [ ] The first **Open PDF…** after the start uses the chooser's own default folder. Open a document from a folder you do not usually use, press **← Back**, then **Open PDF…**: the chooser starts in that document's folder (RFC 028; Linux and Windows).
 - [ ] That folder moves only when a document opened: after choosing `not-a-pdf.pdf` from another folder (it fails), and after cancelling a password prompt for a document from another folder, the next **Open PDF…** still starts in the folder of the document that opened last. A document opened by dropping, from "This session", or after giving its password counts as opened: the next chooser starts in its folder.
-- [ ] Close the application and start it again: the first **Open PDF…** is back at the chooser's default folder (the folder is not saved anywhere).
+- [ ] Close the application and start it again: the first **Open PDF…** is back at the chooser's default folder (with *Remember recently opened files between runs* off, the default, the folder is not saved anywhere; with it on, see "Recent files between runs").
 - [ ] **The window keeps its size (RFC 041 slice 1; Windows and Linux, owner).** First, **without touching the window**: start the app, open any PDF, wait three seconds, close it; do this three times. After each time, read `window.width` and `window.height` in the settings file (where it is: [Settings](../intermediate/settings.md)): the three pairs of values are **equal**. If they differ, the window grows or shrinks by itself: tell the architect; do not file it as cosmetic. Then start the app, open a long document, scroll down with `PageDown` a few times, close the app, start it again, open the document and scroll again; do this three times. The window has the **same size** every time (it does not get smaller, and does not grow). Then drag the window's edge to another size, wait two seconds, close and start again: the window opens at the size you left it. Opening and closing the outline panel does not change the size the next start uses.
 
 ## 2. Scale: shortcuts and gestures (viewer focused, 100-page document)
@@ -141,6 +141,24 @@ must not close or freeze at any step.
 - [ ] Open document A, change the zoom, press **Back**, open document B: it opens at the last zoom.
 - [ ] **Language help line (owner; Linux and Windows):** with a screen reader, arrow through the three language radios: is the repeated help text disturbing? (Yes on Linux and on Windows = report it.)
 - [ ] Windows with a Japanese system language: switch to English and back (owner).
+
+### Recent files between runs (RFC 032; Linux and Windows, owner)
+
+Use any two or three PDFs from two different folders. "The saved file" is `recent_files.json` in the data folder named in [The saved list of recent files](../intermediate/settings.md#the-saved-list-of-recent-files).
+
+- [ ] **Off is the default and writes nothing.** With a new settings file (or after **Reset all settings…**): open two documents, **← Back**: the list is headed **This session** and shows both with their page counts. Close the app: **no** `recent_files.json` exists anywhere (look in the data folder and on Windows also in the package's own data). Start again: the list is empty.
+- [ ] **Tick the switch with a list already shown, then restart (RFC 032 § 5.4).** With the list from the line above on the start screen (nothing saved yet), open Settings and tick **Remember recently opened files between runs**: the file appears at once. Close the app and start it again, **without opening anything**: the list is there, in the same order, headed **Recent files**, with **no** page count; the file chooser (**Open PDF…**) starts in the folder of the document opened last.
+- [ ] The saved file holds only paths: open it (a text editor): `version`, `files` (the paths, most recent first) and `picker_folder`; no page counts, names, times or anything else.
+- [ ] **The setting on, open a third document, close, start:** it is first in the list; opening a document that is already in the list moves it to the top.
+- [ ] **Turn the switch off:** the file is gone at once, the list on the start screen stays, and the dialog says "Saved list erased. The list on the dashboard stays until you close the app." (a screen reader reads it); restart: the list is empty and the heading is **This session** again.
+- [ ] **Clear the list** with the setting on empties the start screen and erases the file; the button stays focused and is then unavailable until there is a list again; with the setting **off** it empties the list of this run. Pressing it while unavailable changes nothing.
+- [ ] **Reset all settings…** names the saved list in its question; after **Reset** the file is gone, the setting is off, the list on the start screen stays for this run.
+- [ ] A listed file that has been deleted or moved: clicking it shows "The file could not be found.", nothing else changes and the entry stays. Start with a file that is not a list (replace `recent_files.json` by some text): the app starts normally with an empty list, the file is not moved or copied, and the next opened document replaces it.
+- [ ] **Where the file is.** Linux: `~/.local/share/pdf-tile-viewer/`. **Windows (owner): read where the file sits, in the Store package as well as in the unpackaged app: it must be the *Local*, not the *Roaming*, application data; write down the path you found.**
+- [ ] **Delete that cannot happen (owner, either system):** make the file read-only for the folder or lock it, turn the switch off: the dialog says it could not be erased and names the file; the switch stays off.
+- [ ] **Japanese:** the same pages in Japanese: the checkbox, its help (it says paths, folder, this computer and that turning off erases), **一覧を消去**, the notices, and the heading **最近開いたファイル**.
+- [ ] **Screen reader (owner):** the checkbox is announced with its help text; **Clear the list** is announced as unavailable (not "dimmed" only) when there is nothing to clear; the notice after turning off or clearing is read without moving the focus.
+- [ ] The Microsoft Store's privacy answer and the policy text (`PRIVACY.md`, section 2) are read again by the owner on the day of the release.
 
 ## 6. Search
 

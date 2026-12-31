@@ -35,9 +35,12 @@ tells you once; see [A damaged settings file](../intermediate/settings.md#a-dama
 
 **How is the session history stored?**
 
-It is not stored on disk. The list of recently opened files shown on the
-dashboard is in-memory for the current session only and is cleared when
-the app closes. Persistent history is a planned future feature.
+By default it is not stored on disk: the list of recently opened files shown on the
+dashboard is in memory for the current session only and is cleared when
+the app closes. If you turn on **Remember recently opened files between runs** in Settings,
+the paths of the files you open are saved on your computer and the list is there at the next start;
+turning the setting off, **Clear the list** or **Reset all settings…** erases them. What is saved, and where, is described in
+[The saved list of recent files](../intermediate/settings.md#the-saved-list-of-recent-files).
 
 **What PDFium version is used?**
 

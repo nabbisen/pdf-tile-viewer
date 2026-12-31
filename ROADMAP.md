@@ -84,7 +84,6 @@ Tracked in `docs/design/RFC-FUTURE-notes.md`:
 - **RFC 029 / F10** Zoom overlay scale preservation
 - **RFC 030 / F11** Smooth zoom-scale transition
 - **RFC 031 / F12** Settings storage with `app-json-settings`
-- **RFC 032 / F13** Persistent document history with privacy controls
 - **F14** Render pipeline and image transport (measurements from the evidence run exist)
 - **F15** Search progress and cancellation
 - **F16** PDFium process isolation (roadmap theme; owner decision D6)
@@ -94,6 +93,7 @@ Implemented former future themes:
 - **F02** Password-protected PDF open flow — RFC 025 (`2.0.0-beta.11`)
 - **F03** Text selection — RFC 023 (`2.0.0-beta.8`)
 - **F04** Link and outline navigation — RFC 026
+- **F13** Persistent document history with privacy controls — RFC 032 (opt-in; in the 2.3.0 line, not yet released)
 
 ---
 

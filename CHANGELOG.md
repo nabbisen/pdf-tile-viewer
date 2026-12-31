@@ -11,6 +11,19 @@ Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The list of recent files can be kept between runs, if you choose.** In **Settings** there is a new check box, **Remember recently opened files
+  between runs**, **off** by default; off behaves exactly as before, and nothing is written. When you turn it on, the paths of the files you open
+  (up to 20, most recent first) and the folder of the last one are saved on your computer, in a file called `recent_files.json` in the application's
+  *data* folder (not in the settings folder; the exact places are in the Settings reference), and the list on the start screen, now headed **Recent files**
+  instead of **This session**, is there again at the next start. Nothing else is written: no page counts, names, times, positions, search words or
+  passwords. Turning it on saves the list you are looking at. **Turning it off**, the new **Clear the list** button and **Reset all settings…** each erase the saved list
+  (the list on the start screen stays until you close the app after turning the setting off; **Clear the list** empties it too, also with the setting off). A
+  listed file that has moved shows the usual "The file could not be found." when you click it; the app does not look at the files when it starts. A damaged or oversize
+  saved file is treated as an empty list and replaced at the next save. The older setting key `privacy.persist_recent_files` stays unused and is not a switch: it
+  never did anything, and a `true` in your file does **not** turn the new feature on. `PRIVACY.md` now says that with this setting on the app stores file paths on your
+  computer. Shown on the Linux test stand (synthetic PDFs, English and Japanese): the file appears when the setting is turned on, the list and the chooser's folder come back after a restart, and the
+  file is gone after turning off, **Clear the list** and **Reset all settings…**. Not yet tried on Windows or macOS; where the file sits in the Windows Store package is to be read
+  in the owner's session. (RFC 032)
 - **A running search shows its progress and can be stopped.** While a search runs, the line under the search field says
   "Searching… 340 of 1000 pages" (written so that a screen reader is not told of every step, only of the end; not yet heard with a real screen reader), and a **Stop** button beside **Search**
   ends it: the line then says "Search stopped at page 340 of 1000", and no matches or highlights are shown. `Escape` in the

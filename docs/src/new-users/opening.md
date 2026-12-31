@@ -18,7 +18,10 @@ are rejected with a clear error message.
 ## From the session history
 
 Documents opened during the current session are listed on the dashboard.
-Click any entry to reopen it. The history is cleared when the app closes.
+Click any entry to reopen it. By default the history is cleared when the app closes.
+With *Remember recently opened files between runs* on in Settings the list, headed **Recent files**, is kept
+([what is saved](../intermediate/settings.md#the-saved-list-of-recent-files)); entries restored at the next
+start show no page count until you open them, and **Clear the list** in Settings empties it.
 
 ## Password-protected PDFs
 
