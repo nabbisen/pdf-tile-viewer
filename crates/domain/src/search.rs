@@ -117,6 +117,11 @@ pub struct SearchHighlightSet {
     pub pages: Vec<PageHighlightSet>,
 }
 
+mod job;
+pub use job::{
+    CancelSearch, PROGRESS_MIN_INTERVAL_MS, ProgressGate, SEARCH_UNIT_BUDGET_MS, SearchEvent,
+    SearchFinished, SearchJobId, SearchProgress, SearchRunStats, StartSearch,
+};
 mod stepping;
 pub use stepping::{
     Direction, MatchRef, Wrapped, first_match, last_match, match_before_start, match_position,

@@ -99,5 +99,6 @@ mod lifecycle;
 mod navigation;
 mod render;
 mod search;
+mod search_job;
 mod search_options;
 mod text;

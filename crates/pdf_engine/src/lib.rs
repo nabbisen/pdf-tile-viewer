@@ -12,6 +12,7 @@ pub mod loader;
 pub mod navigation;
 pub mod render;
 pub mod search;
+pub(crate) mod search_job;
 pub mod text_layer;
 pub mod user_space;
 pub mod worker;

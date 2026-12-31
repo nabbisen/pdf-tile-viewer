@@ -11,15 +11,20 @@
 //! can discard stale results (Appendix A §8).
 
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use domain::document::{DocumentError, DocumentId, DocumentPassword, DocumentSession};
 use domain::navigation::{
     DocumentOutline, DocumentOutlineRequest, NavigationError, PageLinkSet, PageLinksRequest,
 };
 use domain::render::{RenderError, RenderPageRequest, RenderedPageImage};
-use domain::search::{SearchError, SearchHighlightSet, SearchRequest, SearchResultSet};
+use domain::search::{
+    CancelSearch, SEARCH_UNIT_BUDGET_MS, SearchError, SearchHighlightSet, SearchJobId,
+    SearchRequest, SearchResultSet, StartSearch,
+};
 use domain::text::{PageTextLayer, TextLayerError, TextLayerRequest};
 use futures_channel::oneshot;
 
@@ -28,7 +33,11 @@ use crate::loader::{self, PdfiumLoadError, PdfiumLoadReport};
 use crate::navigation;
 use crate::render;
 use crate::search;
+use crate::search::PageOutcome;
+use crate::search_job::{Clock, EventSink, JobHost, JobTable, RealClock, event_channel};
 use crate::text_layer;
+
+pub use crate::search_job::SearchEvents;
 
 /// Commands executed sequentially on the engine thread.
 enum Command {
@@ -65,10 +74,29 @@ enum Command {
         request: PageLinksRequest,
         reply: oneshot::Sender<Result<PageLinkSet, NavigationError>>,
     },
+    /// RFC 049: a search as a job. The sink is this process's end of the job's event slot; the message
+    /// itself is plain data.
+    StartSearch {
+        message: StartSearch,
+        sink: EventSink,
+    },
+    CancelSearch(CancelSearch),
     DebugSessionCount {
         reply: oneshot::Sender<usize>,
     },
+    DebugSearchJobCount {
+        reply: oneshot::Sender<usize>,
+    },
+    DebugSetSearchUnitBudget {
+        micros: u64,
+    },
     Shutdown,
+}
+
+/// A started search: its name and the reader of its events (RFC 049).
+pub struct SearchJob {
+    pub id: SearchJobId,
+    pub events: SearchEvents,
 }
 
 /// Error returned when the engine thread is gone (channel closed).
@@ -96,6 +124,8 @@ pub struct EngineHandle {
     pub load_report: PdfiumLoadReport,
     /// Identity token — two clones of the same handle share this Arc.
     identity: std::sync::Arc<()>,
+    /// The next search job id; clones of a handle share it, so ids never repeat.
+    next_job: Arc<AtomicU64>,
 }
 
 impl PartialEq for EngineHandle {
@@ -126,7 +156,11 @@ impl EngineHandle {
                     }
                 };
                 let _ = ready_tx.send(Ok(report));
-                run_loop(PdfEngine::new(pdfium), receiver);
+                serve(
+                    &mut PdfiumHost(PdfEngine::new(pdfium)),
+                    &receiver,
+                    &RealClock::new(),
+                );
             })
             .expect("failed to spawn pdf-engine thread");
 
@@ -139,6 +173,7 @@ impl EngineHandle {
                 sender,
                 load_report,
                 identity: std::sync::Arc::new(()),
+                next_job: Arc::new(AtomicU64::new(1)),
             },
             EngineThread { join },
         ))
@@ -160,6 +195,7 @@ impl EngineHandle {
                 version: None,
             },
             identity: std::sync::Arc::new(()),
+            next_job: Arc::new(AtomicU64::new(1)),
         }
     }
 
@@ -235,6 +271,52 @@ impl EngineHandle {
             sent.map_err(|_| EngineGone)?;
             rx.await.map_err(|_| EngineGone)
         }
+    }
+
+    /// Starts a search as a job (RFC 049): the engine searches in units of at most 50 ms and between
+    /// units serves every other request, so a render waits at most one unit. Read the events from the
+    /// returned job; the last one is `Finished` or `Cancelled`. If the engine is gone the reader ends
+    /// with `None`.
+    pub fn start_search(&self, request: SearchRequest) -> SearchJob {
+        let id = SearchJobId(self.next_job.fetch_add(1, Ordering::Relaxed));
+        let (sink, events) = event_channel();
+        // A send that fails drops the command and with it the sink: the reader then ends.
+        let _ = self.sender.send(Command::StartSearch {
+            message: StartSearch { job: id, request },
+            sink,
+        });
+        SearchJob { id, events }
+    }
+
+    /// Stops a search job; it is seen within one unit, and the job ends with `Cancelled`. A job that
+    /// has ended already ignores it.
+    pub fn cancel_search(&self, job: SearchJobId) {
+        let _ = self
+            .sender
+            .send(Command::CancelSearch(CancelSearch { job }));
+    }
+
+    /// The number of running search jobs (a debug count, like `debug_session_count`).
+    pub fn debug_search_job_count(
+        &self,
+    ) -> impl std::future::Future<Output = Result<usize, EngineGone>> + use<> {
+        let (reply, rx) = oneshot::channel();
+        let sent = self.sender.send(Command::DebugSearchJobCount { reply });
+        async move {
+            sent.map_err(|_| EngineGone)?;
+            rx.await.map_err(|_| EngineGone)
+        }
+    }
+
+    /// Changes the time budget of a search unit; the engine takes it up before the next command.
+    ///
+    /// **Test and measurement support only**: not part of the engine's public contract.
+    #[doc(hidden)]
+    pub fn debug_set_search_unit_budget(&self, budget: Duration) {
+        let micros = u64::try_from(budget.as_micros()).unwrap_or(u64::MAX);
+        let _ = self
+            .sender
+            .send(Command::DebugSetSearchUnitBudget { micros });
     }
 
     pub fn search_document(
@@ -329,8 +411,32 @@ impl EngineThread {
     }
 }
 
-fn run_loop(mut engine: PdfEngine, receiver: mpsc::Receiver<Command>) {
-    while let Ok(command) = receiver.recv() {
+/// What `serve` needs from the engine: the search job's page calls ([`JobHost`]) and the execution of
+/// every command that is not about search jobs.
+trait Host: JobHost {
+    fn execute(&mut self, command: Command);
+}
+
+/// The engine over PDFium.
+struct PdfiumHost(PdfEngine);
+
+impl JobHost for PdfiumHost {
+    fn begin(&mut self, request: &SearchRequest) -> Result<usize, SearchError> {
+        search::begin_search(&self.0, request)
+    }
+
+    fn page(
+        &mut self,
+        request: &SearchRequest,
+        index: usize,
+    ) -> Result<Option<PageOutcome>, SearchError> {
+        search::search_page(&self.0, request, index)
+    }
+}
+
+impl Host for PdfiumHost {
+    fn execute(&mut self, command: Command) {
+        let engine = &mut self.0;
         match command {
             Command::OpenDocument {
                 path,
@@ -343,28 +449,78 @@ fn run_loop(mut engine: PdfEngine, receiver: mpsc::Receiver<Command>) {
                 let _ = reply.send(engine.close_document(id));
             }
             Command::RenderPage { request, reply } => {
-                let _ = reply.send(render::render_page(&engine, &request));
+                let _ = reply.send(render::render_page(engine, &request));
             }
             Command::SearchDocument { request, reply } => {
-                let _ = reply.send(search::search_document(&engine, &request));
+                let _ = reply.send(search::search_document(engine, &request));
             }
             Command::SearchDocumentWithHighlights { request, reply } => {
-                let _ = reply.send(search::search_document_with_highlights(&engine, &request));
+                let _ = reply.send(search::search_document_with_highlights(engine, &request));
             }
             Command::ExtractPageTextLayer { request, reply } => {
-                let _ = reply.send(text_layer::extract_page_text_layer(&engine, &request));
+                let _ = reply.send(text_layer::extract_page_text_layer(engine, &request));
             }
             Command::ExtractDocumentOutline { request, reply } => {
-                let _ = reply.send(navigation::extract_document_outline(&engine, &request));
+                let _ = reply.send(navigation::extract_document_outline(engine, &request));
             }
             Command::ExtractPageLinks { request, reply } => {
-                let _ = reply.send(navigation::extract_page_links(&engine, &request));
+                let _ = reply.send(navigation::extract_page_links(engine, &request));
             }
             Command::DebugSessionCount { reply } => {
                 let _ = reply.send(engine.session_count());
             }
-            Command::Shutdown => break,
+            // Served by `serve` itself, never handed on.
+            Command::StartSearch { .. }
+            | Command::CancelSearch(_)
+            | Command::DebugSearchJobCount { .. }
+            | Command::DebugSetSearchUnitBudget { .. }
+            | Command::Shutdown => {}
         }
     }
-    // `engine` drops here: sessions first, then the Pdfium bindings.
 }
+
+/// The engine loop (RFC 049 § 11): **every other command first**; a search unit runs only when no
+/// command waits. Between two units the channel is looked at (`try_recv`), so a command that arrives
+/// during a search waits at most one unit, and a cancel is seen within one unit. With no job the loop
+/// blocks on the channel as before.
+fn serve(host: &mut impl Host, receiver: &mpsc::Receiver<Command>, clock: &impl Clock) {
+    let mut jobs = JobTable::default();
+    let mut budget_us = SEARCH_UNIT_BUDGET_MS * 1_000;
+    loop {
+        let command = if jobs.is_empty() {
+            match receiver.recv() {
+                Ok(command) => Some(command),
+                Err(_) => break,
+            }
+        } else {
+            match receiver.try_recv() {
+                Ok(command) => Some(command),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => break,
+            }
+        };
+        match command {
+            None => jobs.run_unit(host, clock, budget_us),
+            Some(Command::Shutdown) => break,
+            Some(Command::StartSearch { message, sink }) => {
+                jobs.start(host, clock, message, sink);
+            }
+            Some(Command::CancelSearch(message)) => jobs.cancel(message),
+            // Closing a document drops its jobs first (RFC 049 § 9a R3).
+            Some(Command::CloseDocument { id, reply }) => {
+                jobs.close_document(id);
+                host.execute(Command::CloseDocument { id, reply });
+            }
+            Some(Command::DebugSearchJobCount { reply }) => {
+                let _ = reply.send(jobs.len());
+            }
+            Some(Command::DebugSetSearchUnitBudget { micros }) => budget_us = micros,
+            Some(other) => host.execute(other),
+        }
+    }
+    // The host (the engine) drops here: sessions first, then the Pdfium bindings. Jobs that are still
+    // running drop with their sinks, which ends their readers.
+}
+
+#[cfg(test)]
+mod tests;
