@@ -134,6 +134,7 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 054 | [RFC 054 follow-up 2: the gate reads the Kit's version from the report itself](handoffs/release-2.2.0/054-follow-up-2-kit-version-from-the-report.md) |
 | 032 | [RFC 032 persistent recent files, opt-in (2.3.0; starts after the 2.2.0 tag)](handoffs/release-2.3.0/032-persistent-recent-files.md) |
 | 049 | [RFC 049 the search as a job: progress, Stop, Escape, yield (2.3.0 E1; starts now)](handoffs/release-2.3.0/049-search-job.md) |
+| 049 | [RFC 049 follow-up: entering Zen mid-search stops the search with the message](handoffs/release-2.3.0/049-follow-up-zen-stops-with-a-message.md) |
 | 220 | [2.2.0 CHANGELOG and QA lines for what is already built](handoffs/release-2.2.0/220-changelog-and-qa-lines.md) |
 | 220 | [2.2.0 release-candidate text: heading, resolved sentence, architecture tree (starts on the architect's word: "window-size result: equal" or "window-size: not checked")](handoffs/release-2.2.0/220-release-candidate-prep.md) |
 | 031, 033 § 12 | [2.1.0 Slice S1 — Settings Integrity and Escape Step 2](handoffs/release-2.1.0-s1-settings-integrity-and-escape/implementation-handoff.md) |
