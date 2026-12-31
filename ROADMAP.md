@@ -41,6 +41,7 @@ a patch, minor or major release means are in
 | `2.0.2` | Corrective train (RFC 033–043): fixes only — release candidate |
 | `2.1.0` | Settings you can see, and an app that never surprises you (owner-accepted scope 2026-12-07) — released 2026-12-12: settings integrity (RFC 031), Settings screen with a language switcher (RFC 044), Escape never leaves the document (RFC 033 step 2), Linux runtime libraries (RFC 045), third-party licences file (RFC 046), MSIX validation and QA package (RFC 047). Grid keyboard navigation, picker folder and zoom-scale memory (session only) and Auto-columns viewport tracking were decided on 2026-12-08 to wait for 2.2.0 together with persistent history. |
 | `2.1.1` | Security: bundled PDFium updated to `chromium/8206` — released 2026-12-12 |
+| `2.2.0` | Every page and every match can be reached, and the app never looks stuck — released 2026-12-31: grid keyboard navigation and scrolling keys (RFC 042), search next/previous (RFC 050), picker folder and zoom scale memory (RFC 028, 029), Auto columns follow the page area and the window-size fix (RFC 041), search options (RFC 053), screen-reader truths, release provenance attestations and release checks (RFC 052, 054) |
 
 ---
 
