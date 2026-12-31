@@ -1,0 +1,26 @@
+# 2.3.0 E2 — PNG encoder settings: measure first (no change to the program in this task)
+
+Governing: RFC 049 § 12 (S5 numbers on real documents: encode is 15 % / 56 % / 68 % of render+encode at scale 0.2 / 1.0 / 5.0; whole tile mean 6.1 / 19.2 / 183 ms, worst 706 ms, encode up to 584 ms on a scan; transfer overhead 1.1–5.3 ms per tile) and the owner's "Yes" (2026-12-31): the zoom view at a high scale is where a person waits, so a **lossless** change of the encoder's settings is examined. **Not** examined: moving the encode to another thread (a concurrency change for one place; with RFC 051 the encode moves to the child anyway), lossy formats, a different image format.
+
+**Start condition (written here): start now.** Part 1 only. **No source file of the program changes in this task** (a harness example is the only new code). Part 2 (adopting a setting) is a separate handoff that the architect writes after reading the numbers.
+
+**Standing rules.** No tag, release, workflow run, setting, secret, new dependency (`cargo tree -p app` identical; the `png` crate is already used, version 0.18), no version change; one commit; at most 2 CI iterations; scratch under `.git-exclude/tmp/`; the public six-PDF set `.git-exclude/tmp/s5-docs` (list in `.git-exclude/review-request/051-s5-real/corpus.txt`) and the repository's test PDFs are the only inputs; never open the owner's documents. Release build; record `nproc` and `/proc/loadavg` before and after every series; a series disturbed by load (the machine is shared) is **repeated, not averaged away**.
+
+## The harness
+A new example `crates/pdf_engine/examples/png_settings.rs` (compiled by CI, not shipped), beside `engine_baseline.rs` and `search_job_budget.rs`:
+1. **Input:** the **same pages as S5**: first page, last page, up to 40 others spread evenly, per document, at the **three scales 0.2, 1.0, 5.0** (212 pages × 3 = 636 renders; render them with the engine's own render path and keep the **raw RGBA** so that every candidate encodes exactly the same pixels). Report `pages × scales` actually used.
+2. **Candidates** (read the `png` 0.18 documentation **in the vendored crate source on this machine**, not from memory: the names of compression levels and filters differ between versions): (a) **the current setting** (what `encode_png` in `pdf_engine/src/render.rs` does: crate defaults); (b) every **compression level** the crate offers, with the default filter; (c) the filters `None`, `Sub`, `Up`, `Avg`, `Paeth` and the adaptive mode, with the current compression; (d) the best 3 combinations of (b)×(c) by encode time **and** the best 3 by size. Do not tune beyond what the crate offers; do not add a dependency.
+3. **Per candidate, per scale:** encode time (median, 95th percentile, maximum, mean) over all pages, **output size** (mean, maximum) and the **ratio to (a)**. Three repetitions of the whole series; report the spread between repetitions.
+4. **Losslessness for every candidate and every image:** decode the output with the `png` crate and compare the RGBA bytes with the input (`==`); **any difference = the candidate is dropped and the case reported**. (The test is part of the harness's run, and a unit test over a small synthetic image set — gradient, flat colour, noise, text-like — belongs in the commit too.)
+5. **Output:** a table per scale, plain text, in `.git-exclude/review-request/e2-png-measure/`, with the machine load lines.
+
+## The rule, fixed before any number is read (the architect's, not to be changed by the dev team or by the numbers)
+A candidate is **adoptable** only if, at **scale 5.0**, all hold:
+- **lossless** on every image (above);
+- the **net gain** is at least **20 % of the whole-tile time** (mean of the S5 figure, 183 ms ⇒ at least **37 ms**), where *net gain = encode time saved − extra transfer cost*, and *extra transfer cost = (extra bytes in MB) × 7.6 ms per MB* (basis: the S5 transfer overhead, 5.3 ms mean for about 0.7 MB per tile at scale 5.0; the webview's own decode time is **not** measured here and is why the margin is 20 % and not 5 %; a candidate that makes files larger by more than the time it saves is not a gain);
+- at the scales **0.2 and 1.0** the candidate is **not worse** than (a) by more than 10 % of the whole-tile mean (6.1 ms and 19.2 ms), by the same net-gain arithmetic (a small saving there is welcome, a loss is not);
+- the 95th-percentile encode time at scale 5.0 does not get worse than (a)'s.
+(Basis of 20 %: differences in response time below roughly a tenth to a fifth of the duration are hard to notice (the Weber fraction of time perception); a change smaller than that is not worth a changed default and a new test surface.) **If no candidate passes, the answer is "leave it as it is", and that is a result, not a failure.**
+
+## Report
+`.git-exclude/review-request/e2-png-measure/README.md`: the commit, CI run, the tables (all candidates, all scales), the load lines, the number of images and the lossless count (must equal the number of encodes), which candidates pass the rule **as written** (no interpretation, no recommendation of a candidate that fails it), what could not be measured (the webview's decode; a real window; Windows and macOS).
