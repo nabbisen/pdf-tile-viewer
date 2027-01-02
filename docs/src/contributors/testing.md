@@ -70,6 +70,13 @@ All smoke tests pass against PDFium chromium/8206. Without the env var, every te
 prints a skip notice and exits 0, so `cargo test` stays green on machines
 without PDFium.
 
+Which steps need PDFium: the smoke and oracle test binaries, and one unit test inside the engine crate
+(`cargo test -p pdf_engine --lib the_new_setting_keeps_every_pixel_of_every_test_page`, which compares the PNG encoder's
+output with the raw pixels on every test PDF). The ordinary workspace step in CI runs **before** PDFium is fetched, where
+that unit test can only skip (and libtest prints `ok` for a skip), so CI runs it again in its own step after the fetch,
+with `PTV_REQUIRE_PDFIUM=1`: with that variable a missing PDFium is a failure, not a skip (like `PTV_REQUIRE_NODE` for
+`node`). The line `compared N images from M test PDFs` in that step's log shows that it ran.
+
 ## Packaged artifact smoke test
 
 RFC 018 adds a release-artifact gate that runs after archive compression:

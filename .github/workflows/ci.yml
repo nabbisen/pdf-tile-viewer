@@ -109,6 +109,20 @@ jobs:
           PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
         run: cargo test -p pdf_engine --test smoke --test oracle
 
+      # The engine's own unit test that needs PDFium (the PNG setting keeps every pixel of every test page). The workspace step
+      # above runs before the fetch, where that test can only skip (libtest prints `ok` for a skip), so it runs here, with
+      # PDFium, and PTV_REQUIRE_PDFIUM makes a missing PDFium a failure. The "compared N images" line is the evidence of a run.
+      - name: Engine unit test with PDFium (must run, not skip)
+        shell: bash
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+          PTV_REQUIRE_PDFIUM: "1"
+        run: |
+          set -o pipefail
+          cargo test -p pdf_engine --lib -- --nocapture the_new_setting_keeps_every_pixel_of_every_test_page 2>&1 | tee "${RUNNER_TEMP}/engine-unit.log"
+          # a renamed test would match nothing and pass: the line the test prints proves that it ran
+          grep -E 'compared [0-9]+ images from [0-9]+ test PDFs' "${RUNNER_TEMP}/engine-unit.log"
+
       # RFC 051 spike S5 (informational, never fails the job): the numbers-only mode for the owner's documents, here on the
       # repository's own synthetic fixtures only, and its tests (the marker test, the trap, the skips, the cap, no socket,
       # the parent that reads nothing). The plain example binary is built first: the end-to-end tests start it.
@@ -338,6 +352,18 @@ jobs:
         env:
           PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
         run: cargo test -p pdf_engine --test smoke --test oracle
+
+      # As in the Linux job: the engine unit test that needs PDFium must run, not skip (see there).
+      - name: Engine unit test with PDFium (must run, not skip)
+        shell: bash
+        env:
+          PDF_TILE_VIEWER_PDFIUM_DIR: ${{ github.workspace }}/ci/.pdfium
+          PTV_REQUIRE_PDFIUM: "1"
+        run: |
+          set -o pipefail
+          cargo test -p pdf_engine --lib -- --nocapture the_new_setting_keeps_every_pixel_of_every_test_page 2>&1 | tee "${RUNNER_TEMP}/engine-unit.log"
+          # a renamed test would match nothing and pass: the line the test prints proves that it ran
+          grep -E 'compared [0-9]+ images from [0-9]+ test PDFs' "${RUNNER_TEMP}/engine-unit.log"
 
       # RFC 051 spike S2 (informational, never fails the job): what a child process can be denied on this system.
       # The probe works only inside a scratch folder it creates and removes below RUNNER_TEMP; loopback only.

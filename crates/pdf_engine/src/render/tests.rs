@@ -115,6 +115,41 @@ fn pdfium_dir() -> Option<PathBuf> {
     repo_default.is_dir().then_some(repo_default)
 }
 
+/// The PDFium folder, or `None` when the test is to be skipped (no PDFium here and `PTV_REQUIRE_PDFIUM` not set).
+/// With the switch set a missing PDFium is a failure: libtest prints `ok` for a test that returns early, so CI (which
+/// sets the switch in the step that runs after the fetch) could not otherwise tell a run from a skip.
+fn pdfium_or_skip(found: Option<PathBuf>, required: bool) -> Option<PathBuf> {
+    if found.is_none() {
+        assert!(
+            !required,
+            "PTV_REQUIRE_PDFIUM is set but no PDFium was found (PDF_TILE_VIEWER_PDFIUM_DIR, or ci/.pdfium from ci/fetch-pdfium.sh)"
+        );
+        eprintln!(
+            "SKIP: set PDF_TILE_VIEWER_PDFIUM_DIR (or run ci/fetch-pdfium.sh) to run this test; PTV_REQUIRE_PDFIUM=1 makes a missing PDFium a failure"
+        );
+    }
+    found
+}
+
+#[test]
+fn a_missing_pdfium_skips_only_when_it_is_not_required() {
+    assert_eq!(pdfium_or_skip(None, false), None);
+    assert_eq!(
+        pdfium_or_skip(Some(PathBuf::from("/x")), true),
+        Some(PathBuf::from("/x"))
+    );
+    assert_eq!(
+        pdfium_or_skip(Some(PathBuf::from("/x")), false),
+        Some(PathBuf::from("/x"))
+    );
+}
+
+#[test]
+#[should_panic(expected = "PTV_REQUIRE_PDFIUM is set but no PDFium was found")]
+fn a_missing_pdfium_is_a_failure_when_it_is_required() {
+    let _ = pdfium_or_skip(None, true);
+}
+
 fn fixtures() -> Vec<PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -133,10 +168,10 @@ fn fixtures() -> Vec<PathBuf> {
 /// One test only binds PDFium in this test process (PDFium is initialised once per process).
 #[test]
 fn the_new_setting_keeps_every_pixel_of_every_test_page() {
-    let Some(dir) = pdfium_dir() else {
-        eprintln!(
-            "SKIP: set PDF_TILE_VIEWER_PDFIUM_DIR (or run ci/fetch-pdfium.sh) to run this test"
-        );
+    let Some(dir) = pdfium_or_skip(
+        pdfium_dir(),
+        std::env::var_os("PTV_REQUIRE_PDFIUM").is_some(),
+    ) else {
         return;
     };
     let (pdfium, _) = crate::loader::bind_from_dir(&dir).expect("PDFium bind failed");
@@ -176,6 +211,12 @@ fn the_new_setting_keeps_every_pixel_of_every_test_page() {
         }
     }
     eprintln!("compared {images} images from {opened} test PDFs");
+    // The test proves it ran: some fixtures opened, and every one of them gave its three images (a change of the
+    // fixtures or a render that fails cannot turn this into a loop over nothing).
     assert!(opened >= 10, "the fixtures that open: {opened}");
-    assert!(images >= 30, "images compared: {images}");
+    assert_eq!(
+        images,
+        3 * opened,
+        "images compared must be 3 scales x the test PDFs that opened ({opened})"
+    );
 }
