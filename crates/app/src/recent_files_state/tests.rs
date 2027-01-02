@@ -90,6 +90,38 @@ fn turning_the_switch_on_where_nothing_can_be_written_says_so() {
 }
 
 #[test]
+fn a_failed_write_after_an_open_is_reported_and_the_next_success_clears_it() {
+    let (store, dir) = store("after-open");
+    let history = list(&["/a.pdf"]);
+    // a file where the file's own folder should be: the write fails by itself
+    std::fs::write(dir.join("blocker"), "x").unwrap();
+    let blocked = HistoryStore::at_path(dir.join("blocker").join("recent_files.json"));
+    assert!(
+        after_open(&blocked, true, &history, None),
+        "failed write: flag set"
+    );
+    assert!(
+        !after_open(&store, true, &history, None),
+        "a later success: flag cleared"
+    );
+    assert!(store.exists());
+    // the switch off: nothing is written, nothing failed, whatever the store is
+    assert!(!after_open(&blocked, false, &history, None));
+    assert!(!dir.join("blocker").join("recent_files.json").exists());
+}
+
+#[test]
+fn the_failed_save_line_is_shown_only_with_the_switch_on_and_a_failed_write() {
+    assert!(save_failed_line_shown(true, true));
+    assert!(!save_failed_line_shown(true, false));
+    assert!(
+        !save_failed_line_shown(false, true),
+        "never with the switch off"
+    );
+    assert!(!save_failed_line_shown(false, false));
+}
+
+#[test]
 fn turning_the_switch_off_erases_the_file_and_leaves_the_list() {
     let (store, dir) = store("off");
     let history = list(&["/a.pdf"]);

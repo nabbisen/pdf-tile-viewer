@@ -190,6 +190,7 @@ pub fn message(key: MessageKey) -> &'static str {
         MessageKey::SettingsStatusSavedListErased => {
             "Saved list erased. The list on the dashboard stays until you close the app."
         }
+        MessageKey::SettingsStatusSavedListErasedShort => "Saved list erased.",
         MessageKey::SettingsStatusListCleared => "The list was cleared.",
         MessageKey::SettingsStatusEraseFailed => {
             "The saved list could not be erased. The file is here:"

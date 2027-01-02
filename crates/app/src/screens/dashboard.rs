@@ -11,6 +11,7 @@ use domain::settings::AppSettingsV1;
 use crate::components::drop_zone::DropZone;
 use crate::components::settings_dialog::SettingsButton;
 use crate::i18n::{Locale, MessageKey, t};
+use crate::recent_files_state::{RecentFilesHandles, save_failed_line_shown};
 
 #[component]
 pub fn Dashboard(
@@ -23,10 +24,13 @@ pub fn Dashboard(
 ) -> Element {
     let locale: Memo<Locale> = use_context();
     let settings: Signal<AppSettingsV1> = use_context();
+    let recent: RecentFilesHandles = use_context();
     let history_read = history.read();
+    let remember = settings.read().privacy.remember_recent_files;
+    let save_failed_line = save_failed_line_shown(remember, *recent.save_failed.read());
     // "This session" is untrue once the list outlives the session: with the switch on it is
     // "Recent files" (RFC 032 § 5.8).
-    let heading = if settings.read().privacy.remember_recent_files {
+    let heading = if remember {
         MessageKey::RecentFilesHeading
     } else {
         MessageKey::RecentSessionsHeading
@@ -106,6 +110,13 @@ pub fn Dashboard(
                                 }
                             }
                         }
+                    }
+                }
+                // A live region that exists before its text changes (RFC 037 § 5.6.3): the line
+                // appears once when the write fails and is not spoken again by a second failed open.
+                div { role: "status", "aria-live": "polite",
+                    if save_failed_line {
+                        p { class: "toast-error", {t(locale(), MessageKey::SettingsStatusListNotSaved)} }
                     }
                 }
             }

@@ -88,6 +88,9 @@ pub enum DialogStatus {
     ResetDone,
     /// Switch off (RFC 032 § 5.6): the saved list is gone, the list on the dashboard stays.
     SavedListErased,
+    /// The same, when the dashboard list was empty at that moment: only the first half of the
+    /// sentence (the second half would be false-sounding).
+    SavedListErasedNoList,
     /// *Clear the list*: the dashboard list and the saved file are gone.
     ListCleared,
     /// A delete failed (permissions, a lock): the file's location is shown under the text.
@@ -104,6 +107,7 @@ impl DialogStatus {
             DialogStatus::ShowFileFailed(key) => key,
             DialogStatus::ResetDone => MessageKey::SettingsStatusResetDone,
             DialogStatus::SavedListErased => MessageKey::SettingsStatusSavedListErased,
+            DialogStatus::SavedListErasedNoList => MessageKey::SettingsStatusSavedListErasedShort,
             DialogStatus::ListCleared => MessageKey::SettingsStatusListCleared,
             DialogStatus::EraseFailed => MessageKey::SettingsStatusEraseFailed,
             DialogStatus::ListNotSaved => MessageKey::SettingsStatusListNotSaved,
@@ -117,10 +121,21 @@ impl DialogStatus {
             | DialogStatus::ShowFileFailed(_)
             | DialogStatus::EraseFailed
             | DialogStatus::ListNotSaved => true,
-            DialogStatus::ResetDone | DialogStatus::SavedListErased | DialogStatus::ListCleared => {
-                false
-            }
+            DialogStatus::ResetDone
+            | DialogStatus::SavedListErased
+            | DialogStatus::SavedListErasedNoList
+            | DialogStatus::ListCleared => false,
         }
+    }
+}
+
+/// The notice after the switch went off and the saved list was erased: the whole sentence when the
+/// dashboard shows a list, only its first half when the list is empty.
+pub fn saved_list_erased_status(dashboard_list_is_empty: bool) -> DialogStatus {
+    if dashboard_list_is_empty {
+        DialogStatus::SavedListErasedNoList
+    } else {
+        DialogStatus::SavedListErased
     }
 }
 
@@ -229,6 +244,8 @@ pub fn SettingsDialog() -> Element {
             // The saved list of recent files goes with the settings (RFC 032 § 5.6); the list on the
             // dashboard stays for this run, as when the switch is turned off.
             let erased = recent_files_state::reset(&recent_reset.store);
+            let mut save_failed = recent_reset.save_failed;
+            save_failed.set(false);
             status.set(Some(if erased.is_err() {
                 DialogStatus::EraseFailed
             } else if done.save_failed {
@@ -258,13 +275,22 @@ pub fn SettingsDialog() -> Element {
                     &recent.history.peek(),
                     recent.last_folder.peek().as_deref(),
                 );
+                // The dashboard line follows the last write, also this one.
+                let mut save_failed = recent.save_failed;
+                save_failed.set(outcome == SwitchedOn::NotSaved);
                 if outcome == SwitchedOn::NotSaved {
                     status.set(Some(DialogStatus::ListNotSaved));
                 }
-            } else if recent_files_state::switched_off(&recent.store).is_err() {
-                status.set(Some(DialogStatus::EraseFailed));
-            } else if !settings_save_failed {
-                status.set(Some(DialogStatus::SavedListErased));
+            } else {
+                let mut save_failed = recent.save_failed;
+                save_failed.set(false);
+                if recent_files_state::switched_off(&recent.store).is_err() {
+                    status.set(Some(DialogStatus::EraseFailed));
+                } else if !settings_save_failed {
+                    status.set(Some(saved_list_erased_status(
+                        recent.history.peek().entries().is_empty(),
+                    )));
+                }
             }
         }
     });
@@ -278,6 +304,8 @@ pub fn SettingsDialog() -> Element {
             }
             let mut history = recent.history;
             let mut folder = recent.last_folder;
+            let mut save_failed = recent.save_failed;
+            save_failed.set(false);
             let result =
                 recent_files_state::clear(&recent.store, &mut history.write(), &mut folder.write());
             status.set(Some(if result.is_ok() {

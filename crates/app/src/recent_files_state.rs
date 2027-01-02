@@ -27,17 +27,48 @@ pub struct RecentFilesHandles {
     pub last_folder: Signal<Option<PathBuf>>,
     pub settings: Signal<AppSettingsV1>,
     pub store: HistoryStore,
+    /// Whether the last write of the saved list failed (a plain value, not a queue of messages):
+    /// the dashboard shows one line while it is true. Cleared by the next successful write, by the
+    /// switch going off, by *Clear the list* and by a reset.
+    pub save_failed: Signal<bool>,
 }
 
 impl RecentFilesHandles {
     /// After an open ended in `Opened` (both places in `app.rs`): write the list and the folder if
-    /// the switch is on, nothing otherwise. A failed write is not shown: the list stays in memory
-    /// and the next open tries again (RFC 032 names no message for it).
+    /// the switch is on, nothing otherwise. A failed write keeps the list in memory (the next open
+    /// tries again) and is shown as one line on the dashboard while it lasts.
     pub fn write_after_open(&self) {
         let remember = self.settings.peek().privacy.remember_recent_files;
-        let snapshot = snapshot(&self.history.peek(), self.last_folder.peek().as_deref());
-        let _ = save_if_on(&self.store, remember, &snapshot);
+        let failed = after_open(
+            &self.store,
+            remember,
+            &self.history.peek(),
+            self.last_folder.peek().as_deref(),
+        );
+        // Set only on a change: a second failed open does not touch the line (no second announcement).
+        let mut flag = self.save_failed;
+        if *flag.peek() != failed {
+            flag.set(failed);
+        }
     }
+}
+
+/// The write after an open: whether it failed. With the switch off nothing is written and the
+/// answer is `false` (the line is never shown then).
+pub fn after_open(
+    store: &HistoryStore,
+    remember: bool,
+    history: &SessionHistory,
+    folder: Option<&Path>,
+) -> bool {
+    let snapshot = snapshot(history, folder);
+    matches!(save_if_on(store, remember, &snapshot), Some(Err(_)))
+}
+
+/// Whether the dashboard shows the "could not be saved" line: the last write failed and the
+/// switch is on.
+pub fn save_failed_line_shown(remember: bool, last_write_failed: bool) -> bool {
+    remember && last_write_failed
 }
 
 /// The file for what the app holds now.

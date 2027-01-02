@@ -187,6 +187,7 @@ pub fn message(key: MessageKey) -> Option<&'static str> {
         MessageKey::SettingsStatusSavedListErased => {
             "保存した一覧を消去しました。ダッシュボードの一覧は、アプリを閉じるまで残ります。"
         }
+        MessageKey::SettingsStatusSavedListErasedShort => "保存した一覧を消去しました。",
         MessageKey::SettingsStatusListCleared => "一覧を消去しました。",
         MessageKey::SettingsStatusEraseFailed => {
             "保存した一覧を消去できませんでした。ファイルの場所："

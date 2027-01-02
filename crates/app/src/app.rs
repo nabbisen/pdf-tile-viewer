@@ -69,6 +69,7 @@ pub fn App() -> Element {
         last_folder,
         settings,
         store: history_store.clone(),
+        save_failed: use_signal(|| false),
     };
     use_context_provider(|| recent.clone());
 

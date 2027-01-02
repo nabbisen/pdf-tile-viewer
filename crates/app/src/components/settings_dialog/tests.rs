@@ -579,6 +579,7 @@ fn the_texts_of_the_recent_files_controls_exist_in_both_languages() {
         MessageKey::SettingsRememberHelp,
         MessageKey::SettingsClearListButton,
         MessageKey::SettingsStatusSavedListErased,
+        MessageKey::SettingsStatusSavedListErasedShort,
         MessageKey::SettingsStatusListCleared,
         MessageKey::SettingsStatusEraseFailed,
         MessageKey::SettingsStatusListNotSaved,
@@ -605,6 +606,52 @@ fn the_texts_of_the_recent_files_controls_exist_in_both_languages() {
 }
 
 #[test]
+fn the_notice_after_erasing_is_the_short_one_when_the_dashboard_list_is_empty() {
+    use DialogStatus as S;
+    // a list shown: the whole sentence; no list: its first half only
+    assert_eq!(saved_list_erased_status(false), S::SavedListErased);
+    assert_eq!(saved_list_erased_status(true), S::SavedListErasedNoList);
+    assert!(!S::SavedListErasedNoList.is_error());
+    let en = t(Locale::En, S::SavedListErasedNoList.message_key());
+    assert_eq!(en, "Saved list erased.");
+    let ja = t(Locale::Ja, S::SavedListErasedNoList.message_key());
+    assert_eq!(ja, "保存した一覧を消去しました。");
+    // the short text is the first half of the long one, in both languages
+    let long_en = t(Locale::En, S::SavedListErased.message_key());
+    let long_ja = t(Locale::Ja, S::SavedListErased.message_key());
+    assert!(long_en.starts_with(en) && long_en.len() > en.len());
+    assert!(long_ja.starts_with(ja) && long_ja.len() > ja.len());
+}
+
+#[test]
+fn the_failed_save_line_on_the_dashboard_has_both_languages_and_a_polite_status_region() {
+    assert_eq!(
+        t(Locale::En, MessageKey::SettingsStatusListNotSaved),
+        "The list could not be saved on this computer. It is kept until you close the app."
+    );
+    assert_eq!(
+        t(Locale::Ja, MessageKey::SettingsStatusListNotSaved),
+        "一覧をこのコンピューターに保存できませんでした。アプリを閉じるまでは保持されます。"
+    );
+    let dashboard = include_str!("../../screens/dashboard.rs");
+    assert_eq!(
+        dashboard
+            .matches("MessageKey::SettingsStatusListNotSaved")
+            .count(),
+        1
+    );
+    // the region exists before its text does, and is polite
+    let region = dashboard
+        .lines()
+        .skip_while(|l| !l.contains("role: \"status\""))
+        .take(4)
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(region.contains("\"aria-live\": \"polite\""), "{region}");
+    assert!(region.contains("if save_failed_line"), "{region}");
+}
+
+#[test]
 fn the_reset_question_names_the_saved_list_in_both_languages() {
     assert!(
         t(Locale::En, MessageKey::SettingsResetQuestion).contains("saved list of recent files")
@@ -624,6 +671,7 @@ fn the_new_statuses_are_errors_only_where_something_failed_and_no_status_text_ha
     assert!(!S::SavedListErased.is_error() && !S::ListCleared.is_error());
     for status in [
         S::SavedListErased,
+        S::SavedListErasedNoList,
         S::ListCleared,
         S::EraseFailed,
         S::ListNotSaved,

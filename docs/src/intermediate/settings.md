@@ -111,6 +111,8 @@ and replaced the next time the list is saved; it is never copied aside.
 The setting being turned off, **Clear the list** and **Reset all settings…** each erase this file; if it cannot be
 erased, the dialog says so and names where the file is.
 
+If a saved list ever remains while the setting shows off (for example because the settings file could not be saved), **Clear the list** erases it.
+
 ---
 
 ## Advanced
