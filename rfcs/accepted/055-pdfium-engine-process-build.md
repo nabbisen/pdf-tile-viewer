@@ -3,7 +3,7 @@ project: PDF Tile Viewer
 document_family: 2.4.0 candidate RFCs
 language: English
 date: 2027-01-02
-status: Proposed — build design for RFC 051 after its spike; owner decisions in § 10 (corrected by the philosophy review of § 10a, 2027-01-02); nothing is built until they are answered
+status: Accepted 2027-01-02 (D1-D6 as recommended in § 10, as corrected by § 10a) — build design for RFC 051 after its spike; owner decisions in § 10 (corrected by the philosophy review of § 10a, 2027-01-02); nothing is built until they are answered
 baseline: PDF Tile Viewer 2.2.0 plus the 2.3.0 line (RFC 049 search job, RFC 032, PNG level 2), unreleased
 priority: 2.4.0 candidate (the release after 2.3.0); stage 1 everywhere, stage 2 on Linux only
 depends_on: RFC 051 (spike results § 12), RFC 049, RFC 016, RFC 035, RFC 036
