@@ -33,6 +33,7 @@ Execution order was serial and is recorded in the Developer Handoffs below.
 | 040 | [Tile Retention Window](done/040-tile-retention-window.md) | Implemented (v2.0.2); measured acceptance partly met (§ 9) |
 | 041 | [Auto columns follow the space the page grid has](accepted/041-auto-columns-follow-the-grid-area.md) | Accepted 2026-12-29 — 2.2.0 item B2 |
 | 054 | [Release hygiene: PDFium pin note, source archive from the commit, build provenance, certification gate](accepted/054-release-hygiene.md) | Accepted 2026-12-29 — 2.2.0 item B4 (D1–D4 as recommended; corrections in § 9a) |
+| 055 | [PDFium in Its Own Process: the Build, Its Order, and What May Be Said About It](proposed/055-pdfium-engine-process-build.md) | Proposed 2027-01-02 — 2.4.0 candidate; build design for RFC 051; owner decisions D1-D6 in § 10 |
 | 043 | [System Locale Detection](done/043-system-locale-detection.md) | Implemented (v2.0.2) |
 
 ## Implemented — 2.1.0
@@ -130,8 +131,11 @@ Owner-accepted 2026-12-07; moved to `done/` after the 2.1.0 release (RFC 000). R
 | 041 | [RFC 041 implementation: slice 1 the saved window size, slice 2 Auto follows the page area](handoffs/release-2.2.0/041-implementation.md) |
 | 041 | [RFC 041 follow-up: the column count is capped by the page count](handoffs/release-2.2.0/041-follow-up-key-capped-by-pages.md) |
 | 054 | [RFC 054 release hygiene: archive from the commit, PDFium pin check and note, certification gate, provenance code](handoffs/release-2.2.0/054-release-hygiene.md) |
+| 055 | [PDFium in Its Own Process: the Build, Its Order, and What May Be Said About It](proposed/055-pdfium-engine-process-build.md) | Proposed 2027-01-02 — 2.4.0 candidate; build design for RFC 051; owner decisions D1-D6 in § 10 |
 | 054 | [RFC 054 follow-up: verify inside `attest`; the Kit gate knows the Kit's version](handoffs/release-2.2.0/054-follow-up-verify-in-attest-and-kit-version.md) |
+| 055 | [PDFium in Its Own Process: the Build, Its Order, and What May Be Said About It](proposed/055-pdfium-engine-process-build.md) | Proposed 2027-01-02 — 2.4.0 candidate; build design for RFC 051; owner decisions D1-D6 in § 10 |
 | 054 | [RFC 054 follow-up 2: the gate reads the Kit's version from the report itself](handoffs/release-2.2.0/054-follow-up-2-kit-version-from-the-report.md) |
+| 055 | [PDFium in Its Own Process: the Build, Its Order, and What May Be Said About It](proposed/055-pdfium-engine-process-build.md) | Proposed 2027-01-02 — 2.4.0 candidate; build design for RFC 051; owner decisions D1-D6 in § 10 |
 | 032 | [RFC 032 persistent recent files, opt-in (2.3.0; starts after the 2.2.0 tag)](handoffs/release-2.3.0/032-persistent-recent-files.md) |
 | 049 | [RFC 049 the search as a job: progress, Stop, Escape, yield (2.3.0 E1; starts now)](handoffs/release-2.3.0/049-search-job.md) |
 | 049 | [RFC 049 follow-up: entering Zen mid-search stops the search with the message](handoffs/release-2.3.0/049-follow-up-zen-stops-with-a-message.md) |
